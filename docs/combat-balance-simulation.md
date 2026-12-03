@@ -266,6 +266,8 @@ Los porcentajes son postmitigación. Las cadenas se evalúan por daño total. Lo
 - Tras activarse, el siguiente umbral aumenta 50 % durante 15 segundos y luego retorna al valor base si no se reactiva.
 - Dividir un impacto en varios componentes no duplica la acumulación.
 - No existen instancias paralelas del mismo estado en un objetivo.
+- La acumulación recibida se reduce por la resistencia específica del objetivo.
+- Los presupuestos de daño se contabilizan por activación y no se duplican al renovar una instancia.
 
 ### Veneno
 - Duración: 10 s.
@@ -280,13 +282,24 @@ Los porcentajes son postmitigación. Las cadenas se evalúan por daño total. Lo
 - No tiene daño periódico ni recibe escalado de arma o crítico del impacto que completa el umbral.
 
 ### Congelamiento
-- No añade daño directo: el daño de hielo ya se cuenta en su componente.
+- Daño directo al activarse: 2 % de Vitalidad máxima en enemigos comunes, resistentes, élites y mini-jefes; 1 % de la barra de Vitalidad actual en jefes/colosos.
+- El daño adicional no escala con atributos, arma ni crítico. El impacto que completa el umbral se resuelve antes de aplicar el debilitamiento.
+- Reducción de defensa física plana: 10 % en enemigos comunes, resistentes, élites y mini-jefes; 5 % en jefes/colosos.
+- Reducción de absorción física: 5 puntos porcentuales en enemigos comunes, resistentes, élites y mini-jefes; 3 puntos porcentuales en jefes/colosos. Nunca reduce la absorción por debajo de 0 %.
+- Duración del debilitamiento: 8 s en enemigos comunes, resistentes, élites y mini-jefes; 5 s en jefes/colosos.
+- Solo afecta defensa y absorción físicas; no debilita defensas elementales.
 - Control: común 2,0 s; resistente 1,5 s; élite 1,0 s; mini-jefe 0,75 s.
 - Jefes/colosos: interrupción de 0,4 s, nunca inmovilización completa.
 - Después, 15 s de resistencia al control por congelación.
+- Una nueva activación renueva una sola instancia; no acumula reducciones ni daño paralelo.
 
-Los valores son un baseline de prototipo. Deben medirse frecuencia real de activación y daño acumulado en ventanas de 30, 60 y 120 segundos.
+Los valores son un baseline de prototipo. La frecuencia y el daño acumulado se comparan en ventanas de 30, 60 y 120 segundos en el informe consolidado de validación.
 
 ## 16. Alcance del límite de 2.500
 
 El techo de 2.500 se aplica exclusivamente al daño total agregado de un golpe normal del jugador, después de resolver todos sus canales y mitigaciones. No se aplica a Artes de combate, Muertebendita, daño periódico de estados ni ataques de enemigos. Estas categorías tienen presupuestos propios y no son ilimitadas: se equilibran por coste, frecuencia, duración, riesgo y daño acumulado.
+
+
+## 17. Referencia de validación consolidada
+
+La batería de comparación de armas, las pruebas de Vitalidad/Postura, la frecuencia determinista de estados, el presupuesto de daño enemigo y el dictamen de calibración se encuentran en [combat-system-validation-report.md](combat-system-validation-report.md). Los resultados son simulaciones matemáticas de referencia y no sustituyen pruebas jugables.
