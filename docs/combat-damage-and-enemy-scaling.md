@@ -723,7 +723,7 @@ Baseline revisado:
 - Presupuesto de escalado directo máximo: +75 % por componente.
 - Voluntad: hasta +15 % universal.
 - Daño base máximo a +10: 400 físico + 300 secundarios combinados.
-- Arquetipos: rápida 220 físico/1,50 APS; media 300 físico/0,90 APS; pesada 400 físico/0,55 APS; híbrida 200 físico + 100 fuego/0,95 APS.
+- Arquetipos: rápida 220 físico/1,50 APS; media 300 físico/0,90 APS; pesada 400 físico/0,55 APS; híbrida 200 físico + 150 fuego/0,95 APS.
 - Jefe estándar: 3 barras de 20.000 PV, 550 de Postura, defensa plana 100, resistencia 20 % y disponibilidad efectiva de ataque del jugador del 45 %.
 - Límite de 2.500 de daño total por golpe normal, después de sumar todos los canales y aplicar mitigaciones.
 
