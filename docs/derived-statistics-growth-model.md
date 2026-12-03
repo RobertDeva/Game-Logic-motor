@@ -334,3 +334,475 @@ No implementar como reglas definitivas hasta resolver:
 - Las simulaciones de balance para distribuciones especializadas, equilibradas y extremas.
 
 **Criterio de cierre:** las decisiones expresamente establecidas se conservan; las fórmulas y cifras identificadas como propuestas permanecen provisionales. Ningún ejemplo de escala ni máximo preliminar debe convertirse en regla de juego sin validación y aprobación.
+
+
+---
+
+# Anexo A — Recuperación documental y matriz completa de influencias
+**Fecha de consolidación:** 2026-12-03  
+**Fuentes:** exportación de conversaciones del proyecto, especialmente «Diseño del núcleo lógico» (chats 28–33), y decisiones recuperadas de las sesiones anteriores.  
+**Propósito del anexo:** incorporar la matriz que el jugador respondió en la encuesta, registrar las reglas posteriores de Postura y aclarar qué cálculos anteriores siguen siendo solo propuestas.
+
+Este anexo complementa el documento. Cuando una cifra o una relación de la matriz literal contradiga una interpretación resumida anterior, prevalece la matriz literal y la decisión expresa del jugador. Las propuestas antiguas se conservan como historial, no como reglas aprobadas.
+
+## A.1. Estado del modelo de contribuciones
+
+La encuesta establece qué atributos influyen en cada estadística y si la relación es **Principal** o **Secundaria**. No establece por sí sola coeficientes, presupuestos ni máximos.
+
+El modelo de trabajo posterior a la ponderación normalizada 10:1 es el de **contribuciones independientes por relación**:
+
+\[
+S = S_0 + \sum_i C_i(A_i, r_i)
+\]
+
+Donde:
+- \(S_0\) es el valor base.
+- \(A_i\) es el valor del atributo que interviene.
+- \(r_i\) identifica la relación Principal o Secundaria.
+- \(C_i\) es la contribución específica que debe calibrarse para esa estadística y esa relación.
+
+La clasificación Principal/Secundaria expresa jerarquía funcional, pero no autoriza a asumir automáticamente una proporción 10:1. Cada contribución necesita su presupuesto y curva, y las estadísticas porcentuales o multiplicativas requieren una composición adecuada a su naturaleza.
+
+La curva por tramos lineales y parabólico-decreciente documentada en la sección 3 queda como referencia matemática anterior. El requisito de diseño confirmado es:
+- crecimiento inicial lineal;
+- un segundo tramo de ritmo constante diferente;
+- rendimiento marginal decreciente a partir del atributo 30;
+- ganancia acumulada no decreciente;
+- máximo de atributo 99.
+
+El punto 10 como transición entre los dos tramos lineales fue una elección de modelado de la propuesta anterior, no una condición que el jugador haya fijado como inamovible. La fórmula concreta y su continuidad deben revisarse antes de declararlas definitivas. Las divisiones posteriores 30–60, 60–80 y 80–99 son una propuesta de subdivisión de soft caps, no una decisión aprobada.
+
+## A.2. Matriz literal completa de relaciones
+
+Las listas siguientes reproducen las selecciones del jugador. No se eliminan influencias secundarias por parecer redundantes ni se añaden relaciones por inferencia.
+
+### A.2.1. Vitalidad
+
+| Estadística | Relación |
+|---|---|
+| Vitalidad máxima | Principal |
+| Aura máxima | Principal |
+| Defensa física | Principal |
+| Defensa contra fuego | Secundaria |
+| Defensa contra hielo | Secundaria |
+| Defensa contra electricidad | Secundaria |
+| Defensa contra luz | Secundaria |
+| Defensa contra oscuridad | Secundaria |
+| Absorción física | Principal |
+| Absorción de fuego | Secundaria |
+| Absorción de hielo | Secundaria |
+| Absorción eléctrica | Secundaria |
+| Absorción de luz | Secundaria |
+| Absorción de oscuridad | Secundaria |
+| Postura máxima | Principal |
+| Recuperación de postura | Principal |
+| Estabilidad postural | Principal |
+| Resistencia a la ruptura de postura | Secundaria |
+| Resistencia al veneno | Secundaria |
+| Resistencia al sangrado | Secundaria |
+| Acumulación de veneno | Secundaria |
+| Acumulación de sangrado | Secundaria |
+| Eficacia de recolección | Secundaria |
+| Probabilidad de obtener materiales | Secundaria |
+| Descubrimiento de objetos | Secundaria |
+
+Otras estadísticas: ninguna.
+
+### A.2.2. Fuerza
+
+| Estadística | Relación |
+|---|---|
+| Vitalidad máxima | Secundaria |
+| Aura máxima | Secundaria |
+| Poder de ataque físico | Principal |
+| Poder de ataque crítico | Principal |
+| Potencia de contraataque | Principal |
+| Defensa física | Secundaria |
+| Estabilidad postural | Secundaria |
+| Resistencia a la ruptura de postura | Secundaria |
+| Resistencia al sangrado | Secundaria |
+| Acumulación de sangrado | Secundaria |
+| Capacidad máxima de carga | Principal |
+| Capacidad de carga de armas | Principal |
+| Capacidad de carga de armaduras | Principal |
+| Capacidad de carga de accesorios | Principal |
+| Potencia de Artes | Principal |
+| Velocidad de ataque | Secundaria |
+| Potencia de ruptura | Secundaria |
+| Descubrimiento de objetos | Secundaria |
+| Probabilidad de obtener materiales | Secundaria |
+| Eficacia de recolección | Secundaria |
+
+Otras estadísticas: ninguna.
+
+### A.2.3. Agilidad
+
+| Estadística | Relación |
+|---|---|
+| Vitalidad máxima | Secundaria |
+| Prana máximo | Principal |
+| Recuperación de postura | Secundaria |
+| Resistencia al congelamiento | Secundaria |
+| Acumulación de congelamiento | Secundaria |
+| Velocidad de movimiento | Principal |
+| Velocidad de carrera | Principal |
+| Velocidad de esquiva | Principal |
+| Distancia de esquiva | Principal |
+| Velocidad de salto | Principal |
+| Altura de salto | Principal |
+| Velocidad de ataque | Principal |
+| Velocidad de lanzamiento de Artes | Principal |
+| Velocidad de recuperación de acciones | Principal |
+| Descubrimiento de objetos | Secundaria |
+| Probabilidad de obtener materiales | Secundaria |
+| Eficacia de recolección | Secundaria |
+
+Otras estadísticas: ninguna.
+
+### A.2.4. Resistencia
+
+| Estadística | Relación |
+|---|---|
+| Vitalidad máxima | Secundaria |
+| Defensa física | Secundaria |
+| Defensa contra fuego | Secundaria |
+| Defensa contra hielo | Secundaria |
+| Defensa contra electricidad | Secundaria |
+| Defensa contra luz | Secundaria |
+| Defensa contra oscuridad | Secundaria |
+| Absorción física | Principal |
+| Absorción de fuego | Principal |
+| Absorción de hielo | Principal |
+| Absorción eléctrica | Principal |
+| Absorción de luz | Principal |
+| Absorción de oscuridad | Principal |
+| Postura máxima | Secundaria |
+| Resistencia al veneno | Principal |
+| Resistencia al sangrado | Principal |
+| Resistencia al congelamiento | Principal |
+| Acumulación de veneno | Principal |
+| Acumulación de sangrado | Principal |
+| Acumulación de congelamiento | Principal |
+| Descubrimiento de objetos | Secundaria |
+| Probabilidad de obtener materiales | Secundaria |
+| Eficacia de recolección | Secundaria |
+
+Otras estadísticas: ninguna.
+
+### A.2.5. Voluntad
+
+| Estadística | Relación |
+|---|---|
+| Vitalidad máxima | Secundaria |
+| Maná máximo | Secundaria |
+| Poder de ataque físico | Principal |
+| Poder de ataque de fuego | Principal |
+| Poder de ataque de hielo | Principal |
+| Poder de ataque eléctrico | Principal |
+| Poder de ataque de luz | Principal |
+| Poder de ataque de oscuridad | Principal |
+| Poder de ataque crítico | Principal |
+| Potencia de contraataque | Principal |
+| Resistencia al sangrado | Principal |
+| Resistencia al veneno | Principal |
+| Acumulación de veneno | Principal |
+| Acumulación de sangrado | Principal |
+| Capacidad máxima de carga | Principal |
+| Potencia de Artes | Principal |
+| Potencia de efectos especiales | Principal |
+| Duración de efectos aplicados | Principal |
+| Descubrimiento de objetos | Secundaria |
+| Probabilidad de obtener materiales | Secundaria |
+| Eficacia de recolección | Secundaria |
+
+Otras estadísticas: ninguna.
+
+### A.2.6. Ruptura
+
+| Estadística | Relación |
+|---|---|
+| Vitalidad máxima | Secundaria |
+| Poder de ataque crítico | Principal |
+| Potencia de contraataque | Principal |
+| Velocidad de esquiva | Principal |
+| Distancia de esquiva | Principal |
+| Precisión de ataques | Principal |
+| Potencia de ruptura | Principal |
+| Descubrimiento de objetos | Secundaria |
+| Probabilidad de obtener materiales | Secundaria |
+| Eficacia de recolección | Secundaria |
+
+Otras estadísticas: ninguna.
+
+### A.2.7. Destreza
+
+| Estadística | Relación |
+|---|---|
+| Vitalidad máxima | Secundaria |
+| Prana máximo | Secundaria |
+| Poder de ataque físico | Principal |
+| Estabilidad postural | Secundaria |
+| Velocidad de ataque | Secundaria |
+| Velocidad de lanzamiento de Artes | Secundaria |
+| Velocidad de recuperación de acciones | Secundaria |
+| Precisión de ataques | Principal |
+| Potencia de ruptura | Principal |
+| Eficacia de Artes | Principal |
+| Descubrimiento de objetos | Secundaria |
+| Probabilidad de obtener materiales | Secundaria |
+| Eficacia de recolección | Secundaria |
+
+Otras estadísticas: ninguna.
+
+### A.2.8. Armonía
+
+| Estadística | Relación |
+|---|---|
+| Vitalidad máxima | Secundaria |
+| Maná máximo | Principal |
+| Poder de ataque de fuego | Principal |
+| Poder de ataque de hielo | Principal |
+| Poder de ataque eléctrico | Principal |
+| Poder de ataque de luz | Principal |
+| Poder de ataque de oscuridad | Principal |
+| Defensa contra fuego | Secundaria |
+| Defensa contra hielo | Secundaria |
+| Defensa contra electricidad | Secundaria |
+| Defensa contra luz | Secundaria |
+| Defensa contra oscuridad | Secundaria |
+| Absorción de fuego | Principal |
+| Absorción de hielo | Principal |
+| Absorción eléctrica | Principal |
+| Absorción de luz | Principal |
+| Absorción de oscuridad | Principal |
+| Potencia de Artes | Principal |
+| Potencia de efectos especiales | Principal |
+| Duración de efectos aplicados | Principal |
+| Descubrimiento de objetos | Secundaria |
+| Probabilidad de obtener materiales | Secundaria |
+| Eficacia de recolección | Secundaria |
+
+Otras estadísticas: ninguna.
+
+## A.3. Lectura consolidada de las relaciones más importantes
+
+Esta sección resume la matriz sin reemplazarla:
+
+| Estadística | Influencias principales | Influencias secundarias |
+|---|---|---|
+| Vitalidad máxima | Vitalidad | Fuerza, Agilidad, Resistencia, Voluntad, Ruptura, Destreza, Armonía |
+| Aura máxima | Vitalidad | Fuerza |
+| Maná máximo | Armonía | Voluntad |
+| Prana máximo | Agilidad | Destreza |
+| Poder de ataque físico | Fuerza, Voluntad, Destreza | — |
+| Ataques elementales (fuego, hielo, electricidad, luz y oscuridad) | Voluntad, Armonía | — |
+| Poder de ataque crítico | Fuerza, Voluntad, Ruptura | — |
+| Potencia de contraataque | Fuerza, Voluntad, Ruptura | — |
+| Potencia de Artes | Fuerza, Voluntad, Armonía | — |
+| Eficacia de Artes | Destreza | — |
+| Absorción física | Vitalidad, Resistencia | — |
+| Absorciones elementales | Resistencia, Armonía | Vitalidad (secundaria) |
+| Capacidad máxima de carga | Fuerza, Voluntad | — |
+| Velocidad y movilidad | Agilidad (según estadística); Ruptura influye en velocidad/distancia de esquiva | Destreza no figura en estas relaciones de la encuesta |
+| Descubrimiento de objetos | — | Los ocho atributos |
+| Probabilidad de obtener materiales | — | Los ocho atributos |
+| Eficacia de recolección | — | Los ocho atributos |
+
+La tabla es un índice de lectura. Para determinar cada influencia exacta debe consultarse la matriz completa de A.2.
+
+## A.4. Vitalidad máxima: reevaluación obligatoria
+
+El jugador señaló expresamente: **«Los límites de la vida máxima hay que revalorarlos»**.
+
+Consecuencias:
+- Se mantiene como valor base confirmado **500 PV**.
+- La Vitalidad es la influencia Principal.
+- Los otros siete atributos son influencias Secundarias.
+- El objetivo provisional de 2.500 PV descrito en la sección 6 no debe tratarse como máximo aprobado ni como límite definitivo.
+- La propuesta anterior de 1.000 PV está descartada.
+- Hay que volver a calcular la escala total considerando la acumulación de siete contribuciones secundarias, las curvas independientes y los perfiles extremos de atributos.
+- El resultado debe probarse frente al daño de armas, enemigos, jefes y ataques especiales, así como frente a la duración deseada de los combates.
+
+No se debe cerrar el máximo de Vitalidad hasta completar esas simulaciones.
+
+## A.5. Postura: reglas consolidadas del chat 30
+
+Postura es un recurso independiente. **No existe una barra de resistencia física o stamina.** El modelo de Postura debe aplicarse tanto al jugador como a los enemigos, salvo que una regla de criatura indique una excepción explícita.
+
+### A.5.1. Valores base
+
+| Parámetro | Valor |
+|---|---:|
+| Postura máxima base | 100 |
+| Recuperación normal base | 5 % de la Postura máxima por segundo |
+| Recuperación bajo presión base | 0,5 % de la Postura máxima por segundo |
+
+La recuperación normal puede recibir la influencia de Vitalidad (Principal) y Agilidad (Secundaria), de acuerdo con la matriz. La recuperación bajo presión no recibe las bonificaciones de recuperación normal.
+
+### A.5.2. Recuperación normal y presión
+
+- Cuando un personaje no está bajo presión, recupera Postura automáticamente.
+- Bajo presión, la recuperación es mucho más lenta: la base es 0,5 % de la Postura máxima por segundo.
+- La recuperación bajo presión no se incrementa con las bonificaciones que afectan la recuperación normal.
+- Los enemigos también recuperan Postura cuando dejan de estar presionados.
+- La recuperación se reduce cuando disminuye la Vitalidad.
+
+### A.5.3. Penalización continua por Vitalidad baja
+
+Por encima del 80 % de Vitalidad no hay penalización. Por debajo de ese umbral, la recuperación conservada disminuye un 10 % multiplicativamente por cada tramo equivalente a cinco puntos porcentuales de Vitalidad. El comportamiento debe ser continuo, no una sucesión de escalones.
+
+La función recuperada para representar esa regla es:
+
+\[
+M(V)=
+\begin{cases}
+1, & V\geq 0.8\\
+0.9^{20(0.8-V)}, & V<0.8
+\end{cases}
+\]
+
+Donde \(V\) es la fracción de Vitalidad actual respecto de la máxima.
+
+Las recuperaciones efectivas quedan:
+
+\[
+R_n(V)=R_{n,base}\cdot M(V)
+\]
+
+\[
+R_p(V)=0.005\cdot M(V)
+\]
+
+Aquí \(R_n\) es la recuperación normal y \(R_p\) la recuperación bajo presión. La segunda conserva su base del 0,5 %/s y no recibe las bonificaciones de la recuperación normal.
+
+Puntos de referencia del multiplicador:
+| Vitalidad actual | Recuperación conservada |
+|---:|---:|
+| 80 % | 100 % |
+| 75 % | 90 % |
+| 70 % | 81 % |
+| 60 % | 65,61 % |
+| 50 % | 53,14 % |
+| 40 % | 43,05 % |
+| 20 % | 28,24 % |
+| 0 % | 18,53 % |
+
+### A.5.4. Ruptura y ejecución
+
+- Cuando la Postura llega a cero, la guardia se rompe y el objetivo queda vulnerable a una ejecución.
+- Llegar a cero de Vitalidad equivale a perder una vida.
+- Enemigos con varias vidas deben ser ejecutados tantas veces como vidas tengan.
+- La ejecución elimina toda la Vitalidad restante de la vida actual.
+- En enemigos resistentes a Muertebendita, cada ejecución consume una barra completa de Vitalidad; su única barra de Postura se reinicia después de cada ejecución.
+
+La recuperación de Postura y la resistencia a la ruptura son estadísticas distintas: la primera determina la recuperación temporal; la segunda pertenece a la defensa contra la ruptura y tiene su propia influencia en la matriz.
+
+## A.6. Absorción y defensas
+
+- La absorción reduce el daño recibido y es distinta de la defensa.
+- La matriz asigna la absorción física a Vitalidad (Principal) y Resistencia (Principal).
+- Las absorciones elementales reciben Resistencia (Principal), Armonía (Principal) y Vitalidad (Secundaria).
+- La absorción total obtenida por medios ordinarios no puede superar **60 %**. Los escudos constituyen la excepción indicada en el diseño.
+- Las defensas elementales reciben influencias secundarias de Vitalidad y Resistencia, además de las relaciones específicas de Armonía indicadas en la matriz.
+- Las defensas y las absorciones no deben confundirse ni combinarse como una única estadística.
+
+El límite del 60 % se refiere a la absorción total por medios ordinarios; no significa que cada tipo de absorción individual pueda sumar libremente hasta 60 % sin comprobar el total.
+
+## A.7. Carga y movilidad
+
+- El peso real del equipo no cambia al subir atributos.
+- Los atributos aumentan la capacidad máxima de carga, no reducen el peso intrínseco de armas, armaduras o accesorios.
+- La capacidad máxima de carga tiene base de **60 unidades**.
+- Fuerza y Voluntad son influencias Principales sobre capacidad máxima, y también sobre las capacidades de carga de armas, armaduras y accesorios según la encuesta.
+- La clasificación de carga propuesta para balance es:
+  - Ligera: 0–30 % de la capacidad.
+  - Media: más de 30 % y hasta 70 %.
+  - Pesada: más de 70 % y hasta 100 %.
+  - Sobrecarga: más de 100 %.
+- Las penalizaciones concretas de movimiento, carrera, esquiva y salto según categoría siguen pendientes de calibración. La clasificación anterior no debe confundirse con una tabla de penalizaciones aprobada.
+
+La movilidad se distribuye entre estadísticas diferenciadas: velocidad de movimiento, velocidad de carrera, velocidad de esquiva, distancia de esquiva, velocidad de salto y altura de salto. Agilidad es Principal en ellas. Ruptura también influye de forma Principal en velocidad y distancia de esquiva.
+
+## A.8. Reservas de energía y regeneración
+
+- No hay regeneración pasiva de Aura, Maná ni Prana.
+- Las tres reservas se restauran al 100 % en los puntos de descanso/subida de nivel; también pueden existir consumibles.
+- Aura máxima: Vitalidad (Principal), Fuerza (Secundaria).
+- Maná máximo: Armonía (Principal), Voluntad (Secundaria).
+- Prana máximo: Agilidad (Principal), Destreza (Secundaria).
+- Las energías superiores son:
+  - Energía natural: Maná + Aura.
+  - Poder astral: Maná + Prana.
+  - Energía abisal: Prana + Aura.
+- La capacidad máxima de cada energía superior equivale a una cuarta parte de la suma de las dos reservas básicas que la componen.
+- El acceso a cada energía superior se desbloquea mediante la misión correspondiente de especialización.
+- Las fórmulas exactas de crecimiento de las reservas y su implementación siguen pendientes de presupuestos y curvas.
+
+## A.9. Estadísticas de exploración y economía
+
+La encuesta registra influencias Secundarias de los ocho atributos sobre:
+- Descubrimiento de objetos.
+- Probabilidad de obtener materiales.
+- Eficacia de recolección.
+
+Estas relaciones se conservan. El riesgo de acumulación excesiva es una cuestión de balance, no una razón para borrar influencias elegidas. Cada una necesita límites, presupuestos y pruebas para evitar que una distribución de atributos se convierta en la mejor estrategia universal de obtención de recursos.
+
+La economía del juego mantiene la regla de que la moneda equivalente a Almas se obtiene por servicios, comercio, combate, exploración, logros, jefes y enemigos; no se genera por recolectar materiales ni por fabricar objetos.
+
+## A.10. Reglas de progresión relacionadas
+
+- Cada uno de los ocho atributos tiene un máximo de 99.
+- El coste de subir de nivel depende del nivel general del personaje, no del atributo concreto ni de la clase.
+- La curva de coste aprobada se redujo un 10 % respecto a la curva original: coste nuevo = 90 % del coste original, redondeado al entero más cercano. La curva original se conserva como referencia.
+- El diseño de nivel máximo global se ha discutido como 752 o 753 según la suma de los valores iniciales de atributos. La cifra exacta debe confirmarse mediante suma de la distribución inicial aprobada; no fijarla en este documento como resuelta.
+- El jugador no regenera automáticamente Vitalidad ni energías durante exploración o combate.
+
+## A.11. Criterios de validación añadidos
+
+Antes de cerrar las fórmulas, ejecutar al menos estas pruebas:
+
+1. **Atributo aislado:** cada atributo en 99 y los otros siete en 0.
+2. **Perfil equilibrado:** ocho atributos con valores comparables.
+3. **Perfiles de clase:** aplicar las distribuciones iniciales reales de todas las clases.
+4. **Acumulación secundaria:** ocho atributos altos para evaluar las estadísticas que reciben ocho influencias secundarias.
+5. **Extremos de Vitalidad:** verificar 500 PV base, crecimiento de Vitalidad y aportes de los siete atributos secundarios.
+6. **Postura:** probar recuperación normal, recuperación bajo presión y penalización continua a distintos porcentajes de Vitalidad.
+7. **Defensa/absorción:** comprobar el límite global de absorción ordinaria del 60 %, manteniendo la excepción de escudos.
+8. **Carga:** verificar que el peso equipado no cambia y que solo cambia la capacidad y sus efectos de movilidad.
+9. **Especialización:** comprobar que invertir intensamente en un atributo ofrece ventajas claras, pero no convierte a los demás en irrelevantes.
+10. **Exploración:** comprobar que las ocho influencias secundarias de descubrimiento, materiales y recolección no crean una estrategia dominante.
+11. **Combate:** validar Vitalidad, daño, Postura, defensas y movilidad contra enemigos comunes, resistentes y jefes.
+12. **Consistencia matemática:** verificar continuidad de cada curva y el comportamiento de su ganancia marginal en cada transición.
+
+## A.12. Registro actualizado de decisiones y pendientes
+
+| Elemento | Estado |
+|---|---|
+| Ocho atributos, cada uno con máximo 99 | Establecido |
+| Matriz completa Principal/Secundaria del anexo A.2 | Selección literal del jugador; fuente de verdad |
+| Vitalidad máxima base 500 PV | Confirmado |
+| Ataque físico básico base 25 | Confirmado |
+| Postura máxima base 100 | Confirmado |
+| Recuperación normal base 5 %/s | Confirmado |
+| Recuperación bajo presión base 0,5 %/s | Regla recuperada del chat 30 |
+| Capacidad máxima de carga base 60 | Confirmado |
+| Aura, Maná y Prana base 0 | Confirmado |
+| Curva con dos tramos lineales y rendimiento decreciente desde 30 | Requisito de diseño confirmado |
+| Transición exacta en 10 entre los tramos lineales | Elección anterior de modelado; revisable |
+| Fórmula concreta de curva de la sección 3 | Referencia anterior; requiere auditoría matemática |
+| Soft caps 30–60, 60–80 y 80–99 | Propuesta; pendiente de validación |
+| Contribuciones independientes por relación | Modelo de trabajo posterior |
+| Ponderación normalizada 10:1 | Propuesta anterior; no asumir como regla |
+| Presupuestos y máximos por estadística y relación | Pendientes |
+| Límite de Vitalidad máxima | Revaluación expresa pendiente |
+| Objetivo provisional de 2.500 PV con Vitalidad 99 aislada | No aprobado como máximo |
+| Recuperación bajo presión no recibe bonificaciones normales | Regla recuperada |
+| Penalización continua por Vitalidad inferior a 80 % | Regla recuperada; fórmula de implementación documentada |
+| Absorción ordinaria total máxima 60 %, con excepción de escudos | Regla establecida |
+| Peso real del equipo no cambia con atributos | Regla establecida |
+| Categorías de carga y penalizaciones de movilidad | Categorías propuestas; penalizaciones pendientes |
+| Sin regeneración pasiva de Vitalidad ni energías | Regla establecida |
+| Energías superiores y fórmula de capacidad de 1/4 de la suma de dos energías básicas | Regla establecida |
+| Nivel máximo global 752/753 | Pendiente de verificación exacta |
+
+**Criterio de autoridad:** la matriz de A.2 conserva exactamente las selecciones del jugador. Este documento registra las reglas y las propuestas, pero no convierte una propuesta matemática en balance aprobado. Los coeficientes, presupuestos, máximos y curvas finales deben calcularse y simularse antes de implementarse.
