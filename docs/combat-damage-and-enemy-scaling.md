@@ -653,3 +653,29 @@ El límite debe implementarse en la capa de resolución final del impacto, no en
 | Aplicar el límite después de defensas y suma de canales | Regla de implementación obligatoria |
 
 **Criterio de autoridad:** el techo de 2.500 por golpe normal es normativo. Los coeficientes y la curva anteriores constituyen la calibración inicial asignada; podrán afinarse mediante pruebas, pero cualquier ajuste deberá preservar el techo absoluto de 2.500 y la jerarquía S>A>B>C>D>E.
+
+
+## 20. Resultado de la simulación y baseline de balance
+
+La batería inicial de pruebas y sus supuestos están documentados en [combat-balance-simulation.md](combat-balance-simulation.md).
+
+Se recomienda adoptar como baseline de simulación:
+- Coeficientes alfabéticos: S +55 %, A +40 %, B +27,5 %, C +17,5 %, D +10 %, E +5 %.
+- Curva de atributo 0–99 documentada en la sección 19.3.
+- Presupuesto compartido máximo de +75 % por canal.
+- Perfiles de referencia: rápida 220 físico/1,50 APS; media 300 físico/0,90 APS; pesada 400 físico/0,55 APS; híbrida 200 físico + 100 fuego/0,95 APS, todos los daños base indicados a +10 antes del escalado.
+- Jefe estándar de prueba: 3 barras de 20.000 PV, 550 de Postura, defensa 100, absorción 20 % y disponibilidad efectiva de ataque del jugador del 45 %.
+- Mantener el límite de 2.500 de daño total por golpe normal después de sumar todos los canales y aplicar las mitigaciones.
+
+Resultados de referencia:
+- Comunes: 11–13 s.
+- Resistentes: 22–25 s.
+- Élites: 39–46 s.
+- Mini-jefes: 74–89 s.
+- Jefe de tres barras: 5:44–6:55.
+
+La configuración híbrida inicial de 250 físico + 150 fuego produjo un DPS activo demasiado alto respecto a los demás perfiles. La prueba ajustada de 200 físico + 100 fuego alcanza aproximadamente 150 DPS activo contra el jefe de referencia, frente a 136–164 de los demás arquetipos. Se adopta como perfil híbrido de referencia, no como estadística obligatoria de todas las armas híbridas.
+
+La prueba muestra que las armas pesadas compensan su menor DPS sostenido con mayor daño de Postura por impacto; las rápidas mantienen presión por cadencia; las híbridas conservan versatilidad sin dominar el daño por segundo.
+
+**Alcance de validación:** se ha simulado daño saliente, defensa enemiga, Postura, ejecuciones y duración aproximada. La supervivencia del jugador y los estados alterados siguen pendientes porque la Vitalidad máxima definitiva, el catálogo de daño enemigo y los parámetros completos de acumulación de estados aún no están cerrados. No se deben presentar como validados hasta completar esas pruebas.
