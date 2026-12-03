@@ -53,6 +53,7 @@ dotnet test --no-build
 - [Validación de solicitudes de combate](docs/combat-action-validation.md): snapshots explícitos, identidad de actor/objetivo y validación de solicitudes sin aplicar consecuencias.
 - [Aplicación de impactos de combate](docs/combat-impact-application.md): transición inmutable de daño de Vitalidad y presión de Postura, overflow entre barras y límites de recursos.
 - [Sistema de resurrección](docs/player-resurrection-system.md): cargas, decisión voluntaria tras golpe mortal, debuff temporal configurable, Game Over y retorno al último punto de descanso.
+- [Escala de encuentros y perfiles de combate](docs/combat-encounter-benchmarks.md): rangos de Vitalidad hasta 70.000 PV, bandas de DPS efectivo, duración objetivo de jefes, perfiles de ataque, alcances, velocidades, resistencias, vulnerabilidades y criterios de calibración.
 - [Cálculo ofensivo](docs/offensive-damage-calculation.md): curvas de atributos v1.0, escalado explícito por componente y bonificación universal de Voluntad.
 - [Cálculo defensivo](docs/defensive-damage-calculation.md): defensa plana, resistencia por tipo derivada de Resistencia, límites configurables, vulnerabilidades e inmunidades.
 - [Afinidades energéticas](docs/energy-affinity-system.md): matriz dirigida de seis energías, relaciones recíprocas y multiplicadores confirmados.
