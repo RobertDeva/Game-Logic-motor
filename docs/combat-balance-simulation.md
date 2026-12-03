@@ -77,9 +77,9 @@ Los perfiles son arquetipos de referencia, no un catálogo final. El daño base 
 | Rápida | 220 físico | S | 1,50 | 0,80× | 13 |
 | Media | 300 físico | B + C | 0,90 | 1,00× | 20 |
 | Pesada | 400 físico | S | 0,55 | 1,00× | 35 |
-| Híbrida | 200 físico + 100 fuego | B físico + A fuego | 0,95 | 1,00× | 22 |
+| Híbrida | 200 físico + 150 fuego | B físico + A fuego | 0,95 | 1,00× | 22 |
 
-La híbrida usa solo 100 de los 300 puntos secundarios disponibles. Su diseño conserva margen para futuras variantes, pero no se le conceden canales gratuitos.
+La híbrida usa 150 de los 300 puntos secundarios disponibles. Su diseño conserva margen para futuras variantes, pero no se le conceden canales gratuitos.
 
 ## 5. Enemigos de prueba
 
@@ -104,7 +104,7 @@ Se usan atributos relevantes en 99 y Voluntad 99. El jefe tiene defensa plana 10
 | Rápida | 171,0 | 1,50 | 256,5 |
 | Media | 320,2 | 0,90 | 288,2 |
 | Pesada | 490,4 | 0,55 | 269,7 |
-| Híbrida | 203,4 | 0,95 | 193,2 |
+| Híbrida | 267,8 | 0,95 | 254,4 |
 
 La diferencia de DPS activo sigue siendo moderada. La pesada mantiene menor frecuencia, pero golpea más fuerte y genera más presión de Postura. La híbrida conserva flexibilidad de daño a cambio de un DPS menor que los perfiles especializados.
 
@@ -122,11 +122,11 @@ T=\frac{impactos\ efectivos}{APS\cdot disponibilidad}
 
 | Enemigo | Rápida | Media | Pesada | Híbrida | Objetivo |
 |---|---:|---:|---:|---:|---:|
-| Común | 8,6 s | 9,5 s | 10,4 s | 10,5 s | 5–15 s |
+| Común | 8,6 s | 9,5 s | 10,4 s | 9,0 s | 5–15 s |
 | Resistente | 23,7 s | 25,1 s | 23,5 s | 22,1 s | 15–35 s |
 | Élite | 41,7 s | 45,6 s | 42,2 s | 39,5 s | 25–60 s |
 | Mini-jefe | 80,0 s | 88,9 s | 83,6 s | 73,7 s | 60–180 s |
-| Jefe, 3 × 20.000 PV | 6:13 | 6:55 | 6:16 | 5:45 | 3–7 min |
+| Jefe, 3 × 20.000 PV | 6:13 | 6:55 | 6:16 | 5:44 | 3–7 min |
 
 Todos los perfiles quedan dentro de los objetivos de duración. Los enemigos comunes son derrotados principalmente por daño de Vitalidad antes de romper Postura. En resistentes, élites, mini-jefes y jefes, la ruptura de Postura llega antes que el agotamiento directo de la barra en estos perfiles.
 
@@ -197,7 +197,7 @@ La defensa plana puede castigar repetidamente un arma que reparte un presupuesto
 
 ### 11.3 Armas híbridas
 
-La híbrida de 200 físico + 100 fuego mantiene 150 puntos de base menos que el techo del arma y alcanza 193,2 DPS activo en el jefe de referencia. No domina las armas especializadas. Se conserva como referencia, no como regla obligatoria.
+La híbrida reajustada de 200 físico + 150 fuego alcanza 254,4 DPS activo en el jefe de referencia, cerca de la rápida (256,5) y la pesada (269,7), sin superar a la media (288,2). Su mayor cobertura elemental compensa su menor daño físico; se conserva como arquetipo recomendado, no como regla obligatoria.
 
 ### 11.4 Supervivencia del jugador
 
