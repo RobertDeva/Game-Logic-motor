@@ -201,11 +201,11 @@ La híbrida reajustada de 200 físico + 150 fuego alcanza 254,4 DPS activo en el
 
 ### 11.4 Supervivencia del jugador
 
-No se ha cerrado una simulación cuantitativa de supervivencia. La Vitalidad máxima definitiva sigue pendiente y aún falta un catálogo calibrado de daño enemigo, cadenas, proyectiles y Artes.
+La supervivencia completa aún no está certificada porque falta fijar la Vitalidad máxima definitiva y ejecutar patrones reales. Se establece un presupuesto enemigo por porcentaje de Vitalidad máxima recibida; debe validarse con cadenas, proyectiles, defensas y ventanas reales.
 
 ### 11.5 Estados alterados, Artes y ejecuciones
 
-Veneno, sangrado, congelamiento, Artes y Muertebendita requieren presupuestos propios. Deben impedirse rutas repetibles que evadan indirectamente el límite normal de 2.500. El daño periódico necesita un presupuesto acumulado por duración, no solo un límite por tick.
+Veneno, sangrado y congelamiento tienen ahora umbrales, acumulación, duración y presupuestos por activación definidos en la especificación rectora. Artes y Muertebendita quedan fuera del límite de 2.500 de los golpes normales y utilizan presupuestos independientes, sin obligación de respetar ese techo.
 
 ## 12. Auditoría del código actual
 
@@ -234,8 +234,59 @@ Antes de declarar cerrado el balance:
 7. Probar resistencias/absorciones de 0 %, 20 %, 40 % y 60 %.
 8. Probar ventajas, desventajas, críticos, puntos débiles y el límite situacional 2,25×.
 9. Probar jefes de 3, 4 y 5 barras y ventanas de ataque distintas.
-10. Cerrar la Vitalidad máxima y el daño enemigo para validar supervivencia.
-11. Definir acumulación, umbrales, duración y presupuesto de veneno, sangrado y congelamiento.
-12. Automatizar las validaciones 400 físico, 300 secundarios combinados, escalado máximo por componente y 2.500 por impacto normal.
+10. Cerrar la Vitalidad máxima y validar el daño enemigo por categoría, incluyendo cadenas completas y ataques excepcionales.
+11. Probar umbrales, frecuencia de activación, duración y daño acumulado de veneno, sangrado y congelamiento.
+12. Definir presupuestos específicos de Artes y Muertebendita, sin aplicarles el límite de 2.500 de los golpes normales.
+13. Automatizar las validaciones 400 físico, 300 secundarios combinados, escalado máximo por componente y 2.500 por impacto normal del jugador.
 
 Registrar daño por componente, daño total antes/después de mitigación, daño recortado por el límite, DPS efectivo, golpes para romper Postura, ejecuciones, tiempo de combate, daño recibido y tiempo de exposición.
+
+
+## 14. Presupuesto ofensivo de enemigos
+
+Los enemigos no usan armas mejoradas ni la progresión ofensiva de las armas del jugador. Sus ataques tienen valores intrínsecos por criatura y movimiento. No reciben multiplicador +0 a +10, escalado de arma de +75 % ni Voluntad del jugador.
+
+| Ataque enemigo | Daño final esperado por impacto |
+|---|---:|
+| Común ordinario | 3–5 % de la Vitalidad máxima del jugador |
+| Resistente ordinario | 4–6 % |
+| Élite ordinario | 5–7 % |
+| Mini-jefe ordinario | 6–9 % |
+| Jefe ordinario | 5–8 % |
+| Jefe fuerte telegrafiado | 9–13 % |
+| Jefe excepcional telegrafiado | 14–18 % |
+
+Los porcentajes son postmitigación. Las cadenas se evalúan por daño total. Los enemigos rápidos usan el extremo inferior. El escalado por zona puede aumentar su daño intrínseco dentro de límites propios, pero no simula refuerzos de armas del jugador. El límite de 2.500 no aplica a enemigos.
+
+## 15. Presupuestos de estados alterados
+
+### Reglas comunes
+- Umbral base: 100 unidades por estado.
+- Decaimiento: tras 2 segundos sin acumulación, pierde 8 unidades/s.
+- Tras activarse, el siguiente umbral aumenta 50 % durante 15 segundos y luego retorna al valor base si no se reactiva.
+- Dividir un impacto en varios componentes no duplica la acumulación.
+- No existen instancias paralelas del mismo estado en un objetivo.
+
+### Veneno
+- Duración: 10 s.
+- Daño: 0,5 % de Vitalidad máxima/s, en 10 pulsos.
+- Total por activación: 5 % de Vitalidad máxima.
+- Jefes/colosos: máximo 2 % de Vitalidad de la barra actual por activación.
+- Renovar no crea una segunda instancia simultánea.
+
+### Sangrado
+- Estallido inmediato: 3 % de Vitalidad máxima.
+- Jefes/colosos: máximo 1,5 % de Vitalidad de la barra actual.
+- No tiene daño periódico ni recibe escalado de arma o crítico del impacto que completa el umbral.
+
+### Congelamiento
+- No añade daño directo: el daño de hielo ya se cuenta en su componente.
+- Control: común 2,0 s; resistente 1,5 s; élite 1,0 s; mini-jefe 0,75 s.
+- Jefes/colosos: interrupción de 0,4 s, nunca inmovilización completa.
+- Después, 15 s de resistencia al control por congelación.
+
+Los valores son un baseline de prototipo. Deben medirse frecuencia real de activación y daño acumulado en ventanas de 30, 60 y 120 segundos.
+
+## 16. Alcance del límite de 2.500
+
+El techo de 2.500 se aplica exclusivamente al daño total agregado de un golpe normal del jugador, después de resolver todos sus canales y mitigaciones. No se aplica a Artes de combate, Muertebendita, daño periódico de estados ni ataques de enemigos. Estas categorías tienen presupuestos propios y no son ilimitadas: se equilibran por coste, frecuencia, duración, riesgo y daño acumulado.
