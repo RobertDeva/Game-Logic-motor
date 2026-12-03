@@ -452,7 +452,7 @@ Registrar para cada escenario: daño medio, daño máximo, DPS efectivo, golpes 
 | Mejora +0 a +10 lineal, 0,60 a 1,00 | Parámetro inicial propuesto |
 | Escalado máximo de atributos +75 % | Parámetro inicial propuesto |
 | Multiplicador situacional combinado máximo 2,25× | Parámetro inicial propuesto |
-| Defensa plana con fórmula 100/(100+DEF) | Parámetro inicial propuesto |
+| Defensa plana restada por componente antes de la resistencia porcentual | Modelo matemático y código v1.0 |
 | Defensa efectiva ordinaria hasta 300 | Parámetro inicial propuesto |
 | Absorción ordinaria total máxima 60 % | Regla ya establecida |
 | Cadencias, alcances y perfiles de armas | Rangos iniciales propuestos |
