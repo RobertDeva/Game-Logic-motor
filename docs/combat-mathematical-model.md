@@ -890,7 +890,7 @@ Para todo golpe normal del jugador, después de calcular cada componente, aplica
 D_{normal,total}=\min\left(2500,\sum_kD_{final,k}\right)
 \]
 
-El límite no se aplica por canal. Artes, Muertebendita, estados periódicos y otras acciones especiales requieren presupuestos separados y reglas antiabuso; no pueden evadir el límite normal mediante impactos repetidos o división artificial de componentes.
+El límite no se aplica por canal y tampoco se aplica a Artes de combate ni a Muertebendita: ambas categorías quedan expresamente fuera del techo de 2.500. Utilizan presupuestos propios de daño, coste, frecuencia, preparación, riesgo y disponibilidad. Los estados periódicos y ataques enemigos también quedan fuera de ese techo y se rigen por sus propios presupuestos. La exclusión no implica daño ilimitado ni permite duplicar instancias artificialmente.
 
 Las pruebas de contenido deben cubrir armas con uno y varios canales secundarios, distribuciones uniformes y desiguales, objetivos con defensas diferentes por tipo y el límite de 2.500 con defensa cero.
 
@@ -1575,3 +1575,15 @@ Se recomienda conservar como hipótesis de prototipo:
 - reposición de cinco pociones comunes: 0,075 B(r), solo como escenario ilustrativo.
 
 Estos coeficientes **no son valores definitivos**. La simulación no certifica la economía completa: faltan ingresos netos por hora de profesiones, comercio, exploración y logros; recetas y tasas de recolección; costes de herramientas, instalaciones y reparación; tasas de venta; y duración real de expediciones. La siguiente prueba debe sustituir las hipótesis por datos medidos y comparar rutas de jugador centrado en combate, profesiones y progresión mixta.
+
+
+## 22.5.2 Clasificación del límite de daño normal
+
+El techo de 2.500 es exclusivo de los golpes normales del jugador. El resolvedor final debe conocer la categoría de la acción antes de aplicar el límite:
+- Golpe normal del jugador: suma postmitigación limitada a 2.500.
+- Arte de combate: sin el límite de 2.500; presupuesto propio del Arte.
+- Muertebendita: sin el límite de 2.500; su resultado sigue las reglas de ejecución y barras de Vitalidad.
+- Daño periódico de estados: sin el límite de 2.500 por impacto normal; presupuesto acumulado por activación y duración.
+- Ataque enemigo: sin el límite de 2.500; presupuesto de daño propio de la criatura y del encuentro.
+
+La clasificación no se deduce del número de componentes ni de su magnitud. Debe proceder de la definición explícita de la acción. El resolvedor registra categoría, componentes, daño premitigación, daño postmitigación, daño final y presupuesto aplicado.
