@@ -209,7 +209,7 @@ Valores iniciales para simulación; deberán mantenerse consistentes entre armas
 | Golpe crítico | 1,50× |
 | Golpe a punto débil expuesto | 1,25× |
 
-Los multiplicadores de crítico y punto débil pueden combinarse, pero su producto cuenta dentro del límite situacional de 2,25×. Los ataques de Artes tienen multiplicadores propios definidos por coste, duración, riesgo y ventana de ejecución; no deben superar automáticamente a los ataques normales en daño por segundo.
+Los multiplicadores de crítico y punto débil pueden combinarse, pero su producto cuenta dentro del límite situacional de 2,25× para ataques normales. Las Artes de combate no están sujetas al techo de 2.500 ni al límite situacional de golpes normales: usan presupuestos propios definidos por coste, duración, riesgo, preparación y ventana de ejecución.
 
 ## 6. Velocidad de ataque y perfiles de armas
 
@@ -736,7 +736,7 @@ Resultados revisados:
 
 La batería ampliada confirma que distribuir el mismo presupuesto secundario entre más canales no aumenta el daño total base. Sin embargo, con defensa plana independiente por tipo, muchos canales pequeños pueden perder más daño que uno o dos canales grandes. Esto exige perfiles defensivos específicos y pruebas con resistencias desiguales; no se debe asumir que más elementos hacen automáticamente mejor o peor un arma.
 
-**Alcance de validación:** se ha recalculado daño saliente, mitigación enemiga, presión de Postura, rupturas y tiempos deterministas. La supervivencia del jugador, los estados alterados y los presupuestos de Artes/ejecuciones siguen pendientes. Los resultados no equivalen a pruebas de juego con animaciones, IA, hitboxes y telemetría real.
+**Alcance de validación:** se ha recalculado daño saliente, mitigación enemiga, presión de Postura y tiempos deterministas. La supervivencia completa aún requiere pruebas con Vitalidad definitiva y patrones reales. Los presupuestos de Artes, Muertebendita y estados alterados quedan definidos como baseline en las secciones 22 y 23, pendientes de playtest.
 
 
 ## 21. Auditoría de implementación: brechas que deben cerrarse
@@ -752,3 +752,105 @@ La revisión de los componentes actuales del dominio detecta estas diferencias e
 7. **Mejora del arma:** el multiplicador +0 a +10 no aparece en `OffensiveDamageCalculator`; la potencia base que recibe debe llegar ya ajustada por la mejora, sin aplicarla dos veces.
 
 Estas brechas no invalidan la capacidad arquitectónica de representar armas multicanal, pero sí impiden afirmar que las restricciones normativas estén garantizadas por el código. Deben convertirse en validaciones y pruebas automatizadas antes de considerar cerrada la implementación.
+
+
+## 22. Presupuesto de daño ofensivo de los enemigos
+
+### 22.1 Separación entre jugador y enemigos
+
+Los enemigos no utilizan el sistema de mejora de armas del jugador:
+- No reciben multiplicadores de arma +0 a +10.
+- No usan el presupuesto de 400 de daño físico y 300 de daño secundario de las armas del jugador.
+- No reciben automáticamente el escalado de atributos de arma de hasta +75 % ni el multiplicador universal de Voluntad del jugador.
+- Sus ataques se definen mediante perfiles propios de criatura: fuerza anatómica, masa, arma fija si la poseen, técnica, velocidad, fase y categoría.
+- Un arma portada por un enemigo es parte de su perfil de criatura y no progresa por refuerzos. Su calidad y daño son estáticos salvo una transformación narrativa o mecánica explícita.
+
+La dificultad se distribuye entre daño moderado, frecuencia, alcance, presión de Postura, número de atacantes, patrones, estados y ventanas de respuesta. No se iguala automáticamente el poder ofensivo del jugador avanzado.
+
+### 22.2 Daño esperado por impacto enemigo
+
+Los porcentajes expresan el daño final que recibe el jugador después de sus defensas y resistencias, como proporción de su Vitalidad máxima actual.
+
+| Categoría/ataque | Daño final esperado por impacto |
+|---|---:|
+| Común, ataque ordinario | 3–5 % |
+| Resistente, ataque ordinario | 4–6 % |
+| Élite, ataque ordinario | 5–7 % |
+| Mini-jefe, ataque ordinario | 6–9 % |
+| Jefe, ataque ordinario | 5–8 % |
+| Jefe, ataque fuerte claramente telegrafiado | 9–13 % |
+| Jefe, ataque excepcional de alto riesgo | 14–18 % |
+
+Los ataques rápidos de una cadena deben situarse en el extremo inferior. Los golpes lentos, difíciles de esquivar o con gran recuperación pueden acercarse al extremo superior. Las cadenas se calibran por daño total de secuencia, no solo por golpe individual. Un ataque excepcional no debe combinar daño máximo con seguimiento perfecto, gran área, velocidad alta y recuperación corta.
+
+El porcentaje es un objetivo postmitigación, no una instrucción para ignorar defensas. El daño bruto del movimiento se resuelve contra defensa plana, resistencia y vulnerabilidad del jugador hasta alcanzar el rango previsto. Los ataques excepcionales deben anunciarse y ofrecer una respuesta legible.
+
+### 22.3 Escalado de enemigos sin refuerzo de armas
+
+El escalado por zona puede modificar el daño intrínseco dentro de límites específicos del arquetipo. No simula refuerzos de arma ni copia la progresión ofensiva del jugador. Vitalidad, daño, Postura y defensa se calibran por separado.
+
+El límite de 2.500 no se aplica a los enemigos: es una regla del jugador para sus golpes normales. El daño enemigo permanece sujeto a los presupuestos porcentuales y a las reglas de encuentro de esta sección.
+
+## 23. Estados alterados: acumulación, duración y daño
+
+### 23.1 Reglas comunes de acumulación
+
+Cada estado mantiene un medidor independiente por objetivo. La acumulación recibida es:
+
+\[
+A_{recibida}=A_{base}\cdot(1-R_{estado})
+\]
+
+- Umbral base de activación: **100 unidades**.
+- Si el objetivo no recibe acumulación durante **2 segundos**, el medidor decae a **8 unidades por segundo**.
+- Al activarse, el medidor se consume.
+- Tras cada activación, el siguiente umbral aumenta temporalmente un **50 %** durante 15 segundos. Si no vuelve a activarse durante ese periodo, retorna gradualmente al valor base.
+- Los estados del mismo tipo no se acumulan en paralelo.
+- La acumulación de un mismo estado por impacto se suma antes de comprobar el umbral; dividir un impacto en componentes no duplica acumulación.
+- Los jefes tienen umbrales y reducciones de control superiores, pero no son inmunes por defecto.
+
+### 23.2 Acumulación de referencia por impacto
+
+| Perfil del impacto | Acumulación base |
+|---|---:|
+| Muy rápido/ligero | 7–9 |
+| Rápido | 9–11 |
+| Medio | 11–14 |
+| Pesado | 15–19 |
+| Arte de combate | Presupuesto propio, normalmente 1,25–2,0 veces un impacto pesado según coste |
+
+La cadencia no debe convertir armas rápidas en la mejor opción universal para todos los estados. Se comparan acumulación por segundo, exposición, alcance, riesgo y coste.
+
+### 23.3 Veneno
+
+- Umbral base: **100**.
+- Duración: **10 segundos**.
+- Daño: **0,5 % de la Vitalidad máxima del objetivo por segundo**, en 10 pulsos.
+- Daño acumulado máximo por activación: **5 % de la Vitalidad máxima**.
+- En jefes y colosos: máximo **2 % de la Vitalidad de la barra actual** por activación, distribuido durante los mismos 10 segundos.
+- Una nueva activación no crea una instancia paralela ni duplica el daño; renueva la duración según el presupuesto de una sola instancia.
+
+### 23.4 Sangrado
+
+- Umbral base: **100**.
+- Al activarse, inflige un estallido equivalente al **3 % de la Vitalidad máxima** del objetivo.
+- En jefes y colosos, el estallido se limita al **1,5 % de la Vitalidad de la barra actual**.
+- No tiene daño periódico: es una descarga inmediata.
+- El estallido no recibe escalado de arma ni modificadores de crítico del impacto que completó el umbral.
+
+### 23.5 Congelamiento
+
+- Umbral base: **100**.
+- No inflige daño directo adicional. El daño de hielo del arma ya se cuenta en su canal normal.
+- Control completo: común **2,0 s**; resistente **1,5 s**; élite **1,0 s**; mini-jefe **0,75 s**.
+- Jefes y colosos no quedan inmovilizados por completo: reciben una interrupción breve de **0,4 s** o una reacción equivalente.
+- Tras romperse el congelamiento, el objetivo obtiene 15 segundos de resistencia al control por congelación.
+- No cancela ataques de jefe que ya hayan superado su punto de compromiso, salvo regla específica del encuentro.
+
+### 23.6 Presupuesto y prevención de abuso
+
+Los presupuestos de veneno y sangrado se calculan por activación, no por tick ni por componente. No pueden duplicarse por dividir un impacto. El daño de estado se registra aparte del daño normal del arma y no consume ni reinicia el techo de 2.500 de los golpes normales.
+
+Las Artes pueden aplicar acumulación adicional si su coste y diseño lo justifican, pero no deben producir activaciones repetidas gratuitas. Muertebendita no aplica automáticamente estados alterados: cualquier efecto asociado debe ser propiedad explícita de una ejecución concreta.
+
+Estos valores son un baseline para simulación y prototipo, pendiente de pruebas con objetivos comunes, resistentes, élites, jefes de varias barras y jugadores de distinta Vitalidad.
