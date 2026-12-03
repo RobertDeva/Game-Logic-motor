@@ -840,11 +840,20 @@ La cadencia no debe convertir armas rápidas en la mejor opción universal para 
 
 ### 23.5 Congelamiento
 
+El congelamiento es un estado de control y vulnerabilidad física. Al activarse, además del canal de daño de hielo ya resuelto por el impacto que completó el umbral, aplica un daño directo moderado y debilita temporalmente la defensa y absorción físicas.
+
 - Umbral base: **100**.
-- No inflige daño directo adicional. El daño de hielo del arma ya se cuenta en su canal normal.
+- Daño directo al activarse: **2 % de la Vitalidad máxima** en enemigos comunes, resistentes, élites y mini-jefes; **1 % de la barra de Vitalidad actual** en jefes y colosos.
+- El daño adicional no escala con atributos, arma ni crítico y se aplica una sola vez por activación.
+- El impacto que completa el umbral se resuelve con las defensas anteriores al congelamiento. El debilitamiento afecta a impactos posteriores.
+- Reducción de defensa física plana: **10 %** para enemigos comunes, resistentes, élites y mini-jefes; **5 %** para jefes y colosos.
+- Reducción de absorción física: **5 puntos porcentuales** para enemigos comunes, resistentes, élites y mini-jefes; **3 puntos porcentuales** para jefes y colosos. El resultado nunca puede ser inferior a 0 %.
+- Duración del debilitamiento: **8 segundos** en enemigos comunes, resistentes, élites y mini-jefes; **5 segundos** en jefes y colosos.
+- La reducción afecta exclusivamente a defensa plana y absorción físicas; no reduce defensas ni absorciones elementales.
 - Control completo: común **2,0 s**; resistente **1,5 s**; élite **1,0 s**; mini-jefe **0,75 s**.
 - Jefes y colosos no quedan inmovilizados por completo: reciben una interrupción breve de **0,4 s** o una reacción equivalente.
-- Tras romperse el congelamiento, el objetivo obtiene 15 segundos de resistencia al control por congelación.
+- Tras romperse el control, el objetivo obtiene 15 segundos de resistencia al control por congelación.
+- Una nueva activación renueva la duración de una sola instancia; no acumula reducciones ni instancias de daño.
 - No cancela ataques de jefe que ya hayan superado su punto de compromiso, salvo regla específica del encuentro.
 
 ### 23.6 Presupuesto y prevención de abuso
@@ -854,3 +863,8 @@ Los presupuestos de veneno y sangrado se calculan por activación, no por tick n
 Las Artes pueden aplicar acumulación adicional si su coste y diseño lo justifican, pero no deben producir activaciones repetidas gratuitas. Muertebendita no aplica automáticamente estados alterados: cualquier efecto asociado debe ser propiedad explícita de una ejecución concreta.
 
 Estos valores son un baseline para simulación y prototipo, pendiente de pruebas con objetivos comunes, resistentes, élites, jefes de varias barras y jugadores de distinta Vitalidad.
+
+
+## 27. Validación consolidada del sistema de combate
+
+La batería de validación, las comparaciones de arquetipos, la frecuencia teórica de estados, los presupuestos de daño enemigo, las reglas de congelamiento y las limitaciones de la simulación quedan consolidadas en [combat-system-validation-report.md](combat-system-validation-report.md). Ese informe es la referencia de calibración del baseline de prototipo; no declara completado el playtesting ni la validación de IA, animaciones y colisiones.
