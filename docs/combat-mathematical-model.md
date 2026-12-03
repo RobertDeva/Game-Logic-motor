@@ -1587,3 +1587,38 @@ El techo de 2.500 es exclusivo de los golpes normales del jugador. El resolvedor
 - Ataque enemigo: sin el límite de 2.500; presupuesto de daño propio de la criatura y del encuentro.
 
 La clasificación no se deduce del número de componentes ni de su magnitud. Debe proceder de la definición explícita de la acción. El resolvedor registra categoría, componentes, daño premitigación, daño postmitigación, daño final y presupuesto aplicado.
+
+
+## 23. Resolución matemática del congelamiento y referencia de balance
+
+El congelamiento se modela como un estado con tres canales de efecto independientes: daño directo de activación, control temporal y debilitamiento físico. No se confunden con el componente elemental de hielo del impacto que completa la acumulación.
+
+### 23.1 Daño de activación
+
+Al alcanzar el umbral, se aplica una sola vez:
+- enemigos comunes, resistentes, élites y mini-jefes: 2 % de la Vitalidad máxima;
+- jefes y colosos: 1 % de la Vitalidad de la barra actual.
+
+Este daño no recibe escalado de atributos, multiplicador de arma, crítico ni modificadores situacionales. No vuelve a activar el propio congelamiento ni duplica el daño del componente de hielo.
+
+### 23.2 Debilitamiento físico
+
+Durante la duración del estado:
+- enemigos comunes, resistentes, élites y mini-jefes: defensa plana física × 0,90 y absorción física −5 puntos porcentuales;
+- jefes y colosos: defensa plana física × 0,95 y absorción física −3 puntos porcentuales.
+
+La absorción resultante se limita inferiormente a 0 %. El efecto no modifica defensas ni absorciones de fuego, hielo, electricidad, luz, oscuridad, veneno, sangrado ni otros canales secundarios.
+
+La reducción se aplica al valor defensivo efectivo en el momento de resolver cada impacto posterior. No altera permanentemente la ficha del enemigo. Una nueva activación renueva el temporizador sin acumular reducciones.
+
+### 23.3 Control y resistencia
+
+Se conservan las duraciones de control: común 2,0 s; resistente 1,5 s; élite 1,0 s; mini-jefe 0,75 s. Jefes y colosos reciben una interrupción de 0,4 s, no inmovilización completa. Tras el control, disponen de 15 s de resistencia al control por congelación. La resistencia al control no anula el daño de activación ni el debilitamiento si el estado se vuelve a activar.
+
+### 23.4 Orden de resolución
+
+El impacto que completa el umbral se resuelve primero con la defensa y absorción vigentes antes del congelamiento. Una vez calculado y aplicado ese impacto, se procesa la activación: daño directo de congelamiento, control permitido y debilitamiento para impactos posteriores. Esta secuencia evita que el mismo impacto se beneficie retroactivamente de la reducción defensiva que acaba de provocar.
+
+### 23.5 Informe de validación
+
+Los presupuestos, ejemplos numéricos, frecuencia de estados en ventanas de 30/60/120 segundos, comparación de arquetipos, supervivencia porcentual y límites de la simulación están registrados en [combat-system-validation-report.md](combat-system-validation-report.md). Sus cifras son parámetros de baseline de prototipo y deben contrastarse con el runtime jugable antes de considerarse balance final.
