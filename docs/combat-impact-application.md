@@ -8,7 +8,7 @@
 - daño destinado a Vitalidad;
 - presión destinada a Postura.
 
-No contiene tipo de daño, defensa, afinidad, escalado, crítico ni fórmula. Esos datos pertenecen a la futura resolución ofensiva/defensiva.
+No contiene tipo de daño, defensa, afinidad, escalado, crítico ni fórmula. Esos datos pertenecen a la resolución ofensiva/defensiva y al resolvedor final del impacto. El límite de 2.500 para golpes normales debe aplicarse después de sumar los componentes postmitigación y antes de crear el objeto `CombatResourceImpact`; no debe aplicarse aquí porque este bloque no conoce el tipo de acción.
 
 ## 2. Transición inmutable
 
@@ -38,6 +38,8 @@ La transición de varias barras es atómica desde el punto de vista del llamador
 
 Este bloque no decide:
 - cómo se calcula el daño de un ataque;
+- el presupuesto base de un arma (400 físico y 300 secundarios combinados);
+- el límite de 2.500 para golpes normales;
 - defensa plana, resistencia, vulnerabilidad, inmunidad o afinidades;
 - si un ataque genera presión y cuánto;
 - recuperación de Postura;
