@@ -30,3 +30,13 @@ AttributeScalingCurveSet.Version1 contiene los pesos documentados para las ocho 
 ## Límites deliberados
 
 Este bloque no calcula defensa plana, resistencias, vulnerabilidades, inmunidades, afinidades, críticos ni daño final aplicado. Tampoco aplica presión de Postura ni redondea valores intermedios. Voluntad se aplica una sola vez al daño de Vitalidad y no aumenta Postura. Los coeficientes y multiplicadores concretos pertenecen a los datos de armas, movimientos y Artes; no se inventan perfiles de contenido en esta implementación.
+
+
+## Restricciones de arma y límite de impacto: responsabilidad pendiente
+
+Este cálculo trabaja con componentes ofensivos y no representa por sí mismo una definición completa de arma. La validación del contenido del arma debe garantizar:
+- máximo de 400 puntos físicos a +10 antes del escalado;
+- suma de todos los componentes secundarios de daño no superior a 300 a +10;
+- suma de coeficientes directos no superior a 0,75 por componente.
+
+Este servicio tampoco aplica el límite de 2.500 por golpe normal: entrega potencia ofensiva previa a defensa. El límite debe aplicarse en el resolvedor final del impacto, después de sumar los componentes postmitigación y antes de construir el impacto que se aplicará a Vitalidad. No debe introducirse aquí, porque todavía no se conocen la defensa del objetivo ni la clasificación del movimiento como golpe normal, Arte o estado.
