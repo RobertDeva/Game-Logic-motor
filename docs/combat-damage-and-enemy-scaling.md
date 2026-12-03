@@ -528,3 +528,128 @@ Los datos de escalado deben ser configurables por arma, no codificados mediante 
 | Presupuesto global de escalado de +75 % | Hipótesis provisional que debe validarse contra el modelo alfabético |
 
 **Criterio de autoridad:** la clasificación por letras y el uso de los modelos de Dark Souls/Elden Ring como referencia quedan establecidos. Los coeficientes numéricos no se fijan por intuición ni se equiparan directamente a porcentajes de esos juegos: deben derivarse mediante simulaciones con armas rápidas, medias y pesadas, armas híbridas y construcciones especializadas.
+
+
+## 19. Calibración del escalado alfabético y límite de daño por golpe normal
+
+### 19.1 Límite normativo de daño
+
+**Ningún golpe normal del jugador podrá infligir más de 2.500 puntos de daño total por impacto.** Este límite es un techo absoluto del daño final de un golpe normal, no un objetivo de daño ni un valor que todas las armas deban alcanzar.
+
+Se entiende por golpe normal cualquier impacto producido por los movimientos ordinarios del arma: ataques ligeros, ataques fuertes, golpes de cadena y ataques cargados que formen parte del repertorio estándar del arma. El límite también se aplica si ese impacto recibe una bonificación crítica, de punto débil, ventaja elemental o cualquier otro modificador.
+
+El límite se aplica al daño total combinado de todos los canales que impactan en el mismo golpe, después del escalado, modificadores, defensa y absorción. No se aplica por separado a cada canal.
+
+Las Artes de combate, ejecuciones Muertebendita y efectos de daño que sean explícitamente habilidades especiales no se clasifican como golpes normales. Tendrán presupuestos propios y deberán balancearse por coste, preparación, riesgo, disponibilidad y daño total. No podrán convertirse en una vía para repetir sin coste el daño de un golpe normal.
+
+Regla de cálculo:
+
+\[
+D_{normal,total}=\min\left(2500,\sum_{k=1}^{n}D_{final,k}\right)
+\]
+
+El límite se aplica una sola vez al resultado agregado del impacto, no a cada componente individual. La interfaz de combate debe mostrar el daño realmente aplicado después del límite.
+
+### 19.2 Coeficientes iniciales de las letras
+
+Se fija la siguiente calibración de partida. Los porcentajes indican la contribución máxima de un atributo con valor 99, respecto al daño base del canal a la mejora actual, antes de aplicar el límite compartido de escalado:
+
+| Letra | Coeficiente máximo del atributo a 99 |
+|---|---:|
+| S | +55 % |
+| A | +40 % |
+| B | +27,5 % |
+| C | +17,5 % |
+| D | +10 % |
+| E | +5 % |
+| — | +0 % |
+
+Estos porcentajes son coeficientes propios de Mythical Exodus, no equivalencias copiadas de Dark Souls o Elden Ring. Mantienen diferencias perceptibles entre rangos sin convertir una sola letra S en una duplicación automática del daño.
+
+Cuando un arma escala con varios atributos, se suman sus contribuciones y se aplica un techo compartido:
+
+\[
+B_{arma,canal}=\min\left(0.75,\sum_i q(L_i)\cdot f(A_i)\right)
+\]
+
+\[
+D_{escalado,canal}=D_{base,canal}\cdot(1+B_{arma,canal})
+\]
+
+Donde \(q(L_i)\) es el coeficiente de la tabla y \(f(A_i)\) es la curva normalizada del atributo, entre 0 y 1. El límite compartido de +75 % conserva el presupuesto provisional anterior y evita que un arma con cuatro o cinco atributos de escalado acumule todas las bonificaciones máximas sin control.
+
+Ejemplos a atributo 99, antes de otros modificadores:
+- Una afinidad S aporta hasta +55 %.
+- Una afinidad A aporta hasta +40 %.
+- S + B suma +82,5 %, pero queda limitada a +75 %.
+- B + C + D suma +55 %.
+- S + A queda limitada a +75 %.
+
+### 19.3 Curva de atributo
+
+La letra define la intensidad máxima; el atributo determina cuánto de esa intensidad se obtiene. Para la primera calibración se utiliza una curva normalizada por tramos, con crecimiento más eficiente en la primera mitad y rendimientos decrecientes en los tramos altos:
+
+| Valor del atributo | Factor de curva \(f(A)\) |
+|---:|---:|
+| 0 | 0,00 |
+| 10 | 0,12 |
+| 20 | 0,25 |
+| 30 | 0,40 |
+| 40 | 0,52 |
+| 50 | 0,63 |
+| 60 | 0,73 |
+| 70 | 0,82 |
+| 80 | 0,90 |
+| 90 | 0,96 |
+| 99 | 1,00 |
+
+Entre los puntos de la tabla se interpola linealmente. La curva se aplica al atributo individual y no sustituye la fórmula de crecimiento de estadísticas derivadas. En la integración definitiva, se deberá comprobar que la progresión del escalado se corresponde con los tramos y rendimientos decrecientes aprobados para los atributos.
+
+### 19.4 Interacción con la mejora del arma
+
+El escalado se calcula sobre el daño base que tenga el canal en el nivel de mejora actual. Por tanto, mejorar el arma incrementa tanto su daño base como el valor absoluto que puede aportar el escalado, sin cambiar la letra de afinidad.
+
+\[
+D_{predefensa,canal}=D_{base,+10,canal}\cdot U(n)\cdot(1+B_{arma,canal})
+\]
+
+La fórmula se aplica por separado a cada canal. La mejora no concede una segunda bonificación porcentual independiente al escalado: solo aumenta la base sobre la que se calcula.
+
+### 19.5 Comprobaciones de techo
+
+Los casos de prueba extremos deben incluir:
+- Arma física de 400 a +10, escalado S y atributo 99.
+- Arma física de 400 a +10, escalado múltiple S+A y atributos 99.
+- Arma híbrida con físico 400 y varios canales secundarios de 300.
+- Afinidad elemental con S en el atributo correspondiente.
+- Impactos con ventaja, punto débil y crítico simultáneos.
+- Objetivos con defensa y absorción cero, para comprobar el techo absoluto sin mitigación.
+
+Un arma física de 400 con escalado S alcanza 620 de daño previo a modificadores situacionales. Con el máximo situacional de 2,25× alcanzaría 1.395 antes de defensas, por debajo del límite de 2.500. Las configuraciones híbridas con varios canales pueden producir una suma superior; en esos casos se aplica el límite agregado de 2.500 al impacto normal.
+
+### 19.6 Reglas de implementación
+
+1. Calcular cada canal de daño por separado.
+2. Aplicar la letra y la curva de cada atributo relevante.
+3. Aplicar el presupuesto compartido de escalado máximo de +75 % por canal.
+4. Aplicar modificadores de acción y tipo, respetando el límite situacional de 2,25×.
+5. Aplicar defensa y absorción de cada canal.
+6. Sumar el daño final de todos los canales del impacto.
+7. Si el movimiento es un golpe normal, limitar el resultado total a 2.500.
+8. Registrar por separado el daño calculado antes del límite y el daño efectivamente aplicado, para telemetría y balance.
+
+El límite debe implementarse en la capa de resolución final del impacto, no en la interfaz ni únicamente en los datos de las armas. Así no puede eludirse mediante una afinidad, un efecto temporal o un canal secundario adicional.
+
+### 19.7 Registro de autoridad actualizado
+
+| Elemento | Estado |
+|---|---|
+| Ningún golpe normal supera 2.500 de daño total por impacto | **Decisión expresa del jugador** |
+| Aplicar el límite al total combinado de canales | Regla técnica para cumplir la decisión |
+| Coeficientes S 55 %, A 40 %, B 27,5 %, C 17,5 %, D 10 %, E 5 % | **Calibración asignada al diseñador** |
+| Presupuesto compartido de escalado máximo +75 % por canal | Calibración de balance |
+| Curva normalizada de atributo 0–99 | Calibración inicial para simulación |
+| Artes y ejecuciones fuera de la categoría de golpe normal | Clasificación técnica; requieren presupuestos propios |
+| Aplicar el límite después de defensas y suma de canales | Regla de implementación obligatoria |
+
+**Criterio de autoridad:** el techo de 2.500 por golpe normal es normativo. Los coeficientes y la curva anteriores constituyen la calibración inicial asignada; podrán afinarse mediante pruebas, pero cualquier ajuste deberá preservar el techo absoluto de 2.500 y la jerarquía S>A>B>C>D>E.
