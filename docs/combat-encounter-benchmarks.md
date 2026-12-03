@@ -26,9 +26,9 @@ Se utilizan tres bandas funcionales. No sustituyen los niveles ni las distribuci
 | Banda de combate | Contexto de referencia | Daño efectivo sostenido objetivo |
 |---|---|---:|
 | Inicial | primeras zonas y equipo básico | 45–80 DPS |
-| Intermedia | personaje desarrollado, armas mejoradas | 90–150 DPS |
-| Avanzada | especialización desarrollada y equipo de alta calidad | 150–230 DPS |
-| Final | configuración optimizada, dominio y mejoras altas | 190–280 DPS |
+| Intermedia | personaje desarrollado, armas mejoradas | 65–105 DPS |
+| Avanzada | especialización desarrollada y equipo de alta calidad | 90–140 DPS |
+| Final | configuración optimizada, dominio y mejoras altas | 120–167 DPS |
 
 **DPS efectivo sostenido** significa daño real a Vitalidad después de defensa, resistencia y vulnerabilidad, promediado sobre el tiempo total del combate. Incluye desplazamientos, defensas y ventanas en las que no se puede atacar. No es el daño de una cadena ideal de golpes.
 
