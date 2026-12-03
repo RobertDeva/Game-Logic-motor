@@ -872,6 +872,28 @@ El cargador de datos rechazará:
 
 No se corregirán silenciosamente los datos inválidos durante el combate.
 
+
+### 22.5.1 Límites normativos de arma y golpe normal
+
+La definición de contenido de cada arma debe validar estos presupuestos a +10, antes del escalado:
+- daño físico base: máximo 400;
+- suma de todos los canales secundarios de daño: máximo 300;
+- presupuesto base total máximo: 700.
+
+Los 300 puntos secundarios son compartidos por todos los canales secundarios del arma. Si existen fuego, hielo, electricidad, luz, oscuridad, veneno o sangrado, la suma de sus valores base no puede superar 300. Dividir el presupuesto entre más canales no lo incrementa.
+
+El límite se escala con la mejora del arma mediante la progresión definida por el subsistema de equipo. El escalado por atributos se calcula después y conserva su presupuesto máximo de 0,75 por componente. Voluntad se aplica una sola vez como multiplicador universal independiente, con un máximo inicial de 1,15×.
+
+Para todo golpe normal del jugador, después de calcular cada componente, aplicar defensa plana, resistencia porcentual y vulnerabilidad, se suman los daños postmitigación y se aplica una sola vez:
+
+\[
+D_{normal,total}=\min\left(2500,\sum_kD_{final,k}\right)
+\]
+
+El límite no se aplica por canal. Artes, Muertebendita, estados periódicos y otras acciones especiales requieren presupuestos separados y reglas antiabuso; no pueden evadir el límite normal mediante impactos repetidos o división artificial de componentes.
+
+Las pruebas de contenido deben cubrir armas con uno y varios canales secundarios, distribuciones uniformes y desiguales, objetivos con defensas diferentes por tipo y el límite de 2.500 con defensa cero.
+
 ### 22.6 Pruebas y criterios de aceptación
 
 Las pruebas automáticas deben recorrer las 99 entradas posibles de cada curva y comprobar:
