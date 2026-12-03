@@ -406,3 +406,125 @@ Registrar para cada escenario: daño medio, daño máximo, DPS efectivo, golpes 
 | Escalado de enemigos por zonas y no por nivel global del jugador | Dirección de diseño establecida |
 
 **Criterio de autoridad:** los máximos de daño de armas de 400 físico y 300 por canal secundario a +10 sin escalado son decisiones expresas. Los restantes parámetros de este documento constituyen una primera especificación de balance asignada para simulación; no deben confundirse con decisiones previamente aprobadas por el jugador. Cualquier ajuste posterior debe actualizar este registro y conservar el historial de cambios.
+
+
+## 18. Escalado de armas por atributos y clasificación alfabética
+
+### 18.1 Referencia de diseño
+
+El sistema de escalado de armas tomará como referencia conceptual y mecánica los modelos de **Dark Souls** y **Elden Ring**:
+- Cada arma posee una o varias afinidades de escalado con atributos.
+- La calidad de cada afinidad se expresa mediante letras: **S, A, B, C, D y E**.
+- Una letra superior representa una mejor conversión del atributo en daño adicional, pero no una cantidad fija de daño independiente del arma.
+- Un arma puede escalar con varios atributos simultáneamente y cada atributo puede tener una letra diferente.
+- Las letras son una representación legible de un coeficiente interno; el cálculo real se realiza con valores numéricos.
+- El escalado se calcula sobre el daño base del arma y se mantiene separado de la mejora +0 a +10.
+
+No se copiarán tablas internas ni coeficientes exactos de esos juegos. Se adaptará la idea a las ocho estadísticas de Mythical Exodus, a sus curvas y al límite de daño establecido.
+
+### 18.2 Clasificación inicial
+
+La clasificación alfabética se ordena de mayor a menor:
+
+| Rango | Interpretación |
+|---|---|
+| S | Escalado excepcional |
+| A | Escalado excelente |
+| B | Escalado muy bueno |
+| C | Escalado bueno |
+| D | Escalado moderado |
+| E | Escalado bajo |
+| — | Sin escalado significativo |
+
+Las letras no son porcentajes visibles ni multiplicadores directos. Por ejemplo, no debe interpretarse que S equivale a 100 % adicional o que A equivale a 80 %. Cada rango selecciona una curva/coeficiente de conversión, y el resultado depende también del valor del atributo, la mejora del arma y los límites globales.
+
+### 18.3 Atributos de escalado
+
+Las armas podrán escalar con uno o varios de los ocho atributos del personaje:
+- Vitalidad
+- Fuerza
+- Agilidad
+- Resistencia
+- Voluntad
+- Ruptura
+- Destreza
+- Armonía
+
+La afinidad de cada arma debe corresponder a su identidad y a las estadísticas de ataque que utiliza. No todas las armas deben escalar con todos los atributos. Las armas físicas se apoyarán en las influencias que determinan el Poder de ataque físico; las armas elementales utilizarán las estadísticas de poder del elemento correspondiente. Las armas híbridas podrán distribuir su escalado entre daño físico y uno o varios canales secundarios.
+
+La matriz de influencias Principal/Secundaria ya establecida para las estadísticas derivadas seguirá siendo la fuente de autoridad para decidir qué atributos pueden contribuir a cada canal. La letra de escalado de un arma determina la intensidad de esa contribución, no modifica la matriz global de atributos.
+
+### 18.4 Modelo matemático propuesto
+
+Para cada canal de daño del arma, el escalado se calcula como suma de contribuciones individuales:
+
+\[
+D_{canal}=D_{base,canal}+\sum_{i=1}^{8}C_i(A_i,L_i,U)
+\]
+
+Donde:
+- \(D_{base,canal}\) es el daño del canal tras la mejora del arma, pero antes del escalado.
+- \(A_i\) es el valor actual del atributo correspondiente.
+- \(L_i\) es la letra de escalado de ese atributo en esa arma y canal.
+- \(U\) es la mejora del arma.
+- \(C_i\) es la contribución numérica definida por la curva de atributo y el coeficiente de la letra.
+
+Una formulación equivalente para el diseño de coeficientes es:
+
+\[
+C_i=D_{base,canal}\cdot q(L_i)\cdot f_i(A_i)\cdot g_i(U)
+\]
+
+La función \(q\) asigna el presupuesto de escalado de la letra; \(f_i\) convierte el atributo en contribución usando sus curvas y rendimientos decrecientes; \(g_i\) determina cómo interactúa la mejora del arma con el escalado. Las funciones definitivas y sus coeficientes numéricos quedan pendientes de simulación y calibración.
+
+### 18.5 Límites y compatibilidad con el techo de daño
+
+El escalado no cambia los límites de daño base establecidos:
+- Máximo físico de arma a +10, antes de escalado: **400**.
+- Máximo por canal secundario de arma a +10, antes de escalado: **300**.
+
+El daño adicional por escalado se contabiliza aparte. El presupuesto global inicial de escalado de +75 % descrito en la sección 3 se conserva como hipótesis de balance provisional hasta que se simulen las curvas alfabéticas. No se asignará automáticamente el presupuesto completo a cada atributo: cuando un arma escale con varios atributos, sus contribuciones comparten el presupuesto disponible para ese canal.
+
+Una letra S no puede saltarse el límite global de escalado ni convertir por sí sola un arma en una fuente de daño ilimitado. La suma de las contribuciones debe respetar el presupuesto final que se apruebe para el canal.
+
+### 18.6 Variantes y afinidades de arma
+
+El diseño podrá permitir variantes de afinidad que cambien las letras de escalado y la distribución del daño, siguiendo la filosofía de los referentes:
+- Una variante puede favorecer un atributo y reducir la afinidad con otros.
+- Una variante puede convertir parte del daño físico en un canal elemental, si la identidad del arma lo permite.
+- Una variante puede equilibrar varios atributos en lugar de maximizar uno.
+- La afinidad no debe modificar el peso, alcance o velocidad inherentes del arma salvo que una modificación concreta lo justifique expresamente.
+- No todas las armas tienen que admitir todas las afinidades.
+
+La disponibilidad de afinidades, los materiales, los costes y la reversibilidad de las modificaciones se definirán en el sistema de herrería y progresión de equipo.
+
+### 18.7 Datos necesarios por arma
+
+Cada definición de arma deberá poder expresar, como mínimo:
+1. Daño base físico y daño base de cada canal secundario.
+2. Nivel de mejora de +0 a +10.
+3. Letra de escalado por atributo y por canal de daño.
+4. Afinidad o variante aplicada.
+5. Velocidad/cadencia base y recuperación de sus movimientos.
+6. Alcance, cobertura y perfil de ataques.
+7. Daño de Postura por movimiento.
+8. Requisitos de atributos, si los tiene.
+9. Curvas o coeficientes específicos solo cuando exista una justificación de diseño documentada.
+
+Los datos de escalado deben ser configurables por arma, no codificados mediante excepciones en el motor de combate.
+
+### 18.8 Estado de la decisión
+
+| Elemento | Estado |
+|---|---|
+| Usar Dark Souls y Elden Ring como referencia para escalado de armas | **Decisión expresa del jugador** |
+| Usar rangos alfabéticos S, A, B, C, D y E | **Decisión expresa del jugador** |
+| Letras como representación de coeficientes internos, no porcentajes literales | Regla de implementación recomendada |
+| Escalado múltiple con varios atributos | Modelo de referencia adoptado |
+| Adaptar las letras a los ocho atributos de Mythical Exodus | Requisito del sistema |
+| Coeficientes numéricos definitivos de S–E | Pendientes de simulación |
+| Interacción exacta entre mejora +0–+10 y escalado | Pendiente de calibración |
+| Afinidades y variantes disponibles por arma | Pendiente de diseño de herrería |
+| Presupuesto global de escalado de +75 % | Hipótesis provisional que debe validarse contra el modelo alfabético |
+
+**Criterio de autoridad:** la clasificación por letras y el uso de los modelos de Dark Souls/Elden Ring como referencia quedan establecidos. Los coeficientes numéricos no se fijan por intuición ni se equiparan directamente a porcentajes de esos juegos: deben derivarse mediante simulaciones con armas rápidas, medias y pesadas, armas híbridas y construcciones especializadas.
