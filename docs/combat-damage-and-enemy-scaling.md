@@ -1,7 +1,7 @@
 # Escala de combate, daño de armas y diseño de enemigos
 
 **Proyecto:** Mythical Exodus  
-**Estado:** especificación de balance inicial consolidada para simulación. Los límites de armamento indicados como decisión del jugador son normativos; los demás valores de este documento son parámetros de diseño asignados para cerrar una primera versión comprobable y podrán ajustarse mediante pruebas.  
+**Estado:** especificación de balance revisada tras la decisión de que los 300 puntos secundarios son un presupuesto conjunto por arma. Se alinea el cálculo de defensa con el modelo v1.0 implementado y se registra la auditoría de brechas de implementación. Los límites elegidos por el jugador son normativos; los demás valores siguen siendo parámetros de calibración.  
 **Fecha:** 2026-12-03
 
 ## 1. Objetivo y principios
@@ -20,18 +20,30 @@ Principios:
 
 ## 2. Límites normativos del daño de armas
 
+
 ### 2.1 Daño máximo sin escalado
 
-| Canal de daño del arma | Máximo a +10, antes de escalado |
+| Presupuesto de daño del arma | Máximo a +10, antes de escalado |
 |---|---:|
-| Físico | **400** |
-| Cada canal de daño secundario aplicable | **300** |
+| Daño físico | **400** |
+| Suma de todos los canales secundarios | **300** |
+| **Presupuesto base total máximo** | **700** |
 
-El máximo físico de 400 corresponde al arma de mayor daño físico del catálogo cuando alcanza la mejora +10. No significa que todas las armas físicas deban alcanzar 400. Las armas rápidas, técnicas o con utilidades especiales tendrán valores inferiores.
+El máximo físico de 400 corresponde al arma de mayor daño físico del catálogo cuando alcanza la mejora +10. No significa que todas las armas físicas deban alcanzar 400.
 
-El límite de 300 se aplica al valor base de cada canal secundario de daño del arma a +10, antes del escalado por atributos. Los canales secundarios pueden incluir fuego, hielo, electricidad, luz, oscuridad, veneno o sangrado, según el arma. El límite no implica que todas las armas deban tener todos esos canales.
+Los **300 puntos secundarios son un presupuesto compartido por el arma completa**, no un máximo por elemento. Si un arma tiene fuego, hielo y electricidad, la suma de esos tres canales no puede superar 300 a +10 antes del escalado. El arma puede distribuirlos libremente entre uno o varios canales, siempre que la suma respete el límite.
 
-Estos límites son daño de arma, no daño final por impacto. El daño final puede ser mayor por escalado de atributos, ventajas de tipo, contraataques, Artes y estados, siempre sujeto a los límites de multiplicadores definidos en este documento.
+Ejemplos válidos de distribución secundaria:
+- 300 fuego.
+- 150 fuego + 150 hielo.
+- 100 fuego + 100 hielo + 100 electricidad.
+- 75 fuego + 75 hielo + 75 electricidad + 75 oscuridad.
+- Cualquier otra distribución no negativa cuya suma sea como máximo 300.
+
+La cantidad de canales no multiplica el presupuesto. Añadir un elemento divide o redistribuye los 300 puntos disponibles; no crea daño base adicional.
+
+Estos límites son daño base del arma, no daño final por impacto. El escalado, Voluntad y los modificadores de combate pueden aumentar el resultado, sujeto al límite de 2.500 de daño total por golpe normal.
+
 
 ### 2.2 Progresión de mejora +0 a +10
 
@@ -45,7 +57,7 @@ U(n)=0.60+0.04n,\qquad 0\le n\le10
 D_{arma,n}=D_{arma,+10}\cdot U(n)
 \]
 
-| Mejora | Multiplicador | Arma física de referencia (máx. 400) | Canal secundario (máx. 300) |
+| Mejora | Multiplicador | Daño físico máximo | Presupuesto secundario combinado máximo |
 |---:|---:|---:|---:|
 | +0 | 0,60 | 240 | 180 |
 | +1 | 0,64 | 256 | 192 |
@@ -59,7 +71,7 @@ D_{arma,n}=D_{arma,+10}\cdot U(n)
 | +9 | 0,96 | 384 | 288 |
 | +10 | 1,00 | **400** | **300** |
 
-Esta tabla representa el arma que alcanza el techo de su categoría. Las armas de menor potencia utilizan el mismo multiplicador aplicado a su propio valor máximo de diseño.
+El presupuesto secundario de la tabla es la suma de todos los canales secundarios del arma en ese nivel de mejora. No debe interpretarse como el máximo permitido para cada canal individual.
 
 ## 3. Escalado por atributos
 
@@ -80,25 +92,38 @@ Por tanto, los techos de referencia con atributos al máximo, antes de ventajas,
 
 El límite de 75 % es un presupuesto de escalado, no una ponderación 10:1 entre atributos. Se distribuye entre los atributos que figuren en la matriz oficial de influencias, respetando Principal/Secundaria. La contribución de cada atributo debe seguir la curva especializada del modelo de estadísticas. No se debe inventar una relación nueva para un arma: el daño físico utiliza las influencias de Poder de ataque físico; cada daño elemental utiliza las influencias de su poder de ataque correspondiente.
 
-La bonificación de atributos se calcula antes de los multiplicadores situacionales. El presupuesto se comparte entre los atributos que influyen en la estadística; no se concede el 75 % completo por cada atributo.
+La bonificación de atributos se calcula antes de los multiplicadores situacionales. El presupuesto se comparte entre los atributos que influyen en cada componente; no se concede el 75 % completo por cada atributo. Además, Voluntad aplica una bonificación universal independiente de hasta +15 % a cada componente de daño de Vitalidad, conforme al modelo matemático y al cálculo ofensivo v1.0. No se vuelve a incluir Voluntad dentro de los coeficientes directos del componente.
+
 
 ## 4. Fórmula completa de daño
 
-Para un impacto de un único canal:
+La potencia ofensiva se calcula por componente. Para el modelo v1.0, la potencia previa a defensa es:
 
 \[
-D_{final}=D_{arma}\cdot(1+B_A)\cdot M_{acción}\cdot M_{tipo}\cdot M_{estado}\cdot M_{defensa}\cdot M_{absorción}
+P_k=D_{base,k}\cdot U(n)\cdot(1+B_k)\cdot M_{acción,k}\cdot M_{condición,k}\cdot M_{Voluntad}
 \]
 
-Aplicación recomendada en este orden:
+\[
+M_{Voluntad}=1+0.15\cdot f(Voluntad)
+\]
 
-1. Daño de arma tras mejora.
-2. Escalado de atributos.
-3. Multiplicador de acción (ataque normal, fuerte, crítico, contraataque o Arte).
-4. Interacción de tipo y vulnerabilidad.
-5. Modificadores temporales pertinentes.
-6. Defensa plana del objetivo.
-7. Absorción porcentual del objetivo.
+Donde (B_k) es la suma de coeficientes de escalado declarados para ese componente, multiplicados por las curvas de sus atributos, y no puede superar 0,75. Voluntad se aplica una sola vez y no aumenta automáticamente la Postura.
+
+Después, cada componente se resuelve contra la defensa y resistencia de su tipo:
+
+\[
+D_{plano,k}=\max(0,P_k-DEF_k)
+\]
+
+\[
+R_k=clamp(R_{estadística,k}+R_{equipo,k}+R_{estado,k},R_{min,k},R_{max,k})
+\]
+
+\[
+D_{final,k}=D_{plano,k}\cdot(1-R_k)\cdot M_{vulnerabilidad,k}
+\]
+
+Finalmente se suman todos los componentes del mismo impacto. Si el impacto es un golpe normal, el límite de 2.500 se aplica una sola vez al total agregado, después de todas las defensas y modificadores.
 
 ### 4.1 Ventaja, desventaja e interacción recíproca
 
@@ -112,49 +137,63 @@ Se conservan los modificadores de interacción ya establecidos:
 
 La interacción recíproca se usa cuando ambos elementos o fuerzas mantienen una relación de oposición mutua definida por el diseño; no se suma además de ventaja o desventaja para el mismo par.
 
-Para evitar combinaciones explosivas, el producto de modificadores situacionales de daño (acción, tipo, estado y bonificaciones temporales) se limita inicialmente a **2,25×**. El escalado de atributos queda fuera de ese límite porque tiene su propio presupuesto del 75 %.
+Para evitar combinaciones explosivas, el producto de modificadores situacionales de daño (acción, tipo, estado y bonificaciones temporales) se limita inicialmente a **2,25×**. El escalado de atributos y la bonificación universal de Voluntad quedan fuera de ese límite porque tienen presupuestos propios.
 
 ### 4.2 Defensa plana
 
-Se propone una reducción no lineal que conserva utilidad tanto en valores bajos como altos:
+El modelo matemático v1.0 y el código actual utilizan defensa plana por componente:
 
 \[
-M_{defensa}=\frac{100}{100+DEF}
+D_{plano,k}=\max(0,P_k-DEF_k)
 \]
 
-Donde \(DEF\) es la defensa aplicable al canal de daño. Ejemplos:
+La defensa plana se resta de la potencia de cada canal antes de aplicar la resistencia porcentual. No es un multiplicador porcentual universal. Ejemplo para un componente con 100 puntos de potencia:
 
-| Defensa | Daño conservado |
+| Defensa plana | Potencia restante |
 |---:|---:|
-| 0 | 100 % |
-| 25 | 80 % |
-| 50 | 66,67 % |
-| 100 | 50 % |
-| 150 | 40 % |
-| 200 | 33,33 % |
-| 300 | 25 % |
+| 0 | 100 |
+| 25 | 75 |
+| 50 | 50 |
+| 75 | 25 |
+| 100 | 0 |
 
-Se establece **300** como techo inicial de defensa plana efectiva para el balance ordinario. Valores mayores podrán existir en una fase, escudo o criatura especial, pero deberán ser temporales o contrarrestables; no se usarán para volver irrelevante una configuración completa.
+Se conserva **300** como techo inicial de defensa plana ordinaria efectiva, sujeto a calibración por tipo de daño. Los valores de defensa deben ajustarse en relación con la escala de potencia de los componentes. Una defensa de 100 puede reducir mucho o anular un componente secundario pequeño, aunque apenas afecte a uno físico grande.
 
-### 4.3 Absorción porcentual
+**Advertencia de balance multicanal:** la defensa plana se aplica a cada componente de manera independiente. Por eso, dividir los 300 puntos secundarios entre muchos canales puede reducir el daño agregado contra un objetivo con defensa plana alta en todos esos tipos. Esto es una consecuencia del modelo implementado, no un aumento de presupuesto. Los perfiles defensivos deben ser específicos por tipo y no asignar automáticamente la misma defensa elevada a todos los elementos.
+
+### 4.3 Resistencia porcentual y absorción
+
+La resistencia porcentual combina las fuentes defensivas configuradas:
 
 \[
-M_{absorción}=1-ABS
+R_k=clamp(R_{estadística,k}+R_{equipo,k}+R_{estado,k},R_{min,k},R_{max,k})
 \]
 
-La absorción ordinaria total conserva el límite ya establecido de **60 %**. Por tanto, sin escudo, el objetivo siempre recibe al menos el 40 % del daño que haya superado la defensa plana. Los escudos conservan la excepción de diseño y deben tener reglas propias, no una absorción pasiva ilimitada.
+\[
+D_{final,k}=D_{plano,k}\cdot(1-R_k)\cdot M_{vulnerabilidad,k}
+\]
 
-La defensa plana y la absorción son capas distintas y no deben sumarse como porcentajes equivalentes.
+La contribución derivada de estadísticas tiene un máximo inicial de **20 % por tipo**. La resistencia/absorción ordinaria total no puede superar **60 %**, salvo reglas especiales de escudo expresamente definidas. El perfil de contenido debe respetar ese máximo; que el constructor técnico permita configurar otros límites no convierte esos valores en balance aprobado.
+
+Defensa plana y resistencia porcentual son capas distintas. La vulnerabilidad se aplica una sola vez y no debe duplicar una ventaja elemental ya contabilizada.
 
 ### 4.4 Daño de varios canales
 
-Si un arma inflige daño físico y elemental en el mismo impacto, se calcula cada canal por separado y luego se suman los resultados:
+Si un arma inflige daño físico y uno o más daños secundarios en el mismo impacto, se calcula cada componente por separado y luego se suman los resultados:
 
 \[
 D_{total}=D_{físico,final}+\sum_kD_{secundario_k,final}
 \]
 
-Cada canal usa su defensa, absorción y relación de vulnerabilidad correspondientes. Esto impide que una resistencia elemental reduzca también el componente físico de un arma híbrida.
+La suma de los valores base de todos los canales secundarios de un arma a +10 debe cumplir:
+
+\[
+\sum_kD_{secundario_k,base}\le300
+\]
+
+Cada canal utiliza su propia letra, atributos de escalado, defensa plana, resistencia y vulnerabilidad. Una resistencia elemental no reduce el componente físico. La distribución entre canales no aumenta el presupuesto base total: el arma conserva como máximo 400 físico + 300 secundarios combinados.
+
+El límite de 2.500 se aplica una sola vez al daño agregado final del golpe normal, nunca por canal.
 
 ## 5. Multiplicadores de acción
 
@@ -298,48 +337,62 @@ Veneno, sangrado y congelamiento utilizan acumulación y resistencia como variab
 
 Los umbrales de jefes pueden ser mayores que los de enemigos comunes, pero no se recomienda inmunidad universal de jefes a todos los estados. Tras activarse un estado, el umbral puede aumentar temporalmente para evitar aplicaciones repetidas sin contrajuego.
 
+
 ## 12. Modelo de cálculo de daño recibido por enemigos y jugador
 
-El mismo orden de cálculo se aplica a los dos bandos, con parámetros separados:
+El mismo orden de cálculo se aplica a ambos bandos, con parámetros separados. Para cada componente:
 
 \[
-D_{final}=D_{base}\cdot M_{atributos}\cdot M_{acción}\cdot M_{tipo}\cdot M_{estado}\cdot\frac{100}{100+DEF}\cdot(1-ABS)
+P_k=D_{base,k}\cdot M_{atributos,k}\cdot M_{acción,k}\cdot M_{estado,k}\cdot M_{Voluntad}
 \]
 
-Para enemigos, \(M_{atributos}\) se sustituye por sus parámetros ofensivos de criatura. No se fuerza a los enemigos a utilizar los atributos 0–99 del jugador.
+\[
+D_{final,k}=\max(0,P_k-DEF_k)\cdot(1-R_k)\cdot M_{vulnerabilidad,k}
+\]
 
-Los modificadores defensivos y ofensivos de enemigos deben estar en datos de configuración por criatura/ataque, no codificados como excepciones globales. El balance puede entonces modificar una criatura sin alterar el comportamiento de todas las demás.
+Para enemigos, (M_{atributos}) se sustituye por sus parámetros ofensivos de criatura. No se fuerza a los enemigos a utilizar los atributos 0–99 del jugador. La suma de componentes se limita a 2.500 únicamente cuando el impacto pertenece a la categoría de golpe normal del jugador; las demás categorías requieren presupuestos propios.
+
+Los perfiles defensivos y ofensivos de enemigos deben estar en datos de configuración por criatura/ataque, no codificados como excepciones globales. Cada tipo de daño puede tener defensa y resistencia distintas.
+
 
 ## 13. Prueba de coherencia: armas de techo contra enemigos de decenas de miles de PV
 
 Escenario de referencia:
-- Arma física de techo: 400 a +10, antes de escalado.
-- Escalado máximo inicial: +75 %, por lo que el golpe base previo a modificadores situacionales es 700.
-- Cadencia de arma media: 0,9 ataques por segundo.
-- Objetivo con 30.000 PV, defensa 100 y absorción física 20 %.
+- Arma física de 400 a +10.
+- Escalado S al máximo: +55 %.
+- Voluntad 99: multiplicador universal de 1,15×.
+- Defensa plana del objetivo: 100.
+- Resistencia/absorción del objetivo: 20 %.
 - Sin ventaja, crítico ni Arte.
+- Cadencia de referencia: 0,90 APS.
 
-Daño medio por golpe:
-
-\[
-700\cdot\frac{100}{200}\cdot0.80=280
-\]
-
-Impactos aproximados para agotar una barra de 30.000 PV:
+Potencia antes de defensa:
 
 \[
-30.000/280\approx107,1
+400\cdot1.55\cdot1.15=713
 \]
 
-Tiempo teórico de impactos sostenidos:
+Daño final por impacto:
 
 \[
-107,1/0,9\approx119\text{ segundos}
+(713-100)\cdot0.80=490.4
 \]
 
-Esto es daño continuo idealizado, sin contar esquivas, bloqueos, desplazamientos, fases ni ejecuciones. La lucha real se estructura con presión de Postura, ventanas de castigo, cambios de fase y oportunidades de ejecución para alcanzar la duración de jefe prevista de 3–7 minutos. Si el tiempo real supera ampliamente ese rango, primero se revisarán las ventanas de combate, Postura y defensas; no se aumentará automáticamente el daño de todas las armas.
+Impactos teóricos para agotar una barra de 30.000 PV:
 
-Una ventaja de tipo de 1,50×, antes del límite situacional, elevaría el daño de ese ejemplo a 420 por impacto. La misma ventaja no debe estar disponible permanentemente contra todos los jefes.
+\[
+30.000/490.4\approx61.17
+\]
+
+Tiempo idealizado de impactos conectados:
+
+\[
+61.17/0.90\approx68.0\text{ segundos}
+\]
+
+Este resultado es daño continuo idealizado, sin contar esquivas, bloqueos, desplazamientos, fases ni ejecuciones. La duración real depende de ventanas de ataque y Postura. En la prueba de jefe de tres barras, la ruptura de Postura ocurre antes de agotar la barra por daño directo para los cuatro arquetipos de referencia, por lo que el tiempo final sigue dominado por la cadencia, la disponibilidad de ataque y la resistencia postural.
+
+Una ventaja de tipo de 1,50× se aplica al componente correspondiente y cuenta dentro del límite situacional de 2,25×. La ventaja no debe estar disponible permanentemente contra todos los jefes.
 
 ## 14. Reglas de escalado por región y progresión
 
@@ -350,21 +403,25 @@ Una ventaja de tipo de 1,50×, antes del límite situacional, elevaría el daño
 5. Los jefes conservan parámetros de diseño definidos por encuentro.
 6. El sistema de escalado por zona puede ajustar rangos dentro de límites, pero no sustituye el diseño individual de enemigos.
 
+
 ## 15. Límites y reglas de seguridad de balance
 
-- Daño físico de arma a +10 sin escalado: máximo 400.
-- Daño de cada canal secundario de arma a +10 sin escalado: máximo 300.
-- Bonificación total inicial por escalado de atributos: máximo +75 % del daño base del canal.
-- Multiplicador situacional combinado: máximo 2,25×.
-- Defensa plana ordinaria efectiva: hasta 300 como rango de balance inicial.
-- Absorción ordinaria total: máximo 60 %, salvo excepción de escudos.
+- Daño físico de arma a +10 sin escalado: máximo **400**.
+- Suma de todos los daños secundarios de un arma a +10 sin escalado: máximo **300**.
+- Presupuesto base total máximo del arma: **700**.
+- Bonificación directa de atributos por componente: máximo **+75 %**.
+- Bonificación universal de Voluntad: máximo **+15 %**.
+- Multiplicador situacional combinado: máximo **2,25×**.
+- Defensa plana ordinaria efectiva: hasta 300 como rango inicial; debe calibrarse por tipo.
+- Resistencia/absorción ordinaria total: máximo **60 %**, salvo excepción de escudos.
+- Contribución de resistencia derivada de estadísticas: máximo inicial **20 % por tipo**.
 - Multiplicador de velocidad por atributos: máximo 1,35× sobre cadencia base.
 - Penalización mínima de velocidad: 0,70× sobre cadencia base.
-- Resistencias ordinarias máximas: 60 %; inmunidad solo como excepción justificada.
 - Jefes: objetivo de duración de 3–7 minutos.
+- Ningún golpe normal puede superar **2.500 de daño total agregado por impacto**, después de defensas y mitigaciones.
 - No usar el escalado automático del jugador para borrar la progresión regional.
 
-Estos límites son topes de balance iniciales, no una garantía de que toda combinación de máximos sea una construcción viable o deseable. Las pruebas deben detectar combinaciones que alcancen demasiados techos simultáneamente.
+Estos límites son topes de balance, no una garantía de que toda combinación de máximos sea una construcción viable o deseable. Las pruebas deben detectar combinaciones que alcancen demasiados techos simultáneamente.
 
 ## 16. Simulaciones obligatorias antes de implementación definitiva
 
@@ -391,7 +448,7 @@ Registrar para cada escenario: daño medio, daño máximo, DPS efectivo, golpes 
 | Elemento | Estado |
 |---|---|
 | Daño físico máximo de arma +10 sin escalado: 400 | **Decisión expresa del jugador** |
-| Daño secundario máximo de arma +10 sin escalado: 300 por canal | **Decisión expresa del jugador** |
+| Daño secundario máximo combinado de arma +10 sin escalado: 300 | **Decisión expresa del jugador** |
 | Mejora +0 a +10 lineal, 0,60 a 1,00 | Parámetro inicial propuesto |
 | Escalado máximo de atributos +75 % | Parámetro inicial propuesto |
 | Multiplicador situacional combinado máximo 2,25× | Parámetro inicial propuesto |
@@ -405,7 +462,7 @@ Registrar para cada escenario: daño medio, daño máximo, DPS efectivo, golpes 
 | Resistencias ordinarias hasta 60 % | Parámetro inicial propuesto |
 | Escalado de enemigos por zonas y no por nivel global del jugador | Dirección de diseño establecida |
 
-**Criterio de autoridad:** los máximos de daño de armas de 400 físico y 300 por canal secundario a +10 sin escalado son decisiones expresas. Los restantes parámetros de este documento constituyen una primera especificación de balance asignada para simulación; no deben confundirse con decisiones previamente aprobadas por el jugador. Cualquier ajuste posterior debe actualizar este registro y conservar el historial de cambios.
+**Criterio de autoridad:** los máximos de daño de armas de 400 físico y 300 secundarios combinados a +10 sin escalado son decisiones expresas. Los restantes parámetros de este documento constituyen una primera especificación de balance asignada para simulación; no deben confundirse con decisiones previamente aprobadas por el jugador. Cualquier ajuste posterior debe actualizar este registro y conservar el historial de cambios.
 
 
 ## 18. Escalado de armas por atributos y clasificación alfabética
@@ -481,9 +538,9 @@ La función \(q\) asigna el presupuesto de escalado de la letra; \(f_i\) convier
 
 El escalado no cambia los límites de daño base establecidos:
 - Máximo físico de arma a +10, antes de escalado: **400**.
-- Máximo por canal secundario de arma a +10, antes de escalado: **300**.
+- Presupuesto conjunto de todos los canales secundarios de arma a +10, antes de escalado: **300**.
 
-El daño adicional por escalado se contabiliza aparte. El presupuesto global inicial de escalado de +75 % descrito en la sección 3 se conserva como hipótesis de balance provisional hasta que se simulen las curvas alfabéticas. No se asignará automáticamente el presupuesto completo a cada atributo: cuando un arma escale con varios atributos, sus contribuciones comparten el presupuesto disponible para ese canal.
+El daño adicional por escalado se contabiliza aparte. El presupuesto de +75 % se aplica por componente de daño, mientras que el límite de 300 se comparte entre todos los canales secundarios del arma. No se asignará automáticamente el presupuesto completo a cada atributo: cuando un arma escale con varios atributos, sus contribuciones comparten el presupuesto disponible para ese canal.
 
 Una letra S no puede saltarse el límite global de escalado ni convertir por sí sola un arma en una fuente de daño ilimitado. La suma de las contribuciones debe respetar el presupuesto final que se apruebe para el canal.
 
@@ -501,7 +558,7 @@ La disponibilidad de afinidades, los materiales, los costes y la reversibilidad 
 ### 18.7 Datos necesarios por arma
 
 Cada definición de arma deberá poder expresar, como mínimo:
-1. Daño base físico y daño base de cada canal secundario.
+1. Daño base físico y distribución del presupuesto secundario compartido entre todos los canales.
 2. Nivel de mejora de +0 a +10.
 3. Letra de escalado por atributo y por canal de daño.
 4. Afinidad o variante aplicada.
@@ -620,23 +677,23 @@ La fórmula se aplica por separado a cada canal. La mejora no concede una segund
 Los casos de prueba extremos deben incluir:
 - Arma física de 400 a +10, escalado S y atributo 99.
 - Arma física de 400 a +10, escalado múltiple S+A y atributos 99.
-- Arma híbrida con físico 400 y varios canales secundarios de 300.
+- Arma con 400 físico y un presupuesto secundario total de 300 distribuido entre uno y siete canales.
 - Afinidad elemental con S en el atributo correspondiente.
 - Impactos con ventaja, punto débil y crítico simultáneos.
 - Objetivos con defensa y absorción cero, para comprobar el techo absoluto sin mitigación.
 
-Un arma física de 400 con escalado S alcanza 620 de daño previo a modificadores situacionales. Con el máximo situacional de 2,25× alcanzaría 1.395 antes de defensas, por debajo del límite de 2.500. Las configuraciones híbridas con varios canales pueden producir una suma superior; en esos casos se aplica el límite agregado de 2.500 al impacto normal.
+Un arma física de 400 con escalado S y Voluntad 99 alcanza 713 de potencia antes de modificadores situacionales. Con el máximo situacional de 2,25× alcanza 1.604,25 antes de defensas. Un arma con 400 físico y 300 secundarios combinados, si todos sus componentes alcanzan el máximo de escalado de +75 % y Voluntad 99, puede llegar a 3.169,69 antes de defensas y activa el límite agregado de 2.500 en un objetivo sin mitigación.
 
 ### 19.6 Reglas de implementación
 
-1. Calcular cada canal de daño por separado.
-2. Aplicar la letra y la curva de cada atributo relevante.
-3. Aplicar el presupuesto compartido de escalado máximo de +75 % por canal.
-4. Aplicar modificadores de acción y tipo, respetando el límite situacional de 2,25×.
-5. Aplicar defensa y absorción de cada canal.
-6. Sumar el daño final de todos los canales del impacto.
-7. Si el movimiento es un golpe normal, limitar el resultado total a 2.500.
-8. Registrar por separado el daño calculado antes del límite y el daño efectivamente aplicado, para telemetría y balance.
+1. Calcular cada componente y su potencia base, aplicando la mejora del arma una sola vez.
+2. Aplicar la letra y la curva de cada atributo relevante; limitar la suma de coeficientes directos de cada componente a +75 %.
+3. Aplicar Voluntad una sola vez como multiplicador universal de hasta +15 %.
+4. Aplicar los modificadores de acción, tipo y estado, respetando el límite situacional combinado de 2,25×.
+5. Aplicar la defensa plana, la resistencia porcentual y la vulnerabilidad propias de cada tipo.
+6. Sumar el daño final de todos los componentes del mismo impacto.
+7. Si el movimiento es un golpe normal, limitar una sola vez el total a 2.500.
+8. Registrar daño predefensa, daño postmitigación, daño recortado por el límite y daño realmente aplicado.
 
 El límite debe implementarse en la capa de resolución final del impacto, no en la interfaz ni únicamente en los datos de las armas. Así no puede eludirse mediante una afinidad, un efecto temporal o un canal secundario adicional.
 
@@ -655,27 +712,43 @@ El límite debe implementarse en la capa de resolución final del impacto, no en
 **Criterio de autoridad:** el techo de 2.500 por golpe normal es normativo. Los coeficientes y la curva anteriores constituyen la calibración inicial asignada; podrán afinarse mediante pruebas, pero cualquier ajuste deberá preservar el techo absoluto de 2.500 y la jerarquía S>A>B>C>D>E.
 
 
+
 ## 20. Resultado de la simulación y baseline de balance
 
-La batería inicial de pruebas y sus supuestos están documentados en [combat-balance-simulation.md](combat-balance-simulation.md).
+La batería revisada está documentada en [combat-balance-simulation.md](combat-balance-simulation.md). La simulación anterior queda sustituida porque usaba una defensa multiplicativa distinta de la fórmula v1.0 implementada, omitía el multiplicador de Voluntad y no probaba el presupuesto secundario combinado.
 
-Se recomienda adoptar como baseline de simulación:
-- Coeficientes alfabéticos: S +55 %, A +40 %, B +27,5 %, C +17,5 %, D +10 %, E +5 %.
-- Curva de atributo 0–99 documentada en la sección 19.3.
-- Presupuesto compartido máximo de +75 % por canal.
-- Perfiles de referencia: rápida 220 físico/1,50 APS; media 300 físico/0,90 APS; pesada 400 físico/0,55 APS; híbrida 200 físico + 100 fuego/0,95 APS, todos los daños base indicados a +10 antes del escalado.
-- Jefe estándar de prueba: 3 barras de 20.000 PV, 550 de Postura, defensa 100, absorción 20 % y disponibilidad efectiva de ataque del jugador del 45 %.
-- Mantener el límite de 2.500 de daño total por golpe normal después de sumar todos los canales y aplicar las mitigaciones.
+Baseline revisado:
+- Coeficientes: S +55 %, A +40 %, B +27,5 %, C +17,5 %, D +10 %, E +5 %.
+- Curvas v1.0 del código para los atributos y Voluntad.
+- Presupuesto de escalado directo máximo: +75 % por componente.
+- Voluntad: hasta +15 % universal.
+- Daño base máximo a +10: 400 físico + 300 secundarios combinados.
+- Arquetipos: rápida 220 físico/1,50 APS; media 300 físico/0,90 APS; pesada 400 físico/0,55 APS; híbrida 200 físico + 100 fuego/0,95 APS.
+- Jefe estándar: 3 barras de 20.000 PV, 550 de Postura, defensa plana 100, resistencia 20 % y disponibilidad efectiva de ataque del jugador del 45 %.
+- Límite de 2.500 de daño total por golpe normal, después de sumar todos los canales y aplicar mitigaciones.
 
-Resultados de referencia:
-- Comunes: 11–13 s.
-- Resistentes: 22–25 s.
-- Élites: 39–46 s.
-- Mini-jefes: 74–89 s.
+Resultados revisados:
+- Comunes: 8,6–10,5 s.
+- Resistentes: 22,1–25,1 s.
+- Élites: 39,5–45,6 s.
+- Mini-jefes: 73,7–88,9 s.
 - Jefe de tres barras: 5:44–6:55.
 
-La configuración híbrida inicial de 250 físico + 150 fuego produjo un DPS activo demasiado alto respecto a los demás perfiles. La prueba ajustada de 200 físico + 100 fuego alcanza aproximadamente 150 DPS activo contra el jefe de referencia, frente a 136–164 de los demás arquetipos. Se adopta como perfil híbrido de referencia, no como estadística obligatoria de todas las armas híbridas.
+La batería ampliada confirma que distribuir el mismo presupuesto secundario entre más canales no aumenta el daño total base. Sin embargo, con defensa plana independiente por tipo, muchos canales pequeños pueden perder más daño que uno o dos canales grandes. Esto exige perfiles defensivos específicos y pruebas con resistencias desiguales; no se debe asumir que más elementos hacen automáticamente mejor o peor un arma.
 
-La prueba muestra que las armas pesadas compensan su menor DPS sostenido con mayor daño de Postura por impacto; las rápidas mantienen presión por cadencia; las híbridas conservan versatilidad sin dominar el daño por segundo.
+**Alcance de validación:** se ha recalculado daño saliente, mitigación enemiga, presión de Postura, rupturas y tiempos deterministas. La supervivencia del jugador, los estados alterados y los presupuestos de Artes/ejecuciones siguen pendientes. Los resultados no equivalen a pruebas de juego con animaciones, IA, hitboxes y telemetría real.
 
-**Alcance de validación:** se ha simulado daño saliente, defensa enemiga, Postura, ejecuciones y duración aproximada. La supervivencia del jugador y los estados alterados siguen pendientes porque la Vitalidad máxima definitiva, el catálogo de daño enemigo y los parámetros completos de acumulación de estados aún no están cerrados. No se deben presentar como validados hasta completar esas pruebas.
+
+## 21. Auditoría de implementación: brechas que deben cerrarse
+
+La revisión de los componentes actuales del dominio detecta estas diferencias entre la especificación y el código:
+
+1. **Componentes múltiples:** `OffensiveDamageCalculator` y `DefensiveDamageCalculator` ya aceptan y calculan varios componentes de daño de forma independiente. Se rechazan claves duplicadas y se conserva el resultado por componente.
+2. **Escalado:** el cálculo ofensivo v1.0 limita la suma de coeficientes directos a 0,75 y aplica Voluntad como multiplicador universal de hasta 1,15×.
+3. **Presupuesto de arma pendiente:** `OffensiveDamageComponentDefinition` valida que la potencia base no sea negativa, pero no conoce la categoría física/secundaria ni valida 400 físico y 300 secundarios combinados. Esa validación debe pertenecer a la definición/validador de contenido del arma.
+4. **Defensa alineada:** `DefensiveDamageCalculator` resta defensa plana por componente, aplica resistencia porcentual y después vulnerabilidad. La fórmula multiplicativa anterior (100/(100+DEF)) no representa el código v1.0 y queda retirada como fórmula de esta especificación.
+5. **Tope de resistencia pendiente:** el constructor de perfiles permite que el máximo total configurado llegue hasta 100 %. La política de contenido ordinario debe restringirlo a 60 %, salvo escudos u otra excepción aprobada.
+6. **Tope de 2.500 pendiente:** no está implementado en `OffensiveDamageCalculator`, `DefensiveDamageCalculator` ni `CombatResourceImpactApplier`. Este último recibe daño ya resuelto y no sabe si procede de un golpe normal, un Arte o un estado. El límite debe aplicarse en una capa de resolución final del impacto, después de sumar componentes postmitigación y antes de construir `CombatResourceImpact`.
+7. **Mejora del arma:** el multiplicador +0 a +10 no aparece en `OffensiveDamageCalculator`; la potencia base que recibe debe llegar ya ajustada por la mejora, sin aplicarla dos veces.
+
+Estas brechas no invalidan la capacidad arquitectónica de representar armas multicanal, pero sí impiden afirmar que las restricciones normativas estén garantizadas por el código. Deben convertirse en validaciones y pruebas automatizadas antes de considerar cerrada la implementación.
