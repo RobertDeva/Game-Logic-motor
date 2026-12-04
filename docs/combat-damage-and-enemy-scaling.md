@@ -262,7 +262,7 @@ Los jefes ya definidos conservan sus reglas de varias barras de Vitalidad, cambi
 
 La Vitalidad no será el único camino para derrotar enemigos. La Postura debe permitir que el jugador hábil abra ejecuciones incluso frente a objetivos con mucha Vitalidad.
 
-- La Postura es independiente de la Vitalidad.
+- La Postura es una magnitud distinta de la Vitalidad, con capacidad, mitigación y recuperación propias; sin embargo, un impacto directo que causa daño efectivo a Vitalidad también aplica presión de Postura, salvo excepción explícita de la acción.
 - Los enemigos recuperan Postura cuando dejan de estar bajo presión.
 - La recuperación normal base es 5 % de la Postura máxima por segundo.
 - Bajo presión, la recuperación base es 0,5 % por segundo y no recibe bonificaciones de recuperación normal.
@@ -868,3 +868,18 @@ Estos valores son un baseline para simulación y prototipo, pendiente de pruebas
 ## 27. Validación consolidada del sistema de combate
 
 La batería de validación, las comparaciones de arquetipos, la frecuencia teórica de estados, los presupuestos de daño enemigo, las reglas de congelamiento y las limitaciones de la simulación quedan consolidadas en [combat-system-validation-report.md](combat-system-validation-report.md). Ese informe es la referencia de calibración del baseline de prototipo; no declara completado el playtesting ni la validación de IA, animaciones y colisiones.
+
+
+## 28. Relación entre daño a Vitalidad y presión de Postura
+
+Vitalidad y Postura son canales diferenciados, pero no independientes al resolver un impacto directo. Todo ataque que conecte y aplique daño efectivo a la Vitalidad del objetivo también aplica presión de Postura. Ambos resultados se calculan en paralelo a partir de los datos del movimiento y se aplican al mismo evento de impacto.
+
+- El daño a Vitalidad conserva su fórmula de componentes, defensa, resistencia, afinidad y vulnerabilidad.
+- La presión de Postura conserva su propio valor base por movimiento, escalado permitido, mitigación y reglas de respuesta.
+- No se convierte el daño de Vitalidad en Postura en proporción 1:1 ni se copia el valor numérico de un canal al otro.
+- Un ataque o acción puede aplicar presión de Postura sin daño a Vitalidad si está diseñado como desestabilización, presión defensiva o impacto bloqueado.
+- Los ataques directos que no produzcan daño efectivo a Vitalidad por bloqueo, absorción total, inmunidad o regla especial deben seguir la configuración de Postura de esa respuesta; no se presume automáticamente presión cero ni presión completa.
+- El daño periódico de estados, daño ambiental y efectos pasivos no generan presión de Postura automáticamente: deben declararlo expresamente.
+- Una misma acción no debe contabilizar dos veces la presión por el hecho de afectar ambos canales.
+
+Esta relación corrige cualquier lectura anterior que interpretara la independencia como ausencia de relación causal. La independencia se refiere a las magnitudes, cálculos y consecuencias; no significa que un impacto directo solo pueda afectar a una de ellas.
