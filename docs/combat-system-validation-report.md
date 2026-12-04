@@ -53,14 +53,16 @@ Los tiempos se mantienen dentro del objetivo de 3–7 minutos. La diferencia de 
 
 ## 4. Vitalidad frente a Postura
 
-La simulación de referencia derrota enemigos comunes principalmente agotando Vitalidad; en resistentes, élites, mini-jefes y jefes, la ruptura de Postura puede llegar antes. Esta división es deseable y debe conservarse.
+La Vitalidad y la Postura son magnitudes distintas, con capacidades, defensas, recuperación y consecuencias propias, pero **un impacto directo que causa daño a la Vitalidad también aplica presión de Postura**. Por eso, el mismo ataque puede avanzar simultáneamente ambas condiciones de derrota. La simulación de referencia derrota enemigos comunes principalmente agotando Vitalidad; en resistentes, élites, mini-jefes y jefes, la ruptura de Postura puede llegar antes. Esta diferencia de resultados se conserva sin tratar los canales como independientes durante la recepción de un impacto.
 
 Reglas de validación:
-1. Un enemigo común debe poder caer por daño directo sin exigir una ejecución.
-2. Los enemigos resistentes deben ofrecer una ruta de ejecución viable, pero no necesariamente más rápida para toda arma.
-3. La Postura debe recuperarse cuando el enemigo deja de estar bajo presión; su recuperación disminuye al bajar su Vitalidad.
-4. El daño de Vitalidad no genera Postura y la presión de Postura no daña Vitalidad salvo regla explícita.
-5. Los jefes conservan sus barras, transiciones y reglas de Muertebendita. No se debe duplicar la duración del encuentro elevando a la vez Vitalidad y Postura.
+1. Todo ataque directo que aplique daño efectivo a Vitalidad aplica también presión de Postura, salvo excepción explícita y documentada de la acción.
+2. La presión de Postura tiene potencia, mitigación y recuperación propias. No equivale automáticamente a los puntos de Vitalidad perdidos ni se calcula como conversión 1:1.
+3. Una acción puede ejercer presión de Postura sin dañar Vitalidad (por ejemplo, una acción de desestabilización o un ataque bloqueado, si así se define).
+4. Un enemigo común debe poder caer por daño directo sin exigir una ejecución.
+5. Los enemigos resistentes deben ofrecer una ruta de ejecución viable, pero no necesariamente más rápida para toda arma.
+6. La Postura debe recuperarse cuando el enemigo deja de estar bajo presión; su recuperación disminuye al bajar su Vitalidad.
+7. Los jefes conservan sus barras, transiciones y reglas de Muertebendita. No se debe duplicar la duración del encuentro elevando a la vez Vitalidad y Postura.
 
 Los impactos estimados para romper la Postura del jefe de referencia son: rápida 84, media 56, pesada 31 e híbrida 49. La pesada destaca por impacto; la rápida necesita continuidad. Es una diferencia intencional, no una anomalía que deba borrarse.
 
@@ -147,7 +149,7 @@ No se corrige una diferencia de rendimiento inflando PV de enemigos. El orden de
 1. verificar errores de fórmula, doble aplicación de modificadores y límites;
 2. revisar ventana real de conexión, recuperación y alcance;
 3. revisar presión de Postura y oportunidades de ejecución;
-4. revisar defensas específicas por tipo;
+4. revisar defensas específicas por tipo y mitigación de Postura;
 5. revisar acumulación/umbral de estados;
 6. revisar daño por impacto y solo al final la Vitalidad del enemigo.
 
