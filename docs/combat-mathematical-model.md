@@ -229,7 +229,9 @@ La imagen determina la topología cualitativa de la matriz y estos valores deter
 
 ## 8. Postura
 
-La Postura es un canal independiente de Vitalidad. Cada combatiente posee capacidad máxima, postura acumulada y reglas de recuperación.
+La Postura es una magnitud diferenciada de Vitalidad: cada combatiente posee capacidad máxima, postura acumulada, mitigación y reglas de recuperación propias. Sin embargo, ambos canales están conectados durante los impactos: un ataque directo que causa daño efectivo a Vitalidad también aplica presión de Postura.
+
+Un ataque directo que causa daño efectivo a Vitalidad genera también presión de Postura, salvo excepción explícita de la acción. Una acción puede además generar presión de Postura sin dañar Vitalidad (por ejemplo, desestabilización o presión sobre un bloqueo). El daño a Vitalidad y la presión de Postura se calculan por separado: no existe conversión automática 1:1 ni se copia el daño final de Vitalidad como presión. Cada movimiento declara su valor de Postura y sus modificadores.
 
 Un ataque puede generar presión de postura:
 
@@ -435,7 +437,7 @@ Como mínimo, las pruebas automatizadas deberán cubrir:
 - Límites: estadísticas mínimas/máximas, resistencias extremas, inmunidades y durabilidad cero.
 - Defensa: aumentar defensa o resistencia no aumenta daño recibido.
 - Voluntad: aumentar Voluntad no aumenta la duración de estados negativos y sí aumenta los tipos de daño definidos.
-- Vitalidad/Postura: daño a Vitalidad no altera Postura salvo regla explícita; presión de Postura no reduce Vitalidad salvo regla explícita.
+- Vitalidad/Postura: todo impacto directo que aplica daño efectivo a Vitalidad aplica también presión de Postura, salvo excepción explícita; ambos valores se calculan por separado y no se convierten 1:1. Una acción puede presionar Postura sin dañar Vitalidad.
 - Recuperación: con menor proporción de Vitalidad, un enemigo no recupera Postura más rápido.
 - Muertebendita: ruptura de Postura y agotamiento de Vitalidad habilitan la condición de forma independiente.
 - Jefes: al cambiar de fase conservan exactamente el 40 % de Postura acumulada y no recuperan la barra de Vitalidad perdida.
@@ -1622,3 +1624,12 @@ El impacto que completa el umbral se resuelve primero con la defensa y absorció
 ### 23.5 Informe de validación
 
 Los presupuestos, ejemplos numéricos, frecuencia de estados en ventanas de 30/60/120 segundos, comparación de arquetipos, supervivencia porcentual y límites de la simulación están registrados en [combat-system-validation-report.md](combat-system-validation-report.md). Sus cifras son parámetros de baseline de prototipo y deben contrastarse con el runtime jugable antes de considerarse balance final.
+
+
+## 24. Regla normativa: impacto directo y doble aplicación
+
+Un impacto directo que aplica daño efectivo a la Vitalidad del objetivo debe aplicar también presión de Postura en el mismo evento. La acción define por separado ambos valores. Esta es la regla general para ataques del jugador y de enemigos.
+
+La presión de Postura puede existir sin daño a Vitalidad cuando la acción lo declara (por ejemplo, desestabilización o presión sobre un bloqueo). El daño a Vitalidad no se transforma en presión 1:1. Daño periódico, ambiental o pasivo no genera Postura automáticamente, salvo que su definición lo especifique.
+
+Orden de resolución: calcular el daño efectivo a Vitalidad y la presión efectiva de Postura como resultados diferenciados del mismo impacto; aplicar ambos antes de evaluar ruptura de Postura, agotamiento de barra, Muertebendita y transiciones. Las reglas de bloqueo, absorción total e inmunidad deben declarar explícitamente qué presión de Postura conserva el impacto.
