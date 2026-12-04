@@ -303,3 +303,8 @@ El techo de 2.500 se aplica exclusivamente al daño total agregado de un golpe n
 ## 17. Referencia de validación consolidada
 
 La batería de comparación de armas, las pruebas de Vitalidad/Postura, la frecuencia determinista de estados, el presupuesto de daño enemigo y el dictamen de calibración se encuentran en [combat-system-validation-report.md](combat-system-validation-report.md). Los resultados son simulaciones matemáticas de referencia y no sustituyen pruebas jugables.
+
+
+## 18. Corrección de la relación Vitalidad/Postura
+
+La condición de derrota de una barra sigue siendo la primera que se alcance (Vitalidad agotada o Postura rota), pero los ataques directos que dañan Vitalidad también ejercen presión de Postura en ese mismo impacto. Por tanto, las dos magnitudes no son independientes en la aplicación del ataque: avanzan simultáneamente con valores separados. La presión no se deriva 1:1 del daño a Vitalidad; se calcula con el parámetro de Postura del movimiento y su propia mitigación. Las acciones de presión pura pueden afectar Postura sin daño a Vitalidad. La simulación anterior de impactos para romper Postura debe interpretarse como presión acumulada de los impactos directos, no como una ruta que excluye el daño a Vitalidad.
