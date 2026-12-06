@@ -806,3 +806,8 @@ Antes de cerrar las fórmulas, ejecutar al menos estas pruebas:
 | Nivel máximo global 752/753 | Pendiente de verificación exacta |
 
 **Criterio de autoridad:** la matriz de A.2 conserva exactamente las selecciones del jugador. Este documento registra las reglas y las propuestas, pero no convierte una propuesta matemática en balance aprobado. Los coeficientes, presupuestos, máximos y curvas finales deben calcularse y simularse antes de implementarse.
+
+
+## Actualización — propuesta de cinco tramos
+
+La arquitectura posterior de cinco intervalos cuenta ahora con una propuesta matemática y una simulación inicial separadas en [Propuesta de curvas y simulación de estadísticas derivadas](derived-statistics-curve-proposal-and-simulation.md). Sus pesos son candidatos de calibración, no parámetros aprobados. Las curvas ofensivas v1.0 del código permanecen intactas.
