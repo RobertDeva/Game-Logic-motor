@@ -305,4 +305,4 @@ Registrar por impacto: daño físico potencial, firma del movimiento, Ruptura, E
 
 ## 13. Decisión de diseño recomendada
 
-Adoptar el Modelo de Resonancia del Impacto como especificación matemática de referencia del sistema de Postura. Las calculadoras puras ya están incorporadas al dominio; Mantener \(\alpha=0.85\), \(\nu=1.35\) y \(\lambda=0.60\) como parámetros iniciales de simulación; ajustar \(D_{ref}\), \(P_{ref}\), referencias derivadas y dinámica de deuda con la batería completa antes de fijar el balance de producción.
+Adoptar el Modelo de Resonancia del Impacto como especificación matemática de referencia del sistema de Postura. Las calculadoras puras ya están incorporadas al dominio. Mantener \(\alpha=0.85\), \(\nu=1.35\) y \(\lambda=0.60\) como parámetros iniciales de simulación; ajustar \(D_{ref}\), \(P_{ref}\), referencias derivadas y dinámica de Deuda con la batería completa antes de fijar el balance de producción.
