@@ -268,7 +268,7 @@ Los ataques mixtos se separan por componente. El daño físico se resuelve media
 
 La Postura acumulada se aplica al recurso independiente y no puede exceder su capacidad máxima. La presión calculada no se limita artificialmente por golpe. La ruptura ocurre cuando la Postura acumulada alcanza su capacidad máxima, sujeto a las reglas de ejecución y vulnerabilidad del objetivo.
 
-### 8.1 Recuperación y relación con Vitalidad
+### 8.4 Recuperación y relación con Vitalidad
 
 Regla funcional confirmada: los enemigos recuperan Postura cuando dejan de recibir presión del jugador; la velocidad de recuperación disminuye conforme baja su Vitalidad.
 
@@ -280,7 +280,7 @@ v_{rec}=v_{base}\cdot F_{vitalidad}(HP/HP_{max})
 
 donde (F_{vitalidad}) es monótona creciente respecto a la proporción de Vitalidad: cuanto más saludable está el enemigo, más rápido recupera; cuanto menos Vitalidad conserva, más lenta es la recuperación. La curva debe tener un mínimo positivo o cero según el diseño individual. El mismo perfil puede configurarse para jugador y enemigos, pero la regla confirmada para enemigos no se extrapola al jugador sin decisión expresa.
 
-### 8.2 Ruptura de postura y Muertebendita
+### 8.5 Ruptura de postura y Muertebendita
 
 La ruptura se produce cuando la Postura acumulada alcanza la capacidad máxima. La condición habilita la Muertebendita, sujeta a las reglas de ejecución y vulnerabilidad del objetivo.
 
@@ -290,7 +290,7 @@ Regla funcional confirmada: agotar por completo la Vitalidad también habilita M
 
 Una Muertebendita contra enemigo normal lo derrota inmediatamente. Contra enemigo resistente consume una barra completa de Vitalidad y reinicia su única barra de Postura. Los enemigos resistentes generales pueden tener hasta tres barras; los jefes tienen de tres a cinco barras y reglas de fase propias.
 
-### 8.3 Jefes y transición de fase
+### 8.6 Jefes y transición de fase
 
 Cuando un jefe pierde una barra completa:
 - la barra perdida no se restaura;
