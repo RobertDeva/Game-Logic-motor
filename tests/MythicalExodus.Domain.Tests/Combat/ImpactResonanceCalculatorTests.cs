@@ -154,4 +154,38 @@ public sealed class ImpactResonanceCalculatorTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             new ImpactResonanceParameters(100m, 10m, 20m, 100m, ruptureExponent: 0m));
     }
+
+    [Fact]
+    public void Direct_vitality_damage_converts_by_percentage_of_total_maximum_vitality()
+    {
+        var calculator = new VitalityPostureConversionCalculator();
+
+        var pressure = calculator.Calculate(
+            effectiveVitalityDamage: 500m,
+            targetMaximumTotalVitality: 10_000m,
+            targetMaximumPosture: 2_000m);
+
+        Assert.Equal(100m, pressure);
+    }
+
+    [Fact]
+    public void Direct_vitality_conversion_is_linear_by_percentage_and_not_damage_type()
+    {
+        var calculator = new VitalityPostureConversionCalculator();
+
+        var physical = calculator.Calculate(250m, 10_000m, 2_000m);
+        var elemental = calculator.Calculate(250m, 10_000m, 2_000m);
+
+        Assert.Equal(physical, elemental);
+        Assert.Equal(50m, physical);
+    }
+
+    [Fact]
+    public void Direct_vitality_conversion_rejects_damage_above_total_maximum()
+    {
+        var calculator = new VitalityPostureConversionCalculator();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            calculator.Calculate(10_001m, 10_000m, 2_000m));
+    }
 }
