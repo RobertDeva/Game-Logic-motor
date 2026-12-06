@@ -61,8 +61,10 @@ La Deuda de Impacto se actualiza después de aplicar la presión efectiva al rec
 Servicios de dominio añadidos:
 
 - VitalityPostureConversionCalculator: convierte daño efectivo directo a Vitalidad en presión 1:1 por porcentaje de Vitalidad máxima total perdida. No recibe un tipo de daño, por lo que la conversión es idéntica para daño físico y elemental.
+- CombatPosturePressureComposer: suma las contribuciones independientes del daño directo que alcanzó Vitalidad y del componente físico bloqueado, evitando que el mismo componente se procese por ambas rutas.
 - ImpactResonanceCalculator: calcula potencial de colisión, absorción estructural, distribución de bloqueos y actualización matemática de Deuda de Impacto.
 - ImpactResonanceParameters, ImpactRecipientProfile, ImpactResonanceInput e ImpactResonanceResult: contratos inmutables y validados para las entradas y resultados.
+- CombatPosturePressureComposer: compone ambos canales sin doble contabilización.
 - ImpactResonanceCalculatorTests: pruebas deterministas para referencias, monotonicidad, estabilidad, bloqueos normales/perfectos, descarte del 90 %, Deuda y conversión directa de Vitalidad.
 
 La calculadora no muta CombatantResourceState. Devuelve magnitudes calculadas para que la capa de aplicación coordine la transición inmutable existente. Esta separación es deliberada.
