@@ -6,13 +6,6 @@ namespace MythicalExodus.Domain.Tests.Combat;
 
 public sealed class PosturePressureAndRecoveryTests
 {
-    private static PostureRecoveryCurve CreateCurve() => new(new[]
-    {
-        new PostureRecoveryCurvePoint(0m, 0.20m),
-        new PostureRecoveryCurvePoint(0.50m, 0.60m),
-        new PostureRecoveryCurvePoint(1m, 1m)
-    });
-
     [Fact]
     public void Pressure_uses_base_plus_scaling_then_multipliers_resistance_and_posture_factor()
     {
@@ -50,69 +43,126 @@ public sealed class PosturePressureAndRecoveryTests
             new PosturePressureInput(10m, 0m, postureResistance: 1.01m));
     }
 
-    [Fact]
-    public void Recovery_curve_interpolates_and_covers_both_endpoints()
+    [Theory]
+    [InlineData(1.00, 1.00)]
+    [InlineData(0.80, 1.00)]
+    [InlineData(0.75, 0.90)]
+    [InlineData(0.70, 0.81)]
+    [InlineData(0.60, 0.6561)]
+    [InlineData(0.00, 0.1853020188851841)]
+    public void Vitality_curve_applies_compounded_ten_percent_penalty_every_five_points(
+        double vitalityRatio,
+        double expectedMultiplier)
     {
-        var curve = CreateCurve();
+        var actual = PostureRecoveryVitalityCurve.Evaluate((decimal)vitalityRatio);
 
-        Assert.Equal(0.20m, curve.Evaluate(0m));
-        Assert.Equal(0.40m, curve.Evaluate(0.25m));
-        Assert.Equal(0.60m, curve.Evaluate(0.50m));
-        Assert.Equal(1m, curve.Evaluate(1m));
+        Assert.InRange((double)actual, expectedMultiplier - 0.000000000001, expectedMultiplier + 0.000000000001);
     }
 
     [Fact]
-    public void Recovery_curve_rejects_decreasing_multiplier()
+    public void Recovery_at_five_percent_base_rate_is_five_percent_of_maximum_posture_per_second()
     {
-        Assert.Throws<ArgumentException>(() => new PostureRecoveryCurve(new[]
-        {
-            new PostureRecoveryCurvePoint(0m, 0.5m),
-            new PostureRecoveryCurvePoint(1m, 0.4m)
-        }));
-    }
-
-    [Fact]
-    public void Recovery_curve_requires_zero_and_one_vitality_endpoints()
-    {
-        Assert.Throws<ArgumentException>(() => new PostureRecoveryCurve(new[]
-        {
-            new PostureRecoveryCurvePoint(0.1m, 0.2m),
-            new PostureRecoveryCurvePoint(1m, 1m)
-        }));
-    }
-
-    [Fact]
-    public void Recovery_is_slower_at_lower_vitality()
-    {
-        var calculator = new PostureRecoveryCalculator(CreateCurve());
-
-        var low = calculator.Calculate(25m, 100m, 10m, false);
-        var high = calculator.Calculate(100m, 100m, 10m, false);
-
-        Assert.Equal(4m, low.Value.RecoveryAmount);
-        Assert.Equal(10m, high.Value.RecoveryAmount);
-        Assert.True(low.Value.RecoveryAmount < high.Value.RecoveryAmount);
-    }
-
-    [Fact]
-    public void Recovery_stops_while_pressure_is_received()
-    {
-        var result = new PostureRecoveryCalculator(CreateCurve())
-            .Calculate(100m, 100m, 10m, pressureReceivedThisTick: true);
+        var result = new PostureRecoveryCalculator().Calculate(
+            currentTotalVitality: 100m,
+            maximumTotalVitality: 100m,
+            maximumPosture: 200m,
+            baseRecoveryPercentPerSecond: 0.05m,
+            elapsedSeconds: 1m,
+            pressureReceivedDuringInterval: false);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(0m, result.Value.RecoveryAmount);
-        Assert.True(result.Value.PressureReceivedThisTick);
+        Assert.Equal(10m, result.Value.RecoveryAmount);
+        Assert.Equal(0.05m, result.Value.EffectiveRecoveryPercentPerSecond);
     }
 
     [Fact]
-    public void Recovery_calculation_rejects_invalid_vitality_and_rate()
+    public void Improved_attribute_rate_can_reach_eight_percent_per_second()
     {
-        var calculator = new PostureRecoveryCalculator(CreateCurve());
+        var result = new PostureRecoveryCalculator().Calculate(
+            currentTotalVitality: 100m,
+            maximumTotalVitality: 100m,
+            maximumPosture: 200m,
+            baseRecoveryPercentPerSecond: 0.08m,
+            elapsedSeconds: 1m,
+            pressureReceivedDuringInterval: false);
 
-        Assert.True(calculator.Calculate(101m, 100m, 1m, false).IsFailure);
-        Assert.True(calculator.Calculate(10m, 0m, 1m, false).IsFailure);
-        Assert.True(calculator.Calculate(10m, 100m, -1m, false).IsFailure);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(16m, result.Value.RecoveryAmount);
+    }
+
+    [Fact]
+    public void Recovery_continues_under_pressure_at_ten_percent_of_normal_rate()
+    {
+        var result = new PostureRecoveryCalculator().Calculate(
+            currentTotalVitality: 100m,
+            maximumTotalVitality: 100m,
+            maximumPosture: 200m,
+            baseRecoveryPercentPerSecond: 0.05m,
+            elapsedSeconds: 1m,
+            pressureReceivedDuringInterval: true);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1m, result.Value.RecoveryAmount);
+        Assert.Equal(0.005m, result.Value.EffectiveRecoveryPercentPerSecond);
+    }
+
+    [Fact]
+    public void Improved_recovery_under_pressure_reaches_eight_tenths_of_one_percent_per_second()
+    {
+        var result = new PostureRecoveryCalculator().Calculate(
+            currentTotalVitality: 100m,
+            maximumTotalVitality: 100m,
+            maximumPosture: 200m,
+            baseRecoveryPercentPerSecond: 0.08m,
+            elapsedSeconds: 1m,
+            pressureReceivedDuringInterval: true);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1.6m, result.Value.RecoveryAmount);
+        Assert.Equal(0.008m, result.Value.EffectiveRecoveryPercentPerSecond);
+    }
+
+    [Fact]
+    public void Recovery_is_progressive_and_scales_with_elapsed_fraction_of_a_second()
+    {
+        var calculator = new PostureRecoveryCalculator();
+        var halfSecond = calculator.Calculate(100m, 100m, 200m, 0.05m, 0.5m, false);
+        var fullSecond = calculator.Calculate(100m, 100m, 200m, 0.05m, 1m, false);
+
+        Assert.Equal(5m, halfSecond.Value.RecoveryAmount);
+        Assert.Equal(10m, fullSecond.Value.RecoveryAmount);
+    }
+
+    [Fact]
+    public void Recovery_is_slower_at_lower_vitality_using_the_approved_curve()
+    {
+        var calculator = new PostureRecoveryCalculator();
+
+        var atEightyPercent = calculator.Calculate(80m, 100m, 200m, 0.05m, 1m, false);
+        var at_seventy_five_percent = calculator.Calculate(75m, 100m, 200m, 0.05m, 1m, false);
+
+        Assert.Equal(10m, atEightyPercent.Value.RecoveryAmount);
+        Assert.Equal(9m, at_seventy_five_percent.Value.RecoveryAmount);
+    }
+
+    [Fact]
+    public void Recovery_rate_rejects_values_outside_five_to_eight_percent()
+    {
+        var calculator = new PostureRecoveryCalculator();
+
+        Assert.True(calculator.Calculate(100m, 100m, 100m, 0.049m, 1m, false).IsFailure);
+        Assert.True(calculator.Calculate(100m, 100m, 100m, 0.081m, 1m, false).IsFailure);
+    }
+
+    [Fact]
+    public void Recovery_calculation_rejects_invalid_vitality_posture_and_elapsed_time()
+    {
+        var calculator = new PostureRecoveryCalculator();
+
+        Assert.True(calculator.Calculate(101m, 100m, 100m, 0.05m, 1m, false).IsFailure);
+        Assert.True(calculator.Calculate(10m, 0m, 100m, 0.05m, 1m, false).IsFailure);
+        Assert.True(calculator.Calculate(10m, 100m, 0m, 0.05m, 1m, false).IsFailure);
+        Assert.True(calculator.Calculate(10m, 100m, 100m, 0.05m, -1m, false).IsFailure);
     }
 
     [Fact]
