@@ -44,6 +44,7 @@ dotnet test --no-build
 
 ## Documentos de diseño
 
+- [Matriz autoritativa de atributos y estadísticas derivadas](docs/derived-statistics-authoritative-matrix.md): encuesta original recuperada, relaciones Principal/Secundaria, valores base, historial de curvas y auditoría de implementación.
 - [Modelo de crecimiento de atributos y estadísticas derivadas](docs/derived-statistics-growth-model.md): valores base establecidos, curva matemática anterior, nueva arquitectura de soft caps inspirada en Elden Ring, objetivos provisionales de Vitalidad, escala independiente de enemigos y pendientes de balance.
 - [GDD baseline](docs/gdd-baseline.md): referencia funcional inicial.
 - [Fundamentos del personaje jugador](docs/player-character-foundation.md): clases permanentes, atributos iniciales, nivel derivado y límites de la primera implementación.
