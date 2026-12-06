@@ -110,8 +110,6 @@ public sealed record ImpactResonanceInput
         ArgumentNullException.ThrowIfNull(defender);
         if (guardKind == ImpactGuardKind.PlayerPerfectBlock && attacker is null)
             throw new ArgumentNullException(nameof(attacker), "A player perfect block requires the attacking enemy profile.");
-        if (guardKind == ImpactGuardKind.EnemyPerfectBlock && attacker is null)
-            throw new ArgumentNullException(nameof(attacker), "An enemy perfect block requires the attacking player profile.");
         if (!Enum.IsDefined(guardKind))
             throw new ArgumentOutOfRangeException(nameof(guardKind));
 
