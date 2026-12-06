@@ -1,6 +1,6 @@
 # Fundamentos del estado de recursos de combate
 
-**Estado:** estructura de dominio implementada; resolución de daño, presión, recuperación y transiciones de fase todavía pendientes.
+**Estado:** estructura de recursos y aplicación inmutable de impactos implementadas. Calculadoras puras de presión directa y presión por bloqueo añadidas; orquestación de combate, recuperación coordinada, persistencia de Deuda y transiciones de fase siguen en desarrollo.
 
 ## 1. Vitalidad y Postura son recursos distintos
 
