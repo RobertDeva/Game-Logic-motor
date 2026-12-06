@@ -216,3 +216,43 @@ Estas comprobaciones demuestran coherencia matemática de la curva candidata; **
 - No añadir una estadística de resistencia física.
 - No convertir valores provisionales en límites aprobados.
 - Toda curva y presupuesto deben ser configurables, deterministas y probados.
+
+
+## 11. Contraste con las fórmulas de combate existentes
+
+La revisión del modelo matemático y los calculadores actuales revela tres puntos que deben resolverse antes de conectar las estadísticas derivadas:
+
+### 11.1 Vitalidad máxima
+
+La sección 4 de `combat-mathematical-model.md` todavía expresa la Vitalidad máxima como función de la estadística Vitalidad. La matriz autoritativa amplía esa relación: Vitalidad es Principal y los otros siete atributos son Secundarios.
+
+La fórmula antigua no debe seguir siendo la autoridad. La futura derivación deberá consumir la matriz completa y aplicar los presupuestos específicos de cada relación, sin eliminar las contribuciones secundarias.
+
+### 11.2 Voluntad y potencia ofensiva
+
+La matriz declara a Voluntad como influencia Principal sobre Poder de ataque físico y sobre los cinco poderes de ataque elementales. El cálculo ofensivo actual aplica Voluntad como multiplicador universal independiente, con máximo v1.0 de +15 %, mientras que Fuerza/Destreza/Armonía pueden ser coeficientes directos según el componente.
+
+Al implementar la matriz, debemos conservar una sola ruta efectiva para la contribución de Voluntad a cada tipo de ataque. No se debe sumar un presupuesto de Voluntad al poder derivado y volver a multiplicar por el bono universal si ambos representan el mismo beneficio. La decisión debe quedar explícita en la definición de cada estadística y en el contrato del calculador.
+
+### 11.3 Defensa y Resistencia
+
+El cálculo defensivo actual deriva una contribución porcentual de Resistencia, limitada por perfil a un máximo de 20 % por tipo, y combina equipo/estado. La matriz también asigna influencias a Vitalidad, Fuerza y Armonía para distintas defensas y absorciones.
+
+La integración debe distinguir:
+- defensa plana;
+- resistencia porcentual;
+- absorción;
+- vulnerabilidad;
+- inmunidad.
+
+No se debe sumar la contribución de Vitalidad/Fuerza/Armonía como si todas fueran resistencia porcentual, ni duplicar la contribución de Resistencia ya aplicada por el calculador actual. Los perfiles y operaciones deben especificar a cuál salida contribuye cada relación.
+
+### 11.4 Curvas de combate existentes
+
+`AttributeScalingCurveSet.Version1` conserva sus cuatro tramos 1–25, 26–50, 51–75 y 76–99, y los pesos particulares por atributo. Es una curva ya consumida por combate y queda fuera del alcance de esta propuesta. La curva candidata de cinco tramos tendrá un contrato y versionado independientes.
+
+## 12. Estado de esta etapa
+
+**Completado:** definición de una curva candidata, comprobaciones de continuidad/monotonía, tabla de resultados normalizados, simulación de distribuciones iniciales y contraste de compatibilidad con los cálculos de combate.
+
+**Pendiente:** presupuestos numéricos por relación, curvas especializadas finales, simulaciones de daño/defensa/tiempos de encuentro y aprobación de balance. No se ha cambiado código de producción ni se ha alterado la curva ofensiva v1.0.
