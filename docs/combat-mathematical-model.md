@@ -229,27 +229,44 @@ La imagen determina la topología cualitativa de la matriz y estos valores deter
 
 ## 8. Postura
 
-La Postura es una magnitud diferenciada de Vitalidad: cada combatiente posee capacidad máxima, postura acumulada, mitigación y reglas de recuperación propias. Sin embargo, ambos canales están conectados durante los impactos: un ataque directo que causa daño efectivo a Vitalidad también aplica presión de Postura.
+Vitalidad y Postura son recursos diferenciados, pero conectados mediante reglas explícitas. La resolución distingue dos rutas:
 
-Un ataque directo que causa daño efectivo a Vitalidad genera también presión de Postura, salvo excepción explícita de la acción. Una acción puede además generar presión de Postura sin dañar Vitalidad (por ejemplo, desestabilización o presión sobre un bloqueo). El daño a Vitalidad y la presión de Postura se calculan por separado: no existe conversión automática 1:1 ni se copia el daño final de Vitalidad como presión. Cada movimiento declara su valor de Postura y sus modificadores.
+### 8.1 Daño directo a Vitalidad
 
-Un ataque puede generar presión de postura:
-
-\[
-Q=(Q_{base}+Q_{escala})\cdot M_{ataque}\cdot M_{respuesta}\cdot M_{afinidad}
-\]
-
-La presión efectiva recibida se modifica mediante estabilidad, defensas de postura, estado, acción defensiva y propiedades específicas:
+Todo daño efectivo directo que reduzca Vitalidad genera presión postural proporcional al porcentaje de la **Vitalidad máxima total** que se ha perdido:
 
 \[
-Q_{recibida}=Q\cdot(1-R_{postura})\cdot M_{postura}
+P_V=P_{max,obj}\frac{D_{V,efectivo}}{V_{max,obj}}
 \]
 
-\[
-Postura'=clamp(Postura+Q_{recibida}-Recuperación,0,Postura_{max})
-\]
+La relación es 1:1 por porcentaje de Vitalidad máxima perdido, con independencia de la naturaleza del daño directo (físico, fuego, hielo, electricidad u otro). La presión se calcula con el máximo total del objetivo, no con la barra/fase actualmente activa. Los efectos periódicos de veneno, sangrado y otros estados no generan presión automáticamente salvo que su definición lo establezca.
 
-El orden temporal exacto entre impacto y recuperación se resolverá por ticks/eventos: un impacto no debe perder parte de su presión por una recuperación ejecutada antes de tiempo en el mismo instante.
+### 8.2 Presión procedente de bloqueos
+
+El bloqueo con armas o escudos solo interactúa con el componente físico. El componente elemental atraviesa el bloqueo y se resuelve directamente contra Vitalidad, siguiendo la conversión de la sección 8.1.
+
+El componente físico bloqueado utiliza el **Modelo de Resonancia del Impacto y Deuda de Impacto**, especificado e implementado en:
+
+- [Modelo matemático detallado](posture-impact-resonance-model.md).
+- `src/MythicalExodus.Domain/Combat/ImpactResonanceCalculator.cs`.
+- Pruebas: `tests/MythicalExodus.Domain.Tests/Combat/ImpactResonanceCalculatorTests.cs`.
+
+El modelo obtiene el potencial de colisión a partir del daño físico potencial, Ruptura derivada y firma del movimiento. Después calcula la respuesta estructural de cada receptor a partir de Estabilidad postural derivada, absorción del equipo, alineación de guardia y Deuda de Impacto.
+
+No utiliza una cadena de multiplicadores lineales independientes. Emplea una curva logarítmica para el potencial de colisión y una respuesta no lineal para la absorción estructural. No impone un máximo artificial de presión por impacto.
+
+Reglas de distribución:
+- Bloqueo normal: el defensor recibe el 100 % del potencial de colisión antes de su absorción estructural.
+- Bloqueo perfecto del jugador: el jugador recibe el 10 % y el enemigo atacante el 90 %.
+- Bloqueo perfecto de un enemigo: el enemigo defensor recibe el 10 % y el 90 % restante se descarta; no afecta al jugador ni se transfiere.
+- Cada receptor aplica su propia respuesta estructural al porcentaje asignado.
+- El bloqueo perfecto no crea presión adicional.
+
+Los ataques mixtos se separan por componente. El daño físico se resuelve mediante bloqueo; el elemental afecta directamente a Vitalidad. Cada componente se procesa una sola vez, evitando doble contabilización.
+
+### 8.3 Ruptura de Postura
+
+La Postura acumulada se aplica al recurso independiente y no puede exceder su capacidad máxima. La presión calculada no se limita artificialmente por golpe. La ruptura ocurre cuando la Postura acumulada alcanza su capacidad máxima, sujeto a las reglas de ejecución y vulnerabilidad del objetivo.
 
 ### 8.1 Recuperación y relación con Vitalidad
 
