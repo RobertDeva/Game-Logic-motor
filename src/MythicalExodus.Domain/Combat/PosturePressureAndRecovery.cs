@@ -46,7 +46,7 @@ public sealed record PosturePressureCalculationResult(
     decimal PressureAfterResistance,
     decimal FinalPressure);
 
-/// <summary>Implements the documented posture pressure equation without inventing scaling coefficients.</summary>
+/// <summary>Legacy generic pressure equation. Blocked physical impacts use ImpactResonanceCalculator.</summary>
 public sealed class PosturePressureCalculator
 {
     public Result<PosturePressureCalculationResult> Calculate(PosturePressureInput input)
@@ -68,114 +68,84 @@ public sealed class PosturePressureCalculator
     }
 }
 
-public readonly record struct PostureRecoveryCurvePoint
-{
-    public PostureRecoveryCurvePoint(decimal vitalityRatio, decimal recoveryMultiplier)
-    {
-        if (vitalityRatio < 0m || vitalityRatio > 1m)
-            throw new ArgumentOutOfRangeException(nameof(vitalityRatio));
-        ArgumentOutOfRangeException.ThrowIfNegative(recoveryMultiplier);
-        VitalityRatio = vitalityRatio;
-        RecoveryMultiplier = recoveryMultiplier;
-    }
-
-    public decimal VitalityRatio { get; }
-    public decimal RecoveryMultiplier { get; }
-}
-
 /// <summary>
-/// Configurable piecewise-linear multiplier curve. Points must cover 0..1 and
-/// be non-decreasing so recovery never accelerates as Vitality falls.
+/// The ZIP-approved vitality penalty: at or above 80% Vitality the multiplier is 1.
+/// Below 80%, each 5 percentage-point decrease reduces the remaining recovery speed
+/// by a further 10%, compounded continuously between those thresholds.
 /// </summary>
-public sealed class PostureRecoveryCurve
+public static class PostureRecoveryVitalityCurve
 {
-    private readonly PostureRecoveryCurvePoint[] _points;
-    private readonly IReadOnlyList<PostureRecoveryCurvePoint> _readOnlyPoints;
-
-    public PostureRecoveryCurve(IEnumerable<PostureRecoveryCurvePoint> points)
-    {
-        ArgumentNullException.ThrowIfNull(points);
-        _points = points.ToArray();
-        if (_points.Length < 2)
-            throw new ArgumentException("A posture recovery curve requires at least two points.", nameof(points));
-        if (_points[0].VitalityRatio != 0m || _points[^1].VitalityRatio != 1m)
-            throw new ArgumentException("A posture recovery curve must define both vitality ratio endpoints 0 and 1.", nameof(points));
-
-        for (var index = 1; index < _points.Length; index++)
-        {
-            if (_points[index].VitalityRatio <= _points[index - 1].VitalityRatio)
-                throw new ArgumentException("Vitality ratios must be strictly increasing.", nameof(points));
-            if (_points[index].RecoveryMultiplier < _points[index - 1].RecoveryMultiplier)
-                throw new ArgumentException("Recovery multipliers must be non-decreasing with Vitality.", nameof(points));
-        }
-
-        _readOnlyPoints = Array.AsReadOnly(_points);
-    }
-
-    public IReadOnlyList<PostureRecoveryCurvePoint> Points => _readOnlyPoints;
-
-    public decimal Evaluate(decimal vitalityRatio)
+    public static decimal Evaluate(decimal vitalityRatio)
     {
         if (vitalityRatio < 0m || vitalityRatio > 1m)
             throw new ArgumentOutOfRangeException(nameof(vitalityRatio));
 
-        for (var index = 1; index < _points.Length; index++)
-        {
-            var right = _points[index];
-            if (vitalityRatio > right.VitalityRatio)
-                continue;
+        if (vitalityRatio >= 0.80m)
+            return 1m;
 
-            var left = _points[index - 1];
-            var segmentRatio = (vitalityRatio - left.VitalityRatio) /
-                               (right.VitalityRatio - left.VitalityRatio);
-            return left.RecoveryMultiplier +
-                   ((right.RecoveryMultiplier - left.RecoveryMultiplier) * segmentRatio);
-        }
-
-        return _points[^1].RecoveryMultiplier;
+        var exponent = (double)((0.80m - vitalityRatio) / 0.05m);
+        return (decimal)Math.Pow(0.90d, exponent);
     }
 }
 
 public sealed record PostureRecoveryCalculationResult(
     decimal VitalityRatio,
-    decimal RecoveryMultiplier,
-    decimal BaseRecoveryPerTick,
-    bool PressureReceivedThisTick,
+    decimal VitalityRecoveryMultiplier,
+    decimal BaseRecoveryPercentPerSecond,
+    decimal EffectiveRecoveryPercentPerSecond,
+    decimal ElapsedSeconds,
+    bool PressureReceivedDuringInterval,
     decimal RecoveryAmount);
 
+/// <summary>
+/// Calculates continuous Posture recovery for both player and enemies.
+/// The base rate is supplied after attribute derivation and must be between 5% and 8%
+/// of maximum Posture per second. While under pressure, 10% of that rate remains.
+/// </summary>
 public sealed class PostureRecoveryCalculator
 {
-    private readonly PostureRecoveryCurve _curve;
-
-    public PostureRecoveryCalculator(PostureRecoveryCurve curve)
-    {
-        ArgumentNullException.ThrowIfNull(curve);
-        _curve = curve;
-    }
+    public const decimal MinimumBaseRecoveryPercentPerSecond = 0.05m;
+    public const decimal MaximumBaseRecoveryPercentPerSecond = 0.08m;
+    public const decimal UnderPressureRateFactor = 0.10m;
 
     public Result<PostureRecoveryCalculationResult> Calculate(
-        decimal currentVitality,
-        decimal maximumVitality,
-        decimal baseRecoveryPerTick,
-        bool pressureReceivedThisTick)
+        decimal currentTotalVitality,
+        decimal maximumTotalVitality,
+        decimal maximumPosture,
+        decimal baseRecoveryPercentPerSecond,
+        decimal elapsedSeconds,
+        bool pressureReceivedDuringInterval)
     {
-        if (maximumVitality <= 0m)
-            return Failure("combat.posture_recovery.invalid_maximum_vitality", "Maximum Vitality must be greater than zero.");
-        if (currentVitality < 0m || currentVitality > maximumVitality)
-            return Failure("combat.posture_recovery.vitality_out_of_range", "Current Vitality must be between zero and its maximum.");
-        if (baseRecoveryPerTick < 0m)
-            return Failure("combat.posture_recovery.negative_base_rate", "Base posture recovery cannot be negative.");
+        if (maximumTotalVitality <= 0m)
+            return Failure("combat.posture_recovery.invalid_maximum_vitality", "Maximum total Vitality must be greater than zero.");
+        if (currentTotalVitality < 0m || currentTotalVitality > maximumTotalVitality)
+            return Failure("combat.posture_recovery.vitality_out_of_range", "Current total Vitality must be between zero and its maximum.");
+        if (maximumPosture <= 0m)
+            return Failure("combat.posture_recovery.invalid_maximum_posture", "Maximum Posture must be greater than zero.");
+        if (baseRecoveryPercentPerSecond < MinimumBaseRecoveryPercentPerSecond ||
+            baseRecoveryPercentPerSecond > MaximumBaseRecoveryPercentPerSecond)
+        {
+            return Failure(
+                "combat.posture_recovery.base_rate_out_of_range",
+                "The attribute-derived base recovery rate must be between 5% and 8% of maximum Posture per second.");
+        }
+        if (elapsedSeconds < 0m)
+            return Failure("combat.posture_recovery.negative_elapsed_time", "Elapsed time cannot be negative.");
 
-        var vitalityRatio = currentVitality / maximumVitality;
-        var multiplier = _curve.Evaluate(vitalityRatio);
-        var recovery = pressureReceivedThisTick ? 0m : baseRecoveryPerTick * multiplier;
+        var vitalityRatio = currentTotalVitality / maximumTotalVitality;
+        var vitalityMultiplier = PostureRecoveryVitalityCurve.Evaluate(vitalityRatio);
+        var pressureFactor = pressureReceivedDuringInterval ? UnderPressureRateFactor : 1m;
+        var effectiveRate = baseRecoveryPercentPerSecond * pressureFactor * vitalityMultiplier;
+        var recoveryAmount = maximumPosture * effectiveRate * elapsedSeconds;
 
         return Result<PostureRecoveryCalculationResult>.Success(new PostureRecoveryCalculationResult(
             vitalityRatio,
-            multiplier,
-            baseRecoveryPerTick,
-            pressureReceivedThisTick,
-            recovery));
+            vitalityMultiplier,
+            baseRecoveryPercentPerSecond,
+            effectiveRate,
+            elapsedSeconds,
+            pressureReceivedDuringInterval,
+            recoveryAmount));
     }
 
     private static Result<PostureRecoveryCalculationResult> Failure(string code, string message) =>
