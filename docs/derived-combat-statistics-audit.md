@@ -27,7 +27,7 @@ La brecha principal no es la ausencia de atributos: es la ausencia de una matriz
 | Destreza | Escalado del daño de Artes de Combate | Se permite como coeficiente genérico de cualquier componente directo | Parcial; el código es más amplio que la regla documentada |
 | Armonía | Escalado del daño especial y acciones con afinidad energética | Se permite como coeficiente genérico de cualquier componente directo | Parcial; falta validar la clasificación del componente |
 
-**Nota de autoridad:** la tabla anterior reproduce lo que se pudo verificar en la especificación y el código. No reemplaza la matriz final de la encuesta de estadísticas derivadas aprobada por el usuario. Los límites y selecciones exactos de aquella encuesta deben conservarse como autoridad cuando se incorporen al documento rector; no deben reconstruirse por intuición.
+**Nota de autoridad (actualización 2026-12-05):** la matriz completa de la encuesta original ya fue recuperada del ZIP de conversaciones y quedó transcrita en [Matriz autoritativa de atributos y estadísticas derivadas](derived-statistics-authoritative-matrix.md). Esa matriz, y no la tabla provisional de este informe, es la autoridad para las relaciones Principal/Secundaria. Esta auditoría conserva su alcance de revisión técnica; no debe utilizarse para reconstruir ni modificar las selecciones del usuario.
 
 ## 3. Estadísticas derivadas ausentes o incompletas
 
