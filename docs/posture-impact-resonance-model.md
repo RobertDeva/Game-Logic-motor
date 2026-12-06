@@ -281,7 +281,7 @@ Pruebas unitarias añadidas para las propiedades marcadas con ✓. La validació
 2. ✓ Estabilidad por debajo, en y por encima de referencia; barrido completo de extremos sigue pendiente.
 3. Equipamiento ligero, arma de bloqueo, escudo y configuraciones defensivas mixtas (pendiente de perfiles de contenido).
 4. ✓ Bloqueo normal, bloqueo perfecto del jugador y bloqueo perfecto enemigo.
-5. Conversión directa 1:1 por daño efectivo y verificación de ataques físicos puros, elementales puros y mixtos: prueba unitaria de conversión añadida; integración del pipeline pendiente.
+5. ✓ Conversión directa 1:1 por daño efectivo y composición matemática de un impacto mixto; integración del pipeline para ataques físicos puros, elementales puros y mixtos pendiente.
 6. ✓ Acumulación y descarga matemática de Deuda; secuencias temporales integradas pendientes.
 7. Objetivos con Postura máxima pequeña y grande, incluidos los perfiles de jefes y colosos (pendiente de integración con recursos reales).
 8. Ataques cuyo daño físico potencial sea cero, para verificar que la presión por bloqueo también sea cero.
