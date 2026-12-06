@@ -44,6 +44,7 @@ dotnet test --no-build
 
 ## Documentos de diseño
 
+- [Propuesta de curvas y simulación de estadísticas derivadas](docs/derived-statistics-curve-proposal-and-simulation.md): perfil candidato de cinco tramos, validaciones matemáticas y simulación inicial de clases.
 - [Matriz autoritativa de atributos y estadísticas derivadas](docs/derived-statistics-authoritative-matrix.md): encuesta original recuperada, relaciones Principal/Secundaria, valores base, historial de curvas y auditoría de implementación.
 - [Modelo de crecimiento de atributos y estadísticas derivadas](docs/derived-statistics-growth-model.md): valores base establecidos, curva matemática anterior, nueva arquitectura de soft caps inspirada en Elden Ring, objetivos provisionales de Vitalidad, escala independiente de enemigos y pendientes de balance.
 - [GDD baseline](docs/gdd-baseline.md): referencia funcional inicial.
