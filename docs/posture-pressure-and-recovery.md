@@ -1,34 +1,73 @@
 # Presión y recuperación de Postura — Mythical Exodus
 
-**Estado:** cálculo configurable de presión y recuperación implementados.  
-**Fuente:** sección 8 del modelo matemático del combate y regla funcional de recuperación de enemigos.
+**Estado:** la recuperación conserva su especificación anterior; el cálculo genérico de presión está sustituido documentalmente por el Modelo de Resonancia del Impacto. La migración del código queda pendiente y no se declara implementada.  
+**Especificación rectora de presión por bloqueo:** [Modelo de Resonancia del Impacto y Deuda de Impacto](posture-impact-resonance-model.md).
 
-## Presión de Postura
+## 1. Autoridad del cálculo de presión
 
-El dominio aplica la fórmula documentada:
+La fórmula genérica anterior:
 
-Q = (Q_base + Q_escala) × M_ataque × M_respuesta × M_afinidad
+\[
+Q=(Q_{base}+Q_{escala})M_{ataque}M_{respuesta}M_{afinidad}
+\]
 
-Q_recibida = Q × (1 − R_postura) × M_postura
+queda **obsoleta para resolver presión procedente de bloqueos**. No debe utilizarse como fórmula final ni ampliarse con nuevos multiplicadores.
 
-PosturePressureInput recibe los componentes y multiplicadores ya definidos por el contenido/acción. La resistencia de Postura se valida entre 0 y 1. El factor de afinidad es explícito y por defecto neutral; no se hereda automáticamente la afinidad elemental de daño, porque el GDD exige que cada canal declare si recibe ese efecto.
+La especificación vigente para la siguiente iteración es el [Modelo de Resonancia del Impacto](posture-impact-resonance-model.md), que define:
 
-No se inventan coeficientes para calcular Q_escala a partir de atributos o armas. El valor llega resuelto por el contenido o por una regla posterior de escalado específica.
+- Potencial de colisión mediante daño físico potencial, Ruptura derivada y firma del movimiento.
+- Absorción estructural mediante Estabilidad postural derivada, equipo, alineación y Deuda de Impacto.
+- Distribución específica para bloqueo normal y bloqueos perfectos.
+- Deuda de Impacto interna, con acumulación y descarga temporal.
+- Separación estricta entre daño físico bloqueable y daño elemental directo a Vitalidad.
 
-## Recuperación
+La fórmula anterior puede seguir existiendo en el código actual hasta su migración, pero no representa la especificación matemática objetivo. No se debe afirmar que el nuevo modelo esté implementado hasta que se sustituya y se pruebe en el dominio.
+
+## 2. Reglas de daño y Postura
+
+- El bloqueo con armas o escudos solo afecta al componente físico.
+- El componente elemental atraviesa el bloqueo y afecta directamente a Vitalidad.
+- Todo daño efectivo directo a Vitalidad genera presión proporcional a la fracción de Vitalidad máxima perdida:
+
+\[
+P_V=P_{max,obj}\frac{D_{V,efectivo}}{V_{max,obj}}
+\]
+
+- El daño físico bloqueado genera presión mediante el Modelo de Resonancia, no mediante la conversión de Vitalidad.
+- Un ataque mixto se divide por componentes y cada componente se resuelve una sola vez.
+- El daño periódico de veneno, sangrado u otros estados no genera presión automáticamente, salvo regla explícita.
+- No existe un límite artificial de presión por impacto. La capacidad máxima de Postura individual continúa siendo un límite del recurso, no de cada golpe.
+
+## 3. Recuperación
 
 Los enemigos recuperan Postura cuando no reciben presión. La recuperación disminuye al bajar su proporción de Vitalidad:
 
-v_rec = v_base × F_vitalidad(Vitalidad_actual / Vitalidad_máxima)
+\[
+v_{rec}=v_{base}F_{vitalidad}(HP/HP_{max})
+\]
 
-PostureRecoveryCurve implementa interpolación lineal entre puntos de configuración. Exige puntos en los extremos 0 y 1, ratios estrictamente crecientes y multiplicadores no decrecientes con la Vitalidad. La curva puede fijar un mínimo cero o positivo según el perfil; sus puntos reales no se inventan.
+La curva de recuperación se configura mediante puntos de interpolación. Exige puntos en los extremos 0 y 1, ratios estrictamente crecientes y multiplicadores no decrecientes con la Vitalidad. Los puntos reales pertenecen al perfil de balance; no se inventan en el código.
 
-PostureRecoveryCalculator devuelve cero de recuperación cuando se recibió presión en el tick. Si no hubo presión, calcula la tasa usando la Vitalidad actual. PostureRecoveryApplier aplica la cantidad calculada sin reducir Postura por debajo de cero y sin mutar el estado original.
+La regla funcional confirmada de recuperación automática aplica a enemigos. No se extrapola al jugador sin una decisión funcional expresa.
 
-## Orden temporal
+## 4. Orden temporal
 
-El cálculo distingue presión recibida durante el tick de recuperación permitida. Application debe ordenar los eventos de modo que la presión de un impacto no se reduzca mediante una recuperación procesada antes del impacto en el mismo instante. La política de ticks/eventos y la programación automática del reloj pertenecen al coordinador de simulación.
+La presión de un impacto debe resolverse antes de cualquier recuperación que corresponda al mismo instante. La recuperación no puede reducir retroactivamente la presión recién recibida.
 
-## Límites
+La Deuda de Impacto se actualiza después de aplicar la presión efectiva al receptor. Su descarga temporal se procesa en intervalos sin nuevo impacto, respetando un orden determinista.
 
-No se fijan valores base, puntos de curva, coeficientes de escalado ni reglas de recuperación del jugador. La regla confirmada de recuperación automática aplica a enemigos; no se extrapola al jugador sin decisión funcional. Ruptura de Postura, ventana de vulnerabilidad y Muertebendita se implementarán como etapas posteriores.
+## 5. Migración pendiente
+
+La implementación existente de `PosturePressureInput`, `PostureRecoveryCurve`, `PostureRecoveryCalculator` y `PostureRecoveryApplier` debe auditarse antes de modificar contratos.
+
+La migración deberá:
+
+1. Mantener la aplicación inmutable de recursos.
+2. Introducir entradas explícitas para daño físico potencial, Ruptura derivada, firma del movimiento, Estabilidad derivada, equipo, guardia y Deuda.
+3. Separar el cálculo del potencial de colisión de la distribución y absorción por receptor.
+4. Implementar el reparto 10/90 del bloqueo perfecto y el descarte del 90 % cuando lo ejecuta un enemigo.
+5. Mantener el daño elemental fuera del bloqueo.
+6. Añadir pruebas deterministas de fórmulas, extremos, secuencias y ausencia de doble contabilización.
+7. No eliminar la recuperación existente ni alterar su comportamiento confirmado sin una revisión separada.
+
+La especificación matemática detallada y sus pruebas normalizadas se encuentran en [posture-impact-resonance-model.md](posture-impact-resonance-model.md).
