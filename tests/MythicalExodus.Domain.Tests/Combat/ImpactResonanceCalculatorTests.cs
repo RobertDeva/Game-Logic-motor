@@ -188,4 +188,29 @@ public sealed class ImpactResonanceCalculatorTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             calculator.Calculate(10_001m, 10_000m, 2_000m));
     }
+
+    [Fact]
+    public void Mixed_impact_composes_elemental_vitality_pressure_and_blocked_physical_pressure_once()
+    {
+        var composer = new CombatPosturePressureComposer();
+
+        var result = composer.Compose(
+            effectiveDirectVitalityDamage: 500m,
+            targetMaximumTotalVitality: 10_000m,
+            targetMaximumPosture: 2_000m,
+            blockedPhysicalPressure: 75m);
+
+        Assert.Equal(100m, result.DirectVitalityPressure);
+        Assert.Equal(75m, result.BlockedPhysicalPressure);
+        Assert.Equal(175m, result.TotalPressure);
+    }
+
+    [Fact]
+    public void Pressure_composer_rejects_negative_block_pressure()
+    {
+        var composer = new CombatPosturePressureComposer();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            composer.Compose(0m, 10_000m, 2_000m, -1m));
+    }
 }
