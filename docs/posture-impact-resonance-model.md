@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Versión:** 1.0 — propuesta matemática de referencia para simulación  
-**Estado:** arquitectura y ecuaciones definidas; parámetros de balance pendientes de calibración jugable. No implica que el cálculo esté implementado en el dominio.  
+**Estado:** calculadoras puras de dominio implementadas y pruebas unitarias añadidas; integración con el pipeline de acciones, estado temporal persistente y calibración jugable pendientes.  
 **Autoría matemática:** modelo diseñado para el proyecto a partir de sus reglas funcionales.  
 **Autoridad:** este documento sustituye las fórmulas genéricas anteriores de presión por bloqueo de `combat-mathematical-model.md` (§§ 8–9) y `posture-pressure-and-recovery.md`. Las reglas funcionales confirmadas prevalecen sobre cualquier parámetro de esta propuesta.
 
@@ -275,18 +275,18 @@ Los tres parámetros numéricos iniciales definen la forma de las curvas, no el 
 
 ## 11. Batería de validación obligatoria
 
-Antes de convertir el modelo en implementación de producción, ejecutar pruebas deterministas para:
+Pruebas unitarias añadidas para las propiedades marcadas con ✓. La validación de producción requiere completar la batería restante:
 
-1. Ataques débiles, medios, pesados y excepcionales.
-2. Ruptura y Estabilidad en valores bajos, de referencia y altos.
-3. Equipamiento ligero, arma de bloqueo, escudo y configuraciones defensivas mixtas.
-4. Bloqueo normal, bloqueo perfecto del jugador y bloqueo perfecto enemigo.
-5. Ataques físicos puros, elementales puros y mixtos.
-6. Impactos consecutivos, pausas cortas y pausas largas para comprobar la Deuda.
-7. Objetivos con Postura máxima pequeña y grande, incluidos los perfiles de jefes y colosos.
+1. ✓ Impacto de referencia, daño físico cero y crecimiento sublineal al aumentar Ruptura. La matriz completa de ataques débiles, medios, pesados y excepcionales sigue pendiente.
+2. ✓ Estabilidad por debajo, en y por encima de referencia; barrido completo de extremos sigue pendiente.
+3. Equipamiento ligero, arma de bloqueo, escudo y configuraciones defensivas mixtas (pendiente de perfiles de contenido).
+4. ✓ Bloqueo normal, bloqueo perfecto del jugador y bloqueo perfecto enemigo.
+5. Conversión directa 1:1 por daño efectivo y verificación de ataques físicos puros, elementales puros y mixtos: prueba unitaria de conversión añadida; integración del pipeline pendiente.
+6. ✓ Acumulación y descarga matemática de Deuda; secuencias temporales integradas pendientes.
+7. Objetivos con Postura máxima pequeña y grande, incluidos los perfiles de jefes y colosos (pendiente de integración con recursos reales).
 8. Ataques cuyo daño físico potencial sea cero, para verificar que la presión por bloqueo también sea cero.
 9. Casos extremos de Ruptura/Estabilidad para detectar explosiones numéricas, pérdida de precisión o resultados inválidos.
-10. Verificación de que el 90 % descartado por un bloqueo perfecto enemigo nunca afecte al jugador ni a su Deuda.
+10. ✓ Verificación de que el 90 % descartado por un bloqueo perfecto enemigo nunca afecte al atacante ni genere Deuda.
 11. Verificación de que el componente elemental nunca sea bloqueado ni incluido en el reparto 10/90.
 12. Comparación entre presión recibida, número de impactos para romper Postura, tiempo de recuperación y duración del encuentro.
 
@@ -301,8 +301,8 @@ Registrar por impacto: daño físico potencial, firma del movimiento, Ruptura, E
 - No concede a los enemigos inmunidad al bloqueo perfecto del jugador.
 - No introduce multiplicadores de jefe ocultos: los jefes usan perfiles y estadísticas de su escala.
 - No declara calibrado el balance final sin la batería de pruebas jugables.
-- No afirma que el nuevo modelo esté implementado en C#: esta entrega documenta la especificación matemática que deberá sustituir el cálculo genérico existente.
+- Las calculadoras puras ya están implementadas en C#: ImpactResonanceCalculator y VitalityPostureConversionCalculator. Todavía no están conectadas al pipeline de acciones ni al estado persistente del combatiente.
 
 ## 13. Decisión de diseño recomendada
 
-Adoptar el Modelo de Resonancia del Impacto como especificación matemática de referencia para la siguiente iteración del sistema de Postura. Mantener \(\alpha=0.85\), \(\nu=1.35\) y \(\lambda=0.60\) como parámetros iniciales de simulación; ajustar \(D_{ref}\), \(P_{ref}\), referencias derivadas y dinámica de deuda con la batería completa antes de fijar el balance de producción.
+Adoptar el Modelo de Resonancia del Impacto como especificación matemática de referencia del sistema de Postura. Las calculadoras puras ya están incorporadas al dominio; Mantener \(\alpha=0.85\), \(\nu=1.35\) y \(\lambda=0.60\) como parámetros iniciales de simulación; ajustar \(D_{ref}\), \(P_{ref}\), referencias derivadas y dinámica de deuda con la batería completa antes de fijar el balance de producción.
