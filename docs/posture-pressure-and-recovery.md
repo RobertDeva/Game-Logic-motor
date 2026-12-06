@@ -1,6 +1,6 @@
 # Presión y recuperación de Postura — Mythical Exodus
 
-**Estado:** la recuperación conserva su especificación anterior; el cálculo genérico de presión está sustituido documentalmente por el Modelo de Resonancia del Impacto. La migración del código queda pendiente y no se declara implementada.  
+**Estado:** conversión directa Vitalidad→Postura y calculadora de Resonancia del Impacto implementadas como servicios puros del dominio, con pruebas unitarias añadidas. Integración con el pipeline de acciones, persistencia de Deuda en el estado del combatiente, orquestación temporal y calibración completa siguen pendientes.  
 **Especificación rectora de presión por bloqueo:** [Modelo de Resonancia del Impacto y Deuda de Impacto](posture-impact-resonance-model.md).
 
 ## 1. Autoridad del cálculo de presión
@@ -56,18 +56,24 @@ La presión de un impacto debe resolverse antes de cualquier recuperación que c
 
 La Deuda de Impacto se actualiza después de aplicar la presión efectiva al receptor. Su descarga temporal se procesa en intervalos sin nuevo impacto, respetando un orden determinista.
 
-## 5. Migración pendiente
+## 5. Implementación y trabajo pendiente
 
-La implementación existente de `PosturePressureInput`, `PostureRecoveryCurve`, `PostureRecoveryCalculator` y `PostureRecoveryApplier` debe auditarse antes de modificar contratos.
+Servicios de dominio añadidos:
 
-La migración deberá:
+- VitalityPostureConversionCalculator: convierte daño efectivo directo a Vitalidad en presión 1:1 por porcentaje de Vitalidad máxima total perdida. No recibe un tipo de daño, por lo que la conversión es idéntica para daño físico y elemental.
+- ImpactResonanceCalculator: calcula potencial de colisión, absorción estructural, distribución de bloqueos y actualización matemática de Deuda de Impacto.
+- ImpactResonanceParameters, ImpactRecipientProfile, ImpactResonanceInput e ImpactResonanceResult: contratos inmutables y validados para las entradas y resultados.
+- ImpactResonanceCalculatorTests: pruebas deterministas para referencias, monotonicidad, estabilidad, bloqueos normales/perfectos, descarte del 90 %, Deuda y conversión directa de Vitalidad.
 
-1. Mantener la aplicación inmutable de recursos.
-2. Introducir entradas explícitas para daño físico potencial, Ruptura derivada, firma del movimiento, Estabilidad derivada, equipo, guardia y Deuda.
-3. Separar el cálculo del potencial de colisión de la distribución y absorción por receptor.
-4. Implementar el reparto 10/90 del bloqueo perfecto y el descarte del 90 % cuando lo ejecuta un enemigo.
-5. Mantener el daño elemental fuera del bloqueo.
-6. Añadir pruebas deterministas de fórmulas, extremos, secuencias y ausencia de doble contabilización.
-7. No eliminar la recuperación existente ni alterar su comportamiento confirmado sin una revisión separada.
+La calculadora no muta CombatantResourceState. Devuelve magnitudes calculadas para que la capa de aplicación coordine la transición inmutable existente. Esta separación es deliberada.
 
-La especificación matemática detallada y sus pruebas normalizadas se encuentran en [posture-impact-resonance-model.md](posture-impact-resonance-model.md).
+Pendiente para completar la integración:
+
+1. Conectar la calculadora al resolvedor de acciones/ataques sin mezclar el componente elemental con el bloqueo físico.
+2. Incorporar Deuda de Impacto al estado temporal del combatiente y coordinar su descarga mediante el reloj lógico.
+3. Asegurar que la presión calculada se aplique mediante CombatResourceImpactApplier, sin duplicar la conversión Vitalidad→Postura.
+4. Mantener la recuperación postural actual de enemigos y definir su coordinación temporal con la Deuda.
+5. Añadir pruebas de integración para ataques físicos, elementales y mixtos, y secuencias de impactos sobre recursos reales.
+6. Calibrar referencias y perfiles para jugador, enemigos, élites, jefes y colosos.
+
+La especificación matemática detallada se encuentra en [posture-impact-resonance-model.md](posture-impact-resonance-model.md).
