@@ -344,7 +344,7 @@ Esto no significa que todos los enemigos compartan la misma duración de comprom
 
 La velocidad de ataque y las velocidades defensivas son relevantes para el ritmo del combate, pero sus responsabilidades deben mantenerse diferenciadas.
 
-- **Velocidad de ataque:** influye en la ejecución de los ataques, según la definición correspondiente.
+- **Velocidad de ataque:** modifica la duración de las tres fases del ciclo de ejecución de un ataque: inicio (*Startup*), ejecución (*Active*) y recuperación (*Recovery*). También modifica la duración de las ventanas de cancelación que existan dentro de las dos primeras fases.
 - **Velocidad de esquiva:** conserva la responsabilidad específica definida en COMBAT-003; no determina las ventanas de respuesta de los bloqueos.
 - **Velocidad de recuperación de acciones:** amplía las ventanas disponibles para introducir el comando de bloqueo normal y de bloqueo perfecto.
 
@@ -354,9 +354,17 @@ Esta regla no establece valores temporales, porcentajes ni multiplicadores. La c
 
 Ninguna de estas velocidades concede invulnerabilidad ni garantiza que una respuesta espacial sea correcta. El compromiso y la recuperación de cada enemigo siguen dependiendo de la definición de su movimiento.
 
-### Ventanas de cancelación
+### Ventanas de cancelación y fases del movimiento
 
 Las acciones deben declarar sus propias ventanas y transiciones válidas. No se establece una ventana universal de cancelación ni se asume que cualquier acción sea cancelable durante toda su duración.
+
+La cancelación solo puede producirse durante las dos primeras fases del ciclo de ejecución:
+1. **Inicio (*Startup*).**
+2. **Ejecución (*Active*).**
+
+Una vez que la acción entra en **recuperación (*Recovery*)**, ya no puede cancelarse. La recuperación representa el compromiso final del movimiento. La Velocidad de ataque puede reducir su duración, pero no habilita cancelaciones durante esa fase.
+
+La Velocidad de ataque también modifica la duración de las ventanas de cancelación situadas en *Startup* y *Active*. La definición de cada movimiento determina en qué momentos de esas fases existe una ventana válida y qué transiciones permite.
 
 La implementación debe representar al menos:
 
@@ -394,8 +402,10 @@ Pendiente:
 3. Matriz de transiciones permitidas para jugador.
 4. Reglas de compromiso no cancelable para enemigos.
 5. Tratamiento especial de acciones concurrentes durante esquiva.
-6. Aplicación de velocidades de ataque a la ejecución de ataques y de Velocidad de recuperación de acciones a las ventanas de respuesta de bloqueo normal y perfecto.
-7. Pruebas temporales de transiciones permitidas, rechazadas y de límites exactos de ventana, una vez definidos los repertorios y sus tiempos.
+6. Aplicación de Velocidad de ataque a la duración de *Startup*, *Active*, *Recovery* y de las ventanas de cancelación dentro de *Startup* y *Active*.
+7. Restricción de cancelaciones a *Startup* y *Active*, rechazándolas durante *Recovery*.
+8. Aplicación de Velocidad de recuperación de acciones a las ventanas de respuesta de bloqueo normal y perfecto.
+9. Pruebas temporales de transiciones permitidas, rechazadas y de límites exactos de ventana, una vez definidos los repertorios y sus tiempos.
 
 
 ---
@@ -417,6 +427,7 @@ Pendiente:
 | Acciones concurrentes durante esquiva | Regla definida; implementación pendiente |
 | Cancelación de acciones del jugador y compromiso enemigo | Regla definida; integración pendiente |
 | Ventanas de respuesta de bloqueo normal y perfecto | Velocidad de recuperación de acciones las amplía; sin valores temporales hasta disponer de repertorios simulables |
+| Velocidad de ataque y cancelación | Modifica la duración de Startup, Active, Recovery y de las ventanas de cancelación; cancelar solo es posible en Startup y Active, nunca en Recovery |
 
 ## Protocolo de actualización
 
