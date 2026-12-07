@@ -157,6 +157,7 @@ La esquiva es una excepción al sistema general de cancelación del jugador:
 
 - La esquiva no puede cancelarse para sustituirla por otra acción.
 - Durante su animación se pueden ejecutar acciones compatibles, incluidas acciones ofensivas.
+- No se permite utilizar consumibles durante la esquiva.
 - Durante la esquiva no se puede bloquear ni saltar.
 - La acción concurrente no cancela el desplazamiento de esquiva; el motor debe coordinar ambas acciones/animaciones cuando la combinación esté permitida.
 
@@ -323,7 +324,7 @@ La lista ilustra la flexibilidad buscada; no significa que toda transición deba
 La esquiva no puede cancelarse para sustituirla por otra acción. Sin embargo, durante su animación pueden ejecutarse acciones concurrentes compatibles.
 
 - Se permiten acciones ofensivas compatibles durante la esquiva.
-- No se permite utilizar habilidades ni artes de combate durante la esquiva.
+- No se permite utilizar habilidades, artes de combate ni consumibles durante la esquiva.
 - No se permite bloquear durante la esquiva.
 - No se permite saltar durante la esquiva.
 - Ejecutar una acción concurrente no cancela ni reemplaza el desplazamiento de esquiva.
