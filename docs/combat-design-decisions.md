@@ -291,6 +291,110 @@ Pendiente de implementación/verificación:
 5. Ventanas contextuales de contraataque ligadas a la recuperación de cada movimiento.
 6. Pruebas de integración de todas las combinaciones permitidas y rechazadas.
 
+
+## Decisión COMBAT-005 — Flexibilidad de cancelación y compromiso de acciones
+
+**Estado:** Principio funcional recuperado y confirmado en la conversación original; ventanas concretas por acción pendientes de especificación  
+**Fecha de recuperación y consolidación:** 2026-12-07  
+**Origen histórico:** conversación “Diseño del núcleo lógico (30)”
+
+### Principio del jugador
+
+El jugador debe disponer de una flexibilidad reactiva comparable a la del shinobi de Sekiro. Puede interrumpir una acción en curso para responder a una amenaza o cambiar de iniciativa, en lugar de quedar atrapado sistemáticamente en la animación iniciada.
+
+Transiciones expresamente utilizadas como ejemplos del principio:
+
+- Atacar → bloquear.
+- Atacar → bloqueo perfecto.
+- Atacar → esquivar.
+- Atacar → saltar.
+- Bloquear → atacar.
+- Bloqueo perfecto → contraatacar.
+- Saltar → atacar.
+- Carrera → esquivar o bloquear.
+
+La lista ilustra la flexibilidad buscada; no significa que toda transición deba ocurrir en cualquier instante ni que se ignoren las condiciones del estado actual. Cada acción conserva sus propiedades y ventanas temporales.
+
+### Excepción: esquiva
+
+La esquiva no puede cancelarse para sustituirla por otra acción. Sin embargo, durante su animación pueden ejecutarse acciones concurrentes compatibles.
+
+- Se permiten acciones ofensivas compatibles durante la esquiva.
+- No se permite bloquear durante la esquiva.
+- No se permite saltar durante la esquiva.
+- Ejecutar una acción concurrente no cancela ni reemplaza el desplazamiento de esquiva.
+
+Esta excepción es deliberada y debe respetarse en el modelo de acciones y en la coordinación de animaciones.
+
+### Compromiso de los enemigos
+
+Los enemigos no disponen de la misma cancelación reactiva libre que el jugador:
+
+- No pueden cancelar voluntariamente un ataque ya iniciado para bloquear.
+- No pueden cancelar un ataque para esquivar.
+- No pueden interrumpir libremente una acción comprometida para cambiar instantáneamente a otra respuesta.
+- Deben conservar el compromiso temporal propio de sus movimientos.
+
+Esto no significa que todos los enemigos compartan la misma duración de compromiso. Los tiempos y las ventanas de recuperación dependen del movimiento y del enemigo. El principio es que no puedan borrar arbitrariamente el compromiso de una acción ya iniciada.
+
+### Velocidades y tiempos
+
+La velocidad de ataque y la velocidad de defensa son estadísticas relevantes porque modifican la duración de ejecución de las acciones correspondientes y, por tanto, el ritmo de las transiciones y la capacidad de reacción.
+
+La velocidad de defensa influye en el tiempo de ejecución de respuestas defensivas como:
+
+- Inicio/ejecución de esquivas.
+- Ejecución de bloqueos.
+- Ejecución de bloqueos perfectos.
+
+La velocidad de esquiva conserva además su responsabilidad específica definida en COMBAT-003. Ninguna velocidad concede invulnerabilidad ni garantiza que una respuesta espacial sea correcta.
+
+La velocidad de ataque influye en la ejecución de los ataques. El compromiso y la recuperación del enemigo siguen dependiendo de la definición del movimiento; no deben eliminarse por acelerar la animación.
+
+### Ventanas de cancelación
+
+Las acciones deben declarar sus propias ventanas y transiciones válidas. No se establece una ventana universal de cancelación ni se asume que cualquier acción sea cancelable durante toda su duración.
+
+La implementación debe representar al menos:
+
+- Acción actual.
+- Fase de la acción.
+- Tiempo transcurrido.
+- Ventanas de cancelación.
+- Transiciones permitidas.
+- Acciones concurrentes permitidas.
+- Acciones incompatibles.
+- Compromiso obligatorio.
+- Interrupciones permitidas.
+- Fase de recuperación.
+
+Los valores temporales y las ventanas concretas para cada movimiento no quedan fijados por esta decisión; deberán definirse en los datos de cada acción y movimiento.
+
+### Consecuencias para el motor lógico
+
+La validación de una solicitud no basta para gestionar cancelaciones. Se requiere un ciclo de vida temporal de acciones que pueda decidir si una transición es legal en el instante actual, aplicar la interrupción cuando proceda y conservar las acciones no cancelables.
+
+El modelo debe distinguir explícitamente:
+1. Cancelar/reemplazar la acción actual.
+2. Ejecutar una acción concurrente sin cancelar la actual (caso especial de la esquiva).
+3. Rechazar una acción incompatible.
+4. Mantener el compromiso obligatorio hasta la siguiente ventana o finalización.
+
+### Estado de implementación según la auditoría
+
+La auditoría original clasificó este subsistema como ausente: el validador de acciones comprueba solicitudes y precondiciones, pero no representa el ciclo de vida, las fases temporales ni las cancelaciones.
+
+Pendiente:
+
+1. Máquina/ciclo de vida temporal de acciones.
+2. Modelo de fases y ventanas de cancelación por acción.
+3. Matriz de transiciones permitidas para jugador.
+4. Reglas de compromiso no cancelable para enemigos.
+5. Tratamiento especial de acciones concurrentes durante esquiva.
+6. Aplicación de velocidades de ataque y defensa a los tiempos de ejecución.
+7. Pruebas temporales de transiciones permitidas, rechazadas y de límites exactos de ventana.
+
+
 ---
 
 ## Registro de divergencias resueltas y pendientes
