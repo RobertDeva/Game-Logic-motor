@@ -336,7 +336,7 @@ Durante la carrera se pueden ejecutar acciones ofensivas compatibles sin interru
 
 ### Acciones encadenadas durante el salto
 
-Durante el salto se pueden ejecutar acciones encadenadas/concurrentes sin cancelar ni reemplazar automáticamente el salto. Se permiten expresamente:
+Durante el salto se pueden ejecutar acciones encadenadas/concurrentes sin cancelar ni reemplazar automáticamente el salto. El contacto con una superficie y el aterrizaje no interrumpen, cancelan ni modifican por sí mismos la ejecución de una acción que ya esté en curso; la acción conserva su ejecución conforme a sus propias reglas y fases aunque el personaje toque el suelo durante ella. Se permiten expresamente:
 
 - Ataques.
 - Bloqueo normal.
