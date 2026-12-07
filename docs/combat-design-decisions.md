@@ -336,8 +336,10 @@ Durante el salto se pueden ejecutar acciones encadenadas/concurrentes sin cancel
 - Ataques.
 - Bloqueo normal.
 - Bloqueo perfecto.
+- Habilidades.
+- Artes de combate.
 
-Estas acciones se ejecutan mientras continúa el salto; no lo interrumpen por el mero hecho de iniciarse. El bloqueo normal y el bloqueo perfecto siguen sujetos a las reglas de elegibilidad del ataque, compatibilidad del movimiento y ventana temporal definidas en COMBAT-002 y COMBAT-004. La autorización de estas acciones durante el salto no convierte el bloqueo ni el bloqueo perfecto en respuestas válidas contra ataques que no los admiten. La compatibilidad de otras acciones no enumeradas permanece pendiente de definición.
+Estas acciones se ejecutan mientras continúa el salto; no lo interrumpen por el mero hecho de iniciarse. Las habilidades y artes de combate deben ser compatibles con el movimiento aéreo. El bloqueo normal y el bloqueo perfecto siguen sujetos a las reglas de elegibilidad del ataque, compatibilidad del movimiento y ventana temporal definidas en COMBAT-002 y COMBAT-004. La autorización de estas acciones durante el salto no convierte el bloqueo ni el bloqueo perfecto en respuestas válidas contra ataques que no los admiten. La compatibilidad de otras acciones no enumeradas permanece pendiente de definición.
 
 ### Compromiso de los enemigos
 
@@ -428,7 +430,7 @@ Pendiente:
 2. Modelo de fases y ventanas de cancelación por acción.
 3. Matriz de transiciones permitidas para jugador.
 4. Reglas de compromiso no cancelable para enemigos.
-5. Tratamiento especial de acciones concurrentes durante esquiva y salto, incluyendo ataques, bloqueo normal y bloqueo perfecto durante el salto.
+5. Tratamiento especial de acciones concurrentes durante esquiva y salto, incluyendo ataques, bloqueo normal, bloqueo perfecto, habilidades y artes de combate durante el salto.
 6. Aplicación de Velocidad de ataque a la duración de *Startup*, *Active*, *Recovery* y de las ventanas de cancelación dentro de *Startup* y *Active*.
 7. Restricción de cancelaciones a *Startup* y *Active*, rechazándolas durante *Recovery*.
 8. Aplicación de Velocidad de recuperación de acciones a las ventanas de respuesta de bloqueo normal y perfecto.
@@ -452,7 +454,7 @@ Pendiente:
 | Contraataque después de esquivar un golpe vertical | Regla contextual aprobada; integración pendiente |
 | Resolución física de hitboxes y trayectorias | Implementación pendiente según auditoría |
 | Acciones concurrentes durante esquiva | Regla definida; implementación pendiente |
-| Acciones encadenadas durante salto | Se permiten ataques, bloqueo normal y bloqueo perfecto sin cancelar el salto; sujetos a elegibilidad y ventanas del ataque. Otras acciones pendientes de definir |
+| Acciones encadenadas durante salto | Se permiten ataques, bloqueo normal, bloqueo perfecto, habilidades y artes de combate compatibles con el movimiento aéreo, sin cancelar el salto. Otras acciones pendientes de definir |
 | Cancelación de acciones del jugador y compromiso enemigo | Regla definida; integración pendiente |
 | Ventanas de respuesta de bloqueo normal y perfecto | Velocidad de recuperación de acciones las amplía; sin valores temporales hasta disponer de repertorios simulables |
 | Velocidad de ataque y cancelación | Modifica la duración de Startup, Active, Recovery y de las ventanas de cancelación; cancelar solo es posible en Startup y Active, nunca en Recovery |
