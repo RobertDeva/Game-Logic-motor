@@ -76,17 +76,20 @@ Cada receptor que recibe una fracción aplica su propia respuesta estructural (E
 
 ### Ataques compatibles
 
-El bloqueo perfecto solo es válido contra estos tres tipos de ataque:
+El bloqueo perfecto solo es válido contra:
 
-1. Golpe físico convencional.
-2. Ataque pesado.
-3. Estocada.
+- Tajos, independientemente de que su trayectoria sea vertical, horizontal o diagonal.
+- Estocadas.
+
+Está disponible con todas las armas; no exige llevar escudo.
 
 No es válido contra:
 
 - Barridos.
 - Agarres.
 - Ataques de área.
+
+Esta clasificación por movimiento sustituye la lista funcional anterior de “golpe físico convencional / ataque pesado / estocada” como criterio de elegibilidad. La fuerza o categoría de peso de un tajo no lo excluye por sí sola: si es un tajo, admite bloqueo perfecto, sujeto a la ventana correcta.
 
 La lista de compatibilidades debe formar parte de los datos/definición del ataque. La técnica no debe neutralizar automáticamente ataques que exijan otra respuesta.
 
@@ -208,16 +211,16 @@ La siguiente matriz conserva las respuestas espaciales y las posibilidades conve
 
 | Familia de movimiento | Esquiva | Salto | Bloqueo normal | Bloqueo perfecto |
 |---|---|---|---|---|
-| Tajo vertical | Sí; lateral | Según movimiento | Según ataque | Solo si el ataque también pertenece a una clase compatible con COMBAT-002 |
-| Tajo horizontal | Sí; hacia atrás | Según movimiento | Según ataque | Solo si el ataque también pertenece a una clase compatible con COMBAT-002 |
-| Tajo diagonal | Sí; hacia el lado de origen del arma | Según movimiento | Según ataque | Solo si el ataque también pertenece a una clase compatible con COMBAT-002 |
-| Estocada | Sí; lateral | Según movimiento | Según ataque | Sí, por clase funcional, si satisface la ventana de ejecución |
-| Barrido | Sí; retroceso cuando la geometría lo permita | Sí | Según ataque | No, conforme a COMBAT-002 |
-| Ataque de área | Sí; abandonar el área por la salida viable más cercana | No como respuesta defensiva | No | No |
+| Tajo vertical | Sí; lateral | No por defecto | Sí; con cualquier arma | Sí; con cualquier arma |
+| Tajo horizontal | Sí; según trayectoria, normalmente retroceso | Sí, únicamente si es de media o baja altura | Sí; con cualquier arma | Sí; con cualquier arma |
+| Tajo diagonal | Sí; hacia el lado de origen del arma | No por defecto | Sí; con cualquier arma | Sí; con cualquier arma |
+| Estocada | Sí; lateral | No | Sí; únicamente con escudo | Sí; con cualquier arma |
+| Barrido | Sí; cuando la geometría lo permita | Sí | No | No |
+| Ataque de área | Sí; abandonar el área por la salida viable más cercana | No | No | No |
 
 La matriz es una guía de familias, no sustituye los metadatos del movimiento concreto. Dos ataques de una misma familia pueden tener alcances, velocidades, alturas, trayectorias, ventanas activas y respuestas permitidas diferentes.
 
-La clasificación por trayectoria (vertical, horizontal o diagonal) y la clasificación funcional (golpe físico convencional, ataque pesado, estocada, barrido, área, etc.) son dimensiones distintas. No se debe inferir compatibilidad de bloqueo perfecto únicamente por la orientación visual del movimiento.
+Para esta matriz, “tajo” comprende las trayectorias vertical, horizontal y diagonal. La altura es relevante para determinar si un tajo horizontal admite salto: solo lo admite cuando es de media o baja altura. La clasificación del ataque debe conservar los datos geométricos y funcionales necesarios, pero las respuestas aprobadas se rigen por esta matriz concreta.
 
 ### Datos que debe declarar cada ataque
 
@@ -230,9 +233,9 @@ Cada definición de ataque debe poder especificar, como mínimo:
 - Duración y ventana activa.
 - Fuerza de impacto.
 - Clase funcional del ataque.
-- Si admite bloqueo normal.
-- Si admite bloqueo perfecto, sujeto a COMBAT-002.
-- Si admite salto.
+- Si admite bloqueo normal, teniendo en cuenta que los tajos se pueden bloquear con cualquier arma y las estocadas solo con escudo.
+- Si admite bloqueo perfecto, teniendo en cuenta que los tajos y las estocadas se pueden bloquear perfectamente con cualquier arma.
+- Si admite salto; para tajos horizontales, solo si son de media o baja altura.
 - Direcciones/condiciones de evasión espacial relevantes.
 - Si admite contraataque y qué modalidad contextual permite.
 
@@ -403,11 +406,11 @@ Pendiente:
 |---|---|
 | Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
 | Bloqueo perfecto duplicado en dos resolutores | Regla funcional unificada; revisar y consolidar responsabilidades en código |
-| Bloqueo perfecto aplicable a cualquier ataque | Resuelto: solo golpe físico convencional, ataque pesado y estocada |
+| Bloqueo perfecto aplicable a cualquier ataque | Resuelto: tajos (verticales, horizontales y diagonales) y estocadas; todas las armas |
 | Capacidad técnica del defensor altera la redirección | Resuelto: no influye |
 | Esquiva con invulnerabilidad | No corresponde al diseño; las colisiones permanecen activas |
 | Dirección de esquiva según trayectoria | Definida para tajos verticales, horizontales, diagonales, estocadas, barridos y áreas |
-| Respuestas permitidas por ataque | Regla aprobada; contrato e integración pendientes |
+| Respuestas permitidas por ataque | Matriz precisada: esquiva; salto solo ante barridos y tajos horizontales de media/baja altura; bloqueo normal ante tajos con cualquier arma y estocadas con escudo; bloqueo perfecto ante tajos y estocadas con cualquier arma |
 | Ataques de área bloqueables o contraatacables | No; deben abandonarse espacialmente |
 | Contraataque después de esquivar un golpe vertical | Regla contextual aprobada; integración pendiente |
 | Resolución física de hitboxes y trayectorias | Implementación pendiente según auditoría |
