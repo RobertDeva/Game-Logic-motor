@@ -362,6 +362,8 @@ La cancelación solo puede producirse durante las dos primeras fases del ciclo d
 1. **Inicio (*Startup*).**
 2. **Ejecución (*Active*).**
 
+Cuando un ataque se cancela durante *Active*, la cancelación es inmediata: su animación se interrumpe y su hitbox ofensiva se desactiva en ese mismo instante. El ataque no conserva actividad ofensiva ni puede producir nuevos impactos durante el resto de su ventana activa original.
+
 Una vez que la acción entra en **recuperación (*Recovery*)**, ya no puede cancelarse. La recuperación representa el compromiso final del movimiento. La Velocidad de ataque puede reducir su duración, pero no habilita cancelaciones durante esa fase.
 
 **Excepciones:** por ahora no existe ninguna mecánica contextual o especial definida que permita interrumpir una acción durante *Recovery*. La regla vigente es que no se puede cancelar en esa fase. Esto describe el alcance actual del diseño y no impide que una excepción se defina expresamente en el futuro.
