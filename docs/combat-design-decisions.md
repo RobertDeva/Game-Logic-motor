@@ -329,6 +329,14 @@ La esquiva no puede cancelarse para sustituirla por otra acción. Sin embargo, d
 
 Esta excepción es deliberada y debe respetarse en el modelo de acciones y en la coordinación de animaciones.
 
+### Acciones encadenadas durante el salto
+
+Durante el salto también se pueden ejecutar acciones encadenadas, de forma análoga a las acciones concurrentes permitidas durante la esquiva:
+
+- La acción compatible puede ejecutarse mientras continúa el salto.
+- Ejecutar esa acción no cancela ni reemplaza automáticamente el salto.
+- La compatibilidad concreta y las restricciones de acciones durante el salto deben quedar definidas por sus reglas; no se asume que todas las acciones sean compatibles.
+
 ### Compromiso de los enemigos
 
 Los enemigos no disponen de la misma cancelación reactiva libre que el jugador:
@@ -369,6 +377,8 @@ Una vez que la acción entra en **recuperación (*Recovery*)**, ya no puede canc
 **Excepciones:** por ahora no existe ninguna mecánica contextual o especial definida que permita interrumpir una acción durante *Recovery*. La regla vigente es que no se puede cancelar en esa fase. Esto describe el alcance actual del diseño y no impide que una excepción se defina expresamente en el futuro.
 
 La Velocidad de ataque también modifica la duración de las ventanas de cancelación situadas en *Startup* y *Active*. La definición de cada movimiento determina en qué momentos de esas fases existe una ventana válida y qué transiciones permite.
+
+La acción sustituta **no hereda el impulso ni componentes de movimiento** de la acción cancelada. Su ejecución se determina por sus propias condiciones y por la transición coherente entre ambas acciones.
 
 ### Transición hacia la acción sustituta
 
@@ -440,6 +450,7 @@ Pendiente:
 | Contraataque después de esquivar un golpe vertical | Regla contextual aprobada; integración pendiente |
 | Resolución física de hitboxes y trayectorias | Implementación pendiente según auditoría |
 | Acciones concurrentes durante esquiva | Regla definida; implementación pendiente |
+| Acciones encadenadas durante salto | Permitidas para acciones compatibles sin cancelar automáticamente el salto; restricciones concretas pendientes de definir |
 | Cancelación de acciones del jugador y compromiso enemigo | Regla definida; integración pendiente |
 | Ventanas de respuesta de bloqueo normal y perfecto | Velocidad de recuperación de acciones las amplía; sin valores temporales hasta disponer de repertorios simulables |
 | Velocidad de ataque y cancelación | Modifica la duración de Startup, Active, Recovery y de las ventanas de cancelación; cancelar solo es posible en Startup y Active, nunca en Recovery |
