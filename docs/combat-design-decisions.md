@@ -364,6 +364,8 @@ La cancelación solo puede producirse durante las dos primeras fases del ciclo d
 
 Una vez que la acción entra en **recuperación (*Recovery*)**, ya no puede cancelarse. La recuperación representa el compromiso final del movimiento. La Velocidad de ataque puede reducir su duración, pero no habilita cancelaciones durante esa fase.
 
+**Excepciones:** por ahora no existe ninguna mecánica contextual o especial definida que permita interrumpir una acción durante *Recovery*. La regla vigente es que no se puede cancelar en esa fase. Esto describe el alcance actual del diseño y no impide que una excepción se defina expresamente en el futuro.
+
 La Velocidad de ataque también modifica la duración de las ventanas de cancelación situadas en *Startup* y *Active*. La definición de cada movimiento determina en qué momentos de esas fases existe una ventana válida y qué transiciones permite.
 
 La implementación debe representar al menos:
