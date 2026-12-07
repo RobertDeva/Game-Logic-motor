@@ -370,6 +370,17 @@ Una vez que la acción entra en **recuperación (*Recovery*)**, ya no puede canc
 
 La Velocidad de ataque también modifica la duración de las ventanas de cancelación situadas en *Startup* y *Active*. La definición de cada movimiento determina en qué momentos de esas fases existe una ventana válida y qué transiciones permite.
 
+### Transición hacia la acción sustituta
+
+Cuando una acción se cancela para sustituirla por otra, la transición debe realizarse tan rápido como sea posible, pero de forma coherente con el movimiento que se está interrumpiendo y con la acción que va a comenzar.
+
+- La acción sustituta debe comenzar en el primer momento en que la transición pueda ejecutarse de manera fluida y natural.
+- No se introduce una espera fija ni una demora artificial entre la cancelación y el inicio de la acción sustituta.
+- La transición no debe parecer arbitraria ni provocar un salto visual o una ruptura injustificada de la continuidad del movimiento.
+- No se fijan tiempos ni duraciones universales para esta transición. Su resolución debe respetar las condiciones de la acción y del movimiento concretos.
+
+Esta regla define el objetivo funcional de la transición, no una técnica concreta de animación ni una duración ya calibrada.
+
 La implementación debe representar al menos:
 
 - Acción actual.
@@ -432,6 +443,7 @@ Pendiente:
 | Cancelación de acciones del jugador y compromiso enemigo | Regla definida; integración pendiente |
 | Ventanas de respuesta de bloqueo normal y perfecto | Velocidad de recuperación de acciones las amplía; sin valores temporales hasta disponer de repertorios simulables |
 | Velocidad de ataque y cancelación | Modifica la duración de Startup, Active, Recovery y de las ventanas de cancelación; cancelar solo es posible en Startup y Active, nunca en Recovery |
+| Inicio de la acción sustituta tras una cancelación | Debe comenzar en cuanto sea posible mediante una transición fluida y coherente, sin esperas artificiales ni saltos arbitrarios; sin tiempos fijados |
 
 ## Protocolo de actualización
 
