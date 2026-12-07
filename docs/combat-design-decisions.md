@@ -151,6 +151,12 @@ Estas reglas son referencias espaciales, no garantías automáticas de evasión.
 
 Para ataques de área, la dirección óptima depende de la distancia hasta el límite efectivo en cada dirección. No tiene que ser siempre hacia atrás: puede ser lateral, diagonal o incluso hacia delante si esa ruta permite salir antes del área.
 
+### Uso de consumibles durante acciones de combate y defensa
+
+Los consumibles tienen una animación de uso propia; no producen un efecto instantáneo al introducir el comando. Por tanto, no pueden utilizarse simultáneamente con una acción de combate o defensa. El personaje debe disponer de una oportunidad compatible para iniciar y ejecutar la animación del consumible, sin solaparla con esas acciones.
+
+La autorización específica de utilizar consumibles durante la carrera se mantiene: la carrera es una acción de movimiento y el uso solo se permite cuando la combinación sea compatible. Durante el salto y la esquiva siguen estando prohibidos.
+
 ### Compromiso y acciones durante la esquiva
 
 La esquiva es una excepción al sistema general de cancelación del jugador:
