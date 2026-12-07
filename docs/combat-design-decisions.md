@@ -340,19 +340,19 @@ Los enemigos no disponen de la misma cancelación reactiva libre que el jugador:
 
 Esto no significa que todos los enemigos compartan la misma duración de compromiso. Los tiempos y las ventanas de recuperación dependen del movimiento y del enemigo. El principio es que no puedan borrar arbitrariamente el compromiso de una acción ya iniciada.
 
-### Velocidades y tiempos
+### Velocidades y ventanas de respuesta
 
-La velocidad de ataque y la velocidad de defensa son estadísticas relevantes porque modifican la duración de ejecución de las acciones correspondientes y, por tanto, el ritmo de las transiciones y la capacidad de reacción.
+La velocidad de ataque y las velocidades defensivas son relevantes para el ritmo del combate, pero sus responsabilidades deben mantenerse diferenciadas.
 
-La velocidad de defensa influye en el tiempo de ejecución de respuestas defensivas como:
+- **Velocidad de ataque:** influye en la ejecución de los ataques, según la definición correspondiente.
+- **Velocidad de esquiva:** conserva la responsabilidad específica definida en COMBAT-003; no determina las ventanas de respuesta de los bloqueos.
+- **Velocidad de recuperación de acciones:** amplía las ventanas disponibles para introducir el comando de bloqueo normal y de bloqueo perfecto.
 
-- Inicio/ejecución de esquivas.
-- Ejecución de bloqueos.
-- Ejecución de bloqueos perfectos.
+La ampliación de estas ventanas significa que el jugador dispone de más tiempo para emitir correctamente la respuesta antes del impacto. No significa que el bloqueo dure más, que su animación se ejecute más lentamente o que se retrase el ataque enemigo.
 
-La velocidad de esquiva conserva además su responsabilidad específica definida en COMBAT-003. Ninguna velocidad concede invulnerabilidad ni garantiza que una respuesta espacial sea correcta.
+Esta regla no establece valores temporales, porcentajes ni multiplicadores. La calibración se realizará cuando exista un repertorio concreto de enemigos y movimientos que pueda simularse y probarse. No deben inventarse tiempos universales antes de disponer de esos datos.
 
-La velocidad de ataque influye en la ejecución de los ataques. El compromiso y la recuperación del enemigo siguen dependiendo de la definición del movimiento; no deben eliminarse por acelerar la animación.
+Ninguna de estas velocidades concede invulnerabilidad ni garantiza que una respuesta espacial sea correcta. El compromiso y la recuperación de cada enemigo siguen dependiendo de la definición de su movimiento.
 
 ### Ventanas de cancelación
 
@@ -394,8 +394,8 @@ Pendiente:
 3. Matriz de transiciones permitidas para jugador.
 4. Reglas de compromiso no cancelable para enemigos.
 5. Tratamiento especial de acciones concurrentes durante esquiva.
-6. Aplicación de velocidades de ataque y defensa a los tiempos de ejecución.
-7. Pruebas temporales de transiciones permitidas, rechazadas y de límites exactos de ventana.
+6. Aplicación de velocidades de ataque a la ejecución de ataques y de Velocidad de recuperación de acciones a las ventanas de respuesta de bloqueo normal y perfecto.
+7. Pruebas temporales de transiciones permitidas, rechazadas y de límites exactos de ventana, una vez definidos los repertorios y sus tiempos.
 
 
 ---
@@ -416,6 +416,7 @@ Pendiente:
 | Resolución física de hitboxes y trayectorias | Implementación pendiente según auditoría |
 | Acciones concurrentes durante esquiva | Regla definida; implementación pendiente |
 | Cancelación de acciones del jugador y compromiso enemigo | Regla definida; integración pendiente |
+| Ventanas de respuesta de bloqueo normal y perfecto | Velocidad de recuperación de acciones las amplía; sin valores temporales hasta disponer de repertorios simulables |
 
 ## Protocolo de actualización
 
