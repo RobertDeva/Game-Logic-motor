@@ -323,6 +323,7 @@ La lista ilustra la flexibilidad buscada; no significa que toda transición deba
 La esquiva no puede cancelarse para sustituirla por otra acción. Sin embargo, durante su animación pueden ejecutarse acciones concurrentes compatibles.
 
 - Se permiten acciones ofensivas compatibles durante la esquiva.
+- No se permite utilizar habilidades ni artes de combate durante la esquiva.
 - No se permite bloquear durante la esquiva.
 - No se permite saltar durante la esquiva.
 - Ejecutar una acción concurrente no cancela ni reemplaza el desplazamiento de esquiva.
@@ -453,7 +454,7 @@ Pendiente:
 | Ataques de área bloqueables o contraatacables | No; deben abandonarse espacialmente |
 | Contraataque después de esquivar un golpe vertical | Regla contextual aprobada; integración pendiente |
 | Resolución física de hitboxes y trayectorias | Implementación pendiente según auditoría |
-| Acciones concurrentes durante esquiva | Regla definida; implementación pendiente |
+| Acciones concurrentes durante esquiva | Se permiten acciones ofensivas compatibles; no se permiten habilidades ni artes de combate, bloqueo ni salto; implementación pendiente |
 | Acciones encadenadas durante salto | Se permiten ataques, bloqueo normal, bloqueo perfecto, habilidades y artes de combate compatibles con el movimiento aéreo, sin cancelar el salto. El uso de objetos consumibles está prohibido |
 | Cancelación de acciones del jugador y compromiso enemigo | Regla definida; integración pendiente |
 | Ventanas de respuesta de bloqueo normal y perfecto | Velocidad de recuperación de acciones las amplía; sin valores temporales hasta disponer de repertorios simulables |
