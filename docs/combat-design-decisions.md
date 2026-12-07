@@ -139,10 +139,14 @@ Reglas de dirección recuperadas:
 | Tajo vertical | Desplazamiento lateral, a izquierda o derecha |
 | Tajo horizontal | Retroceso para salir del alcance lateral del arma |
 | Tajo diagonal | Desplazamiento hacia el lado desde el que se origina el movimiento del arma |
+| Estocada | Desplazamiento lateral |
+| Barrido | Salto o retroceso |
+| Área circular | Dirección de salida más cercana y viable |
+| Área direccional | Abandonar la zona de afectación |
 
-Estas reglas son referencias funcionales. Cada ataque concreto debe declarar su trayectoria, alcance y geometría; la resolución debe evaluar el desplazamiento real contra esa geometría.
+Estas reglas son referencias espaciales, no garantías automáticas de evasión. Cada ataque concreto debe declarar su trayectoria, alcance, geometría y extensión espacial; la resolución debe evaluar el desplazamiento real contra esa geometría.
 
-La respuesta espacial concreta para otras familias (por ejemplo, barridos, estocadas y ataques de área) debe conservarse en la matriz de respuestas contextuales del ataque y verificarse con las decisiones históricas correspondientes antes de declararse cerrada en este registro.
+Para ataques de área, la dirección óptima depende de la distancia hasta el límite efectivo en cada dirección. No tiene que ser siempre hacia atrás: puede ser lateral, diagonal o incluso hacia delante si esa ruta permite salir antes del área.
 
 ### Compromiso y acciones durante la esquiva
 
@@ -176,18 +180,133 @@ La detección debe contemplar el movimiento entre muestras temporales para no om
 
 ---
 
+## Decisión COMBAT-004 — Respuestas válidas por ataque y contraataques contextuales
+
+**Estado:** Diseño funcional recuperado de la conversación original; matriz general aprobada, compatibilidad concreta por movimiento pendiente de datos  
+**Fecha de recuperación y consolidación:** 2026-12-07  
+**Origen histórico:** conversación “Diseño del núcleo lógico (30)”
+
+### Principio rector
+
+No todos los ataques pueden neutralizarse de la misma manera. Cada ataque debe declarar qué respuestas admite. El jugador no debe poder mantener el bloqueo y neutralizar indiscriminadamente cualquier movimiento.
+
+La mayoría de los ataques admiten varias respuestas posibles. **Los ataques de área son la excepción:** su respuesta defensiva consiste en abandonar la zona efectiva.
+
+Las cinco familias de respuesta identificadas son:
+
+1. **Esquiva:** evitar espacialmente la trayectoria o zona efectiva.
+2. **Salto:** superar ataques cuya geometría y trayectoria permitan evadirlos verticalmente.
+3. **Bloqueo:** detener o amortiguar el impacto mediante arma o escudo, si el ataque lo permite.
+4. **Bloqueo perfecto:** ejecutar la redirección en el instante correcto, únicamente contra las clases de ataque compatibles establecidas en COMBAT-002.
+5. **Contraataque contextual:** acción ofensiva que solo puede ejecutarse contra ataques concretos y cuando se cumplen sus condiciones.
+
+Bloqueo y bloqueo perfecto son respuestas diferentes. No se añade una acción universal de “parada” o “desvío” separada de ellas sin una decisión de diseño expresa.
+
+### Matriz de referencia por familia de movimiento
+
+La siguiente matriz conserva las respuestas espaciales y las posibilidades conversadas. “Según el ataque” significa que la definición del movimiento individual debe autorizar esa respuesta; no es una garantía universal para toda la familia.
+
+| Familia de movimiento | Esquiva | Salto | Bloqueo normal | Bloqueo perfecto |
+|---|---|---|---|---|
+| Tajo vertical | Sí; lateral | Según movimiento | Según ataque | Solo si el ataque también pertenece a una clase compatible con COMBAT-002 |
+| Tajo horizontal | Sí; hacia atrás | Según movimiento | Según ataque | Solo si el ataque también pertenece a una clase compatible con COMBAT-002 |
+| Tajo diagonal | Sí; hacia el lado de origen del arma | Según movimiento | Según ataque | Solo si el ataque también pertenece a una clase compatible con COMBAT-002 |
+| Estocada | Sí; lateral | Según movimiento | Según ataque | Sí, por clase funcional, si satisface la ventana de ejecución |
+| Barrido | Sí; retroceso cuando la geometría lo permita | Sí | Según ataque | No, conforme a COMBAT-002 |
+| Ataque de área | Sí; abandonar el área por la salida viable más cercana | No como respuesta defensiva | No | No |
+
+La matriz es una guía de familias, no sustituye los metadatos del movimiento concreto. Dos ataques de una misma familia pueden tener alcances, velocidades, alturas, trayectorias, ventanas activas y respuestas permitidas diferentes.
+
+La clasificación por trayectoria (vertical, horizontal o diagonal) y la clasificación funcional (golpe físico convencional, ataque pesado, estocada, barrido, área, etc.) son dimensiones distintas. No se debe inferir compatibilidad de bloqueo perfecto únicamente por la orientación visual del movimiento.
+
+### Datos que debe declarar cada ataque
+
+Cada definición de ataque debe poder especificar, como mínimo:
+
+- Trayectoria.
+- Alcance.
+- Área de impacto.
+- Altura de impacto.
+- Duración y ventana activa.
+- Fuerza de impacto.
+- Clase funcional del ataque.
+- Si admite bloqueo normal.
+- Si admite bloqueo perfecto, sujeto a COMBAT-002.
+- Si admite salto.
+- Direcciones/condiciones de evasión espacial relevantes.
+- Si admite contraataque y qué modalidad contextual permite.
+
+La autorización de una respuesta pertenece a los datos/reglas del ataque, no a una lista global que permita indiscriminadamente todas las acciones.
+
+### Ataques de área
+
+Los ataques de área no permiten bloqueo normal, bloqueo perfecto ni contraataque como respuesta defensiva directa. El objetivo es salir de su zona efectiva.
+
+La evaluación debe considerar la geometría y el radio/volumen real del área, la posición del personaje y la distancia hasta los límites en distintas direcciones. No se debe declarar una dirección segura solo por ser la respuesta recomendada: el personaje debe abandonar realmente la zona antes de que lo alcance el efecto.
+
+### Contraataques específicos
+
+El contraataque no es una respuesta defensiva universal. Solo aparece si el ataque concreto lo admite.
+
+Se confirmó expresamente el siguiente caso:
+
+**Contraataque después de esquivar un golpe vertical**
+
+1. El enemigo inicia un golpe vertical.
+2. El jugador esquiva lateralmente y evita realmente la trayectoria.
+3. El enemigo entra en su fase de recuperación y todavía no ha recuperado su posición de combate.
+4. El jugador inicia un ataque antes de que termine esa recuperación.
+5. El ataque del jugador alcanza al enemigo.
+
+Si el jugador espera demasiado y el enemigo recupera su posición, pierde esa oportunidad contextual.
+
+Este contraataque es distinto del bloqueo perfecto: no redirige el impacto en el instante de contacto, sino que aprovecha el compromiso y la recuperación posterior del enemigo.
+
+La ventana de recuperación es propia de cada movimiento/enemigo; no se impone un único tiempo universal. Otros contraataques deberán declararse individualmente en los ataques que los admitan. Los ejemplos sugeridos históricamente para ataques pesados, descendentes o criaturas no se consideran aprobados como reglas universales por el mero hecho de haber sido propuestos.
+
+### Consecuencias para el motor lógico
+
+El núcleo debe separar:
+
+- **Elegibilidad:** qué respuestas admite el ataque.
+- **Solicitud:** qué acción intenta ejecutar el combatiente.
+- **Validación contextual:** si la acción es válida en el estado, posición, orientación y tiempo actuales.
+- **Resolución espacial:** si el desplazamiento realmente evita el volumen de impacto.
+- **Resolución de impacto:** qué sucede si la colisión ocurre.
+- **Oportunidad de contraataque:** si el ataque entró en recuperación y aún existe una ventana contextual.
+- **Resultado:** impacto, evasión, bloqueo, bloqueo perfecto o contraataque.
+
+Un `CombatActionValidator` que solo valide precondiciones no sustituye este sistema de elegibilidad por ataque ni la resolución espacial/temporal.
+
+### Estado de implementación según la auditoría
+
+La auditoría de fidelidad aportada identificó el catálogo completo de respuestas contextuales como parcial: existen componentes para resolver algunas consecuencias, pero no el sistema integral que conecta cada ataque con sus respuestas permitidas. La existencia de un validador de acciones no demuestra que la matriz esté implementada.
+
+Pendiente de implementación/verificación:
+
+1. Contrato de datos de respuestas permitidas por ataque.
+2. Validación de compatibilidad entre ataque y respuesta.
+3. Integración de bloqueo normal y perfecto con esa elegibilidad.
+4. Resolución física de esquivas y saltos contra trayectorias/hitboxes.
+5. Ventanas contextuales de contraataque ligadas a la recuperación de cada movimiento.
+6. Pruebas de integración de todas las combinaciones permitidas y rechazadas.
+
+---
+
 ## Registro de divergencias resueltas y pendientes
 
 | Tema | Estado tras esta revisión |
 |---|---|
 | Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
 | Bloqueo perfecto duplicado en dos resolutores | Regla funcional unificada; revisar y consolidar responsabilidades en código |
-| Bloqueo perfecto aplicable a cualquier ataque | Resuelto: solo golpe convencional, ataque pesado y estocada |
+| Bloqueo perfecto aplicable a cualquier ataque | Resuelto: solo golpe físico convencional, ataque pesado y estocada |
 | Capacidad técnica del defensor altera la redirección | Resuelto: no influye |
 | Esquiva con invulnerabilidad | No corresponde al diseño; las colisiones permanecen activas |
-| Dirección de esquiva según trayectoria | Definida para tajos verticales, horizontales y diagonales |
+| Dirección de esquiva según trayectoria | Definida para tajos verticales, horizontales, diagonales, estocadas, barridos y áreas |
+| Respuestas permitidas por ataque | Regla aprobada; contrato e integración pendientes |
+| Ataques de área bloqueables o contraatacables | No; deben abandonarse espacialmente |
+| Contraataque después de esquivar un golpe vertical | Regla contextual aprobada; integración pendiente |
 | Resolución física de hitboxes y trayectorias | Implementación pendiente según auditoría |
-| Respuestas espaciales para todas las familias de ataques | Pendiente de cotejo/definición por familia |
 | Acciones concurrentes durante esquiva | Regla definida; implementación pendiente |
 | Cancelación de acciones del jugador y compromiso enemigo | Regla definida; integración pendiente |
 
