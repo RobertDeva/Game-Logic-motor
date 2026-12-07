@@ -330,6 +330,10 @@ La esquiva no puede cancelarse para sustituirla por otra acción. Sin embargo, d
 
 Esta excepción es deliberada y debe respetarse en el modelo de acciones y en la coordinación de animaciones.
 
+### Acciones durante la carrera
+
+Durante la carrera se pueden ejecutar acciones ofensivas compatibles sin interrumpir automáticamente el desplazamiento. La acción ofensiva se coordina con la carrera, que continúa mientras la combinación sea compatible.
+
 ### Acciones encadenadas durante el salto
 
 Durante el salto se pueden ejecutar acciones encadenadas/concurrentes sin cancelar ni reemplazar automáticamente el salto. Se permiten expresamente:
@@ -340,7 +344,7 @@ Durante el salto se pueden ejecutar acciones encadenadas/concurrentes sin cancel
 - Habilidades.
 - Artes de combate.
 
-Estas acciones se ejecutan mientras continúa el salto; no lo interrumpen por el mero hecho de iniciarse. Las habilidades y artes de combate deben ser compatibles con el movimiento aéreo. El bloqueo normal y el bloqueo perfecto siguen sujetos a las reglas de elegibilidad del ataque, compatibilidad del movimiento y ventana temporal definidas en COMBAT-002 y COMBAT-004. La autorización de estas acciones durante el salto no convierte el bloqueo ni el bloqueo perfecto en respuestas válidas contra ataques que no los admiten. El uso de objetos consumibles durante el salto no está permitido. Esta restricción se suma a la lista de acciones autorizadas y evita interpretar la compatibilidad aérea como permiso general para cualquier acción.
+Estas acciones se ejecutan mientras continúa el salto; no lo interrumpen por el mero hecho de iniciarse. Las habilidades y artes de combate deben ser compatibles con el movimiento aéreo. El bloqueo normal y el bloqueo perfecto siguen sujetos a las reglas de elegibilidad del ataque, compatibilidad del movimiento y ventana temporal definidas en COMBAT-002 y COMBAT-004. Al bloquear durante el salto, el personaje sufre retroceso porque carece de una base de apoyo estable. Esta consecuencia es propia del bloqueo aéreo; no se fijan todavía magnitud ni duración del retroceso. La autorización de estas acciones durante el salto no convierte el bloqueo ni el bloqueo perfecto en respuestas válidas contra ataques que no los admiten. El uso de objetos consumibles durante el salto no está permitido. Esta restricción se suma a la lista de acciones autorizadas y evita interpretar la compatibilidad aérea como permiso general para cualquier acción.
 
 ### Compromiso de los enemigos
 
@@ -431,7 +435,7 @@ Pendiente:
 2. Modelo de fases y ventanas de cancelación por acción.
 3. Matriz de transiciones permitidas para jugador.
 4. Reglas de compromiso no cancelable para enemigos.
-5. Tratamiento especial de acciones concurrentes durante esquiva y salto, incluyendo ataques, bloqueo normal, bloqueo perfecto, habilidades y artes de combate durante el salto.
+5. Tratamiento especial de acciones concurrentes durante esquiva, salto y carrera, incluyendo acciones ofensivas durante carrera; ataques, bloqueos, habilidades y artes de combate durante salto.
 6. Aplicación de Velocidad de ataque a la duración de *Startup*, *Active*, *Recovery* y de las ventanas de cancelación dentro de *Startup* y *Active*.
 7. Restricción de cancelaciones a *Startup* y *Active*, rechazándolas durante *Recovery*.
 8. Aplicación de Velocidad de recuperación de acciones a las ventanas de respuesta de bloqueo normal y perfecto.
@@ -455,7 +459,8 @@ Pendiente:
 | Contraataque después de esquivar un golpe vertical | Regla contextual aprobada; integración pendiente |
 | Resolución física de hitboxes y trayectorias | Implementación pendiente según auditoría |
 | Acciones concurrentes durante esquiva | Se permiten acciones ofensivas compatibles; no se permiten habilidades ni artes de combate, bloqueo ni salto; implementación pendiente |
-| Acciones encadenadas durante salto | Se permiten ataques, bloqueo normal, bloqueo perfecto, habilidades y artes de combate compatibles con el movimiento aéreo, sin cancelar el salto. El uso de objetos consumibles está prohibido |
+| Acciones durante carrera | Se permiten acciones ofensivas compatibles sin interrumpir automáticamente la carrera |
+| Acciones encadenadas durante salto | Se permiten ataques, bloqueo normal, bloqueo perfecto, habilidades y artes de combate compatibles con el movimiento aéreo, sin cancelar el salto. Bloquear durante el salto provoca retroceso por falta de base de apoyo. El uso de objetos consumibles está prohibido |
 | Cancelación de acciones del jugador y compromiso enemigo | Regla definida; integración pendiente |
 | Ventanas de respuesta de bloqueo normal y perfecto | Velocidad de recuperación de acciones las amplía; sin valores temporales hasta disponer de repertorios simulables |
 | Velocidad de ataque y cancelación | Modifica la duración de Startup, Active, Recovery y de las ventanas de cancelación; cancelar solo es posible en Startup y Active, nunca en Recovery |
