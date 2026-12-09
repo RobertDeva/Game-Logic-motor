@@ -192,7 +192,6 @@ public static class DerivedAttributeScalingCurveSet
 /// </summary>
 public sealed class DerivedStatisticsCalculator
 {
-    private const decimal MaximumWillpowerDamageBonus = 0.15m;
     private const decimal GravityMetersPerSecondSquared = 9.81m;
 
     private readonly DerivedAttributeScalingCurve _curve;
@@ -410,7 +409,6 @@ public sealed class DerivedStatisticsCalculator
 
         // Willpower's universal damage contribution remains owned by OffensiveDamageCalculator.
         // ArtPowerMultiplier intentionally excludes it to prevent applying the same bonus twice.
-        _ = MaximumWillpowerDamageBonus;
         AddFixed(DerivedStatisticId.ArtPowerMultiplier,
             DerivedStatisticUnit.Multiplier,
             1m + (0.20m * F(CharacterAttribute.Strength)) + (0.20m * F(CharacterAttribute.Harmony)));
