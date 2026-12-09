@@ -285,7 +285,7 @@ Velocidad y distancia son estadísticas distintas. La esquiva continúa sin i-fr
 |---|---|---|---:|
 | Velocidad de movimiento | Agilidad Principal | `4,0 m/s × (1 + 0,25 F(Agilidad))` | 4,0–5,0 m/s |
 | Velocidad de carrera | Agilidad Principal | `6,5 m/s × (1 + 0,25 F(Agilidad))` | 6,5–8,125 m/s |
-| Velocidad de esquiva | Agilidad Principal | `7,0 m/s × (1 + 0,30 F(Agilidad))` | 7,0–9,1 m/s |
+| Velocidad de esquiva | Agilidad Principal | `7,0 m/s × (1 + 0,20 F(Agilidad) + 0,10 F(Ruptura))` | 7,0–9,1 m/s |
 | Distancia de esquiva | Agilidad y Ruptura Principales | `2,5 m + 0,6 F(Agilidad) + 0,4 F(Ruptura)` | 2,5–3,5 m |
 | Velocidad de salto | Agilidad Principal | `4,95 m/s × (1 + 0,20 F(Agilidad))` | 4,95–5,94 m/s |
 | Altura de salto | Agilidad Principal | `V_salto² / (2 × 9,81 m/s²)` | 1,25–1,80 m |
