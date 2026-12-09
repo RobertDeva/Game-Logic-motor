@@ -86,9 +86,21 @@ public sealed record EnergyAffinityConsumerContract(
     public string ContractVersion => CombatCalculationContractVersion.V1;
 }
 
-/// <summary>Perfect-deflect resource resolution output.</summary>
-public sealed record PerfectDeflectConsumerContract(
-    PerfectDeflectResult Resolution) : ICalculationConsumerContract
+/// <summary>One combatant's authoritative post-impact state, including structural memory.</summary>
+public sealed record CombatantStateUpdatedConsumerContract(
+    MythicalExodus.Domain.Primitives.EntityId EntityId,
+    CombatantRole Role,
+    CombatantResourceState Resources,
+    decimal ImpactDebt,
+    bool MuertebenditaEligible,
+    CombatImpactResult Impact) : ICalculationConsumerContract
+{
+    public string ContractVersion => CombatCalculationContractVersion.V1;
+}
+
+/// <summary>Complete resolved impact published to downstream combat systems.</summary>
+public sealed record CombatImpactResolvedConsumerContract(
+    CombatImpactResolutionResult Resolution) : ICalculationConsumerContract
 {
     public string ContractVersion => CombatCalculationContractVersion.V1;
 }
