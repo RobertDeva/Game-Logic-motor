@@ -105,6 +105,22 @@ Debe existir una única interpretación funcional del bloqueo perfecto. `ImpactR
 
 La definición genérica previa de “desvío perfecto” en el modelo matemático debe revisarse contra esta decisión para evitar que parezca una mecánica universal o separada sin aprobación.
 
+### Aclaración arquitectónica — punto único de resolución
+
+El bloqueo perfecto y el desvío perfecto son nombres que se habían utilizado para el mismo mecanismo; no representan acciones ni sistemas separados.
+
+La resolución debe tener **un único punto central de coordinación**, responsable de ejecutar una sola vez el flujo completo:
+
+1. Comprobar la elegibilidad de la respuesta según la definición del ataque y las condiciones temporales/contextuales.
+2. Coordinar el cálculo de la redirección de fuerza conforme a esta decisión.
+3. Aplicar una sola vez las consecuencias correspondientes al defensor y al atacante, respetando la distribución 10/90 y la regla especial cuando el defensor es un enemigo.
+4. Entregar el resultado coherente al flujo general de resolución del combate.
+
+La responsabilidad matemática de calcular la resonancia y la distribución puede permanecer encapsulada en `ImpactResonanceCalculator`; este componente no debe actuar como un segundo resolvedor autónomo del bloqueo perfecto. El coordinador central invoca ese cálculo cuando corresponde y controla su aplicación. `PerfectDeflectResolver`, si se conserva, no puede mantener un flujo paralelo ni volver a calcular/aplicar los mismos efectos: deberá integrarse como parte subordinada del flujo único o eliminarse durante la consolidación del código.
+
+Esta decisión fija la arquitectura funcional deseada, pero **no afirma que el código ya esté consolidado**. La inspección y refactorización de los componentes existentes quedan pendientes para la fase de implementación.
+
+
 ---
 
 ## Decisión COMBAT-003 — Esquiva física sin invulnerabilidad
@@ -547,7 +563,7 @@ La regla define el comportamiento funcional deseado y no afirma por sí sola que
 | Tema | Estado tras esta revisión |
 |---|---|
 | Daño directo a Vitalidad reflejado porcentualmente en Postura, salvo ejecución | Definido en COMBAT-007; documentación matemática y validación alineadas |\n| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
-| Bloqueo perfecto duplicado en dos resolutores | Regla funcional unificada; revisar y consolidar responsabilidades en código |
+| Bloqueo perfecto duplicado en dos resolutores | Diseño arquitectónico resuelto: un único coordinador; consolidación/refactorización del código pendiente |
 | Bloqueo perfecto aplicable a cualquier ataque | Resuelto: tajos (verticales, horizontales y diagonales) y estocadas; todas las armas |
 | Capacidad técnica del defensor altera la redirección | Resuelto: no influye |
 | Esquiva con invulnerabilidad | No corresponde al diseño; las colisiones permanecen activas |
