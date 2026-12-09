@@ -50,3 +50,45 @@ public sealed class DefensiveDamageConsumerContractFactory
         return new DefensiveDamageConsumerContract(result.Value);
     }
 }
+
+/// <summary>Structural impact and debt result for posture/impact consumers.</summary>
+public sealed record ImpactResonanceConsumerContract(
+    ImpactResonanceResult Calculation) : ICalculationConsumerContract
+{
+    public string ContractVersion => CombatCalculationContractVersion.V1;
+}
+
+/// <summary>Generic posture-pressure calculation output for its downstream consumer.</summary>
+public sealed record PosturePressureConsumerContract(
+    PosturePressureCalculationResult Calculation) : ICalculationConsumerContract
+{
+    public string ContractVersion => CombatCalculationContractVersion.V1;
+}
+
+/// <summary>Direct Vitality-to-Posture conversion output.</summary>
+public sealed record VitalityPostureConversionConsumerContract(
+    decimal PosturePressure) : ICalculationConsumerContract
+{
+    public string ContractVersion => CombatCalculationContractVersion.V1;
+}
+
+/// <summary>Posture recovery calculation output; application remains a separate operation.</summary>
+public sealed record PostureRecoveryConsumerContract(
+    PostureRecoveryCalculationResult Calculation) : ICalculationConsumerContract
+{
+    public string ContractVersion => CombatCalculationContractVersion.V1;
+}
+
+/// <summary>Energy affinity result before any resource application.</summary>
+public sealed record EnergyAffinityConsumerContract(
+    EnergyAffinityResult Calculation) : ICalculationConsumerContract
+{
+    public string ContractVersion => CombatCalculationContractVersion.V1;
+}
+
+/// <summary>Perfect-deflect resource resolution output.</summary>
+public sealed record PerfectDeflectConsumerContract(
+    PerfectDeflectResult Resolution) : ICalculationConsumerContract
+{
+    public string ContractVersion => CombatCalculationContractVersion.V1;
+}
