@@ -4,6 +4,8 @@
 **Autoridad:** las relaciones y sus categorías Principal/Secundaria reproducen la respuesta original; no son inferencias de código.  
 **Propósito:** servir como fuente normativa para implementar el cálculo de estadísticas derivadas. Este documento no inventa límites, coeficientes ni fórmulas que no estén aprobados.
 
+**Parámetros numéricos activos:** los presupuestos, límites y fórmulas derivados de esta matriz están consolidados en [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md). Este documento sigue siendo la autoridad exclusiva para las relaciones Principal/Secundaria; el documento de balance no puede alterar esa matriz.
+
 ## 1. Reglas generales confirmadas
 
 - Existen ocho atributos: Vitalidad, Fuerza, Agilidad, Resistencia, Voluntad, Ruptura, Destreza y Armonía.
