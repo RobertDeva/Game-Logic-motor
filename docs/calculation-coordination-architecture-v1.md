@@ -98,3 +98,22 @@ La implementación tampoco convierte las reglas particulares de Mythical Exodus 
 La extracción a Framework-multijuegos se hará cuando las abstracciones hayan demostrado su estabilidad en al menos un flujo real. Se trasladarán únicamente las interfaces y mecanismos genéricos; los contratos de daño, las fórmulas, los identificadores de productores y las reglas de combate permanecerán en Mythical Exodus.
 
 No se introducirán un service locator global, un contrato universal con todos los datos, una jerarquía obligatoria de clases base ni dependencias directas entre calculadores especializados.
+
+
+## 9. Flujo completo de impacto y consumidores de estado
+
+La primera integración de extremo a extremo está en `CombatImpactResolutionCoordinator` y se documenta en `combat-impact-resolution-v1.md`.
+
+Este coordinador de caso de uso compone ofensiva, afinidad, defensa, resonancia, conversión directa Vitalidad→Postura y aplicación inmutable de recursos. Solo publica los contratos finales después de completar correctamente todas las etapas de cálculo y aplicación.
+
+Los consumidores reales se conectan mediante `CombatImpactConsumerRegistration.Register`:
+
+- `CombatantCombatStateConsumer` entrega el nuevo estado y la Deuda de Impacto al propietario autoritativo del combatiente.
+- `MuertebenditaEligibilityConsumer` actualiza la elegibilidad de ejecución sin ejecutarla automáticamente.
+- `CombatImpactEventConsumer` publica el resultado completo a la capa de eventos.
+
+El antiguo `PerfectDeflectResolver` fue retirado porque mantenía un flujo paralelo con mitigaciones y bonificaciones de Postura que no respetaban COMBAT-002. El coordinador de impacto invoca `ImpactResonanceCalculator` como cálculo especializado y controla la elegibilidad, distribución y aplicación.
+
+La afinidad energética y el resultado crítico confirmado se aplican únicamente a los componentes que los declaran. La probabilidad crítica y la ventana contextual de contraataque no se calculan aquí: deben llegar confirmadas por sus respectivos sistemas.
+
+La defensa ahora puede consumir `DefenseStatisticsContract`: defensa plana derivada y absorción por tipo se componen con los perfiles de contenido. Con estadísticas derivadas presentes, resistencia más absorción ordinaria no supera 60 %.
