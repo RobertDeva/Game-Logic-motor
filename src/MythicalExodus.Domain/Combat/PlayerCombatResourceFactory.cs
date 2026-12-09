@@ -4,20 +4,20 @@ using MythicalExodus.Domain.Statistics;
 namespace MythicalExodus.Domain.Combat;
 
 /// <summary>
-/// Creates the player's initial combat resource state from the authoritative
-/// derived-statistics snapshot. Enemy and boss vitality profiles remain independent.
+/// Creates the player's initial combat resource state from the resource consumer contract.
+/// Enemy and boss vitality profiles remain independent.
 /// </summary>
 public sealed class PlayerCombatResourceFactory
 {
     public CombatantResourceState Create(
-        DerivedStatisticsSnapshot statistics,
+        ResourceStatisticsContract statistics,
         ResourceId vitalityId,
         ResourceId postureId)
     {
         ArgumentNullException.ThrowIfNull(statistics);
 
-        var maximumVitality = statistics.Get(DerivedStatisticId.MaximumVitality);
-        var maximumPosture = statistics.Get(DerivedStatisticId.MaximumPosture);
+        var maximumVitality = statistics.MaximumVitality.Value;
+        var maximumPosture = statistics.MaximumPosture.Value;
 
         if (maximumVitality <= 0m)
             throw new ArgumentOutOfRangeException(nameof(statistics),

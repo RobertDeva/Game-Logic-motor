@@ -3,9 +3,10 @@ using MythicalExodus.Domain.Statistics;
 namespace MythicalExodus.Domain.Combat;
 
 /// <summary>
-/// Adapter between the derived-statistics policy and the existing temporal
-/// Posture recovery rule. Derived values are expressed as 5..8 percent per
-/// second; the recovery calculator consumes the equivalent 0.05..0.08 fraction.
+/// Adapter between the resource consumer contract and the existing temporal
+/// Posture recovery rule. The contract expresses the base rate as percent per
+/// second; this adapter explicitly converts it to the fraction used by the
+/// temporal recovery calculator.
 /// </summary>
 public sealed class DerivedPostureRecoveryCalculator
 {
@@ -18,25 +19,16 @@ public sealed class DerivedPostureRecoveryCalculator
 
     public MythicalExodus.Domain.Primitives.Result<PostureRecoveryCalculationResult> Calculate(
         CombatantResourceState currentState,
-        DerivedStatisticsSnapshot statistics,
+        ResourceStatisticsContract statistics,
         decimal elapsedSeconds,
         bool pressureReceivedDuringInterval)
     {
         ArgumentNullException.ThrowIfNull(currentState);
         ArgumentNullException.ThrowIfNull(statistics);
 
-        var recoveryStatistic = statistics[DerivedStatisticId.PostureRecoveryRate];
-        if (recoveryStatistic.Unit != DerivedStatisticUnit.PercentPerSecond)
-        {
-            return MythicalExodus.Domain.Primitives.Result<PostureRecoveryCalculationResult>.Failure(
-                new MythicalExodus.Domain.Primitives.GameError(
-                    "combat.posture_recovery.invalid_statistic_unit",
-                    "Derived Posture recovery must be expressed in percent per second."));
-        }
-
         var currentTotalVitality = currentState.Vitality.Bars.Sum(bar => bar.Current);
         var maximumTotalVitality = currentState.Vitality.Bars.Sum(bar => bar.Maximum);
-        var baseRecoveryFraction = recoveryStatistic.Value / 100m;
+        var baseRecoveryFraction = statistics.PostureRecoveryRate.Value / 100m;
 
         return _recoveryCalculator.Calculate(
             currentTotalVitality,
