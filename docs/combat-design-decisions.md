@@ -564,7 +564,7 @@ La regla define el comportamiento funcional deseado y no afirma por sí sola que
 |---|---|
 | Daño directo a Vitalidad reflejado porcentualmente en Postura, salvo ejecución | Definido en COMBAT-007; documentación matemática y validación alineadas |
 | Detección/resolución de fuentes de daño e interacciones físicas sin daño | Definido en COMBAT-008; contrato neutral e integración pendientes |
-| Daño por caída | Aprobado que existe un umbral de altura; valor y cálculo del daño pendientes |\n| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
+| Daño por caída | Umbral de 9 m aprobado; daño proporcional al exceso de altura y modificado únicamente por el peso (más peso, más daño); escala numérica y fórmula exacta pendientes |\n| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
 | Bloqueo perfecto duplicado en dos resolutores | Diseño arquitectónico resuelto: un único coordinador; consolidación/refactorización del código pendiente |
 | Bloqueo perfecto aplicable a cualquier ataque | Resuelto: tajos (verticales, horizontales y diagonales) y estocadas; todas las armas |
 | Capacidad técnica del defensor altera la redirección | Resuelto: no influye |
@@ -624,9 +624,15 @@ La detección de una interacción no implica que deba aplicarse daño automátic
 
 ### Regla específica de caídas
 
-La caída se trata como un fenómeno ambiental capaz de producir daño, no como un ataque convencional de un combatiente. Al aterrizar, el núcleo debe poder evaluar la altura de caída respecto al umbral de daño establecido y resolver la consecuencia correspondiente.
+La caída se trata como un fenómeno ambiental capaz de producir daño, no como un ataque convencional de un combatiente.
 
-**Queda aprobado que existe un umbral de altura a partir del cual una caída causa daño.** El valor exacto del umbral, la fórmula o curva de daño por altura, y cualquier modificación por atributos, equipo, superficie o condiciones del aterrizaje siguen pendientes de definición; no deben inventarse ni asumirse como parte de esta aprobación.
+- **Umbral:** una caída de hasta **9 metros** no produce daño por altura. El daño comienza cuando la altura de caída supera los 9 metros.
+- **Escalado por altura:** una vez superado el umbral, el daño aumenta proporcionalmente a la diferencia entre la altura de caída y los 9 metros.
+- **Modificador por peso:** el peso del personaje es el único modificador que puede alterar el daño por caída. A mayor peso, mayor daño; a menor peso, menor daño.
+- No se aplican modificadores por atributos, armadura, resistencia, tipo de superficie u otras condiciones dentro de esta regla.
+
+La relación funcional aprobada es proporcional al exceso de altura sobre el umbral y aumenta con el peso del personaje. La escala numérica, la unidad de referencia del peso y la fórmula exacta que convierta ambos factores en daño siguen pendientes de definición; no deben inventarse ni asumirse como parte de esta aprobación.
+
 
 ### Separación de responsabilidades
 
