@@ -75,7 +75,7 @@ La distribución es síncrona. Las excepciones de un consumidor no se silencian:
 
 ## 5. Ejecución y errores
 
-`CalculationCoordinator.Execute` permite ejecutar un módulo, crear su contrato y publicarlo solo cuando una condición explícita acepta el resultado. Esto evita publicar resultados fallidos de tipos como `Result<T>`.
+`CalculationCoordinator.Execute` exige una condición explícita para ejecutar un módulo, crear su contrato y decidir si se publica. El predicado es obligatorio; no existe publicación implícita por omitirlo. Esto evita que un resultado fallido de tipos como `Result<T>` se entregue accidentalmente a consumidores.
 
 El coordinador de caso de uso también puede ejecutar módulos directamente cuando necesita componer varias salidas antes de publicar cualquier contrato. En el flujo de impacto, los contratos se publican después de que todas las etapas de cálculo y aplicación inmutable hayan terminado correctamente.
 
