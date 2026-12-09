@@ -62,15 +62,18 @@ dotnet test --no-build
 - [Cálculo ofensivo](docs/offensive-damage-calculation.md): curvas de atributos v1.0, escalado explícito por componente y bonificación universal de Voluntad.
 - [Cálculo defensivo](docs/defensive-damage-calculation.md): defensa plana, resistencia por tipo derivada de Resistencia, límites configurables, vulnerabilidades e inmunidades.
 - [Afinidades energéticas](docs/energy-affinity-system.md): matriz dirigida de seis energías, relaciones recíprocas y multiplicadores confirmados.
-- [Presión y recuperación de Postura](docs/posture-pressure-and-recovery.md): conversión directa Vitalidad→Postura, estado de recuperación y situación de integración.
-- [Modelo de Resonancia del Impacto y Deuda de Impacto](docs/posture-impact-resonance-model.md): especificación matemática y calculadoras C# para presión de bloqueos, absorción por Estabilidad derivada, bloqueos perfectos y Deuda; integración al pipeline aún pendiente.
+- [Presión y recuperación de Postura](docs/posture-pressure-and-recovery.md): conversión directa Vitalidad→Postura, resonancia de bloqueos y recuperación; la conexión al reloj lógico sigue pendiente.
+- [Resolución integral de impactos](docs/combat-impact-resolution-v1.md): flujo central para ataques normales, Artes de Combate y ataques enemigos, con ofensiva, afinidad, defensa, bloqueos, resonancia, Vitalidad, Postura y consumidores.
+- [Arquitectura de coordinación y contratos](docs/calculation-coordination-architecture-v1.md): separación de calculadores, coordinadores de caso de uso, contratos tipados y consumidores.
+- [Decisiones funcionales de combate](docs/combat-design-decisions.md): registro autoritativo de reglas aprobadas y pendientes.
+- [Modelo de Resonancia del Impacto y Deuda de Impacto](docs/posture-impact-resonance-model.md): especificación matemática integrada al coordinador central de impactos; la persistencia y descarga temporal de Deuda siguen pendientes.
 - [Muertebendita](docs/muertebendita-execution.md): elegibilidad y ejecuciones manuales de enemigos normales y resistentes.
 - [Fases de jefes](docs/boss-phase-transitions.md): 3–5 barras/fases, retención del 40 % de Postura y ventanas vulnerables/invulnerables.
 - [Expansión de conceptos y sistemas](docs/post-gdd-expansion-candidates.md): propuestas posteriores al GDD, incluidas exploración, misiones adaptativas, monturas, jefes colosos, reputación territorial, memoria histórica, eventos, facciones, entidades reactivas, misiones dinámicas y poblaciones simuladas de asentamientos, fauna y enemigos. Las ideas permanecen separadas del baseline hasta su aprobación.
 
 - [Calculadora de Resonancia del Impacto](src/MythicalExodus.Domain/Combat/ImpactResonanceCalculator.cs): cálculo puro de colisión, absorción estructural, distribución de bloqueo y Deuda de Impacto.
 - [Conversión Vitalidad→Postura](src/MythicalExodus.Domain/Combat/VitalityPostureConversionCalculator.cs): conversión proporcional 1:1 por porcentaje de Vitalidad máxima perdida.
-- [Composición de presión postural](src/MythicalExodus.Domain/Combat/CombatPosturePressureComposer.cs): combina daño directo que alcanzó Vitalidad y presión de bloqueo físico sin duplicar canales.
+- [Composición de presión postural](src/MythicalExodus.Domain/Combat/CombatPosturePressureComposer.cs): combina el canal de daño directo efectivo a Vitalidad y el canal físico bloqueado; el coordinador central lo invoca una sola vez.
 
 ## Documento rector
 

@@ -1,5 +1,6 @@
 namespace MythicalExodus.Domain.Combat;
 
+using MythicalExodus.Domain.Calculations;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Statistics;
@@ -106,7 +107,7 @@ public sealed class OffensiveDamageCalculationResult
 /// Resolves base power, declared attribute scaling, action multipliers and
 /// universal Willpower damage bonus. Does not resolve defense, affinity or critical hits.
 /// </summary>
-public sealed class OffensiveDamageCalculator
+public sealed class OffensiveDamageCalculator : ICalculationModule<OffensiveDamageCalculationInput, Result<OffensiveDamageCalculationResult>>
 {
     public const decimal MaximumWillpowerDamageBonus = 0.15m;
 
@@ -115,6 +116,12 @@ public sealed class OffensiveDamageCalculator
     public OffensiveDamageCalculator(AttributeScalingCurveSet? curves = null)
     {
         _curves = curves ?? AttributeScalingCurveSet.Version1;
+    }
+
+    public Result<OffensiveDamageCalculationResult> Calculate(OffensiveDamageCalculationInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return Calculate(input.Attributes, input.Components);
     }
 
     public Result<OffensiveDamageCalculationResult> Calculate(

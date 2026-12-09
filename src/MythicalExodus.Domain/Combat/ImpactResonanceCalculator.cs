@@ -1,3 +1,5 @@
+using MythicalExodus.Domain.Calculations;
+
 namespace MythicalExodus.Domain.Combat;
 
 /// <summary>Kind of physical guard response. Elemental damage is resolved outside this model.</summary>
@@ -145,7 +147,7 @@ public sealed record ImpactResonanceResult(
 /// Resolves blocked physical impacts using nonlinear collision resonance, recipient absorption,
 /// perfect-block distribution and internal Impact Debt. It does not mutate combatant resources.
 /// </summary>
-public sealed class ImpactResonanceCalculator
+public sealed class ImpactResonanceCalculator : ICalculationModule<ImpactResonanceInput, ImpactResonanceResult>
 {
     private const double LnTwo = 0.69314718055994530941723212145818d;
     private readonly ImpactResonanceParameters _parameters;

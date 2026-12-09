@@ -1,3 +1,5 @@
+using MythicalExodus.Domain.Calculations;
+
 namespace MythicalExodus.Domain.Combat;
 
 using MythicalExodus.Domain.Primitives;
@@ -47,7 +49,7 @@ public sealed record PosturePressureCalculationResult(
     decimal FinalPressure);
 
 /// <summary>Legacy generic pressure equation. Blocked physical impacts use ImpactResonanceCalculator.</summary>
-public sealed class PosturePressureCalculator
+public sealed class PosturePressureCalculator : ICalculationModule<PosturePressureInput, Result<PosturePressureCalculationResult>>
 {
     public Result<PosturePressureCalculationResult> Calculate(PosturePressureInput input)
     {
@@ -88,6 +90,14 @@ public static class PostureRecoveryVitalityCurve
     }
 }
 
+public sealed record PostureRecoveryCalculationInput(
+    decimal CurrentTotalVitality,
+    decimal MaximumTotalVitality,
+    decimal MaximumPosture,
+    decimal BaseRecoveryPercentPerSecond,
+    decimal ElapsedSeconds,
+    bool PressureReceivedDuringInterval);
+
 public sealed record PostureRecoveryCalculationResult(
     decimal VitalityRatio,
     decimal VitalityRecoveryMultiplier,
@@ -100,13 +110,25 @@ public sealed record PostureRecoveryCalculationResult(
 /// <summary>
 /// Calculates continuous Posture recovery for both player and enemies.
 /// The base rate is supplied after attribute derivation and must be between 5% and 8%
-/// of maximum Posture per second. While under pressure, 10% of that rate remains.
+/// of maximum Posture per second. While under pressure, the fixed rate is 0.5% per second.
 /// </summary>
-public sealed class PostureRecoveryCalculator
+public sealed class PostureRecoveryCalculator : ICalculationModule<PostureRecoveryCalculationInput, Result<PostureRecoveryCalculationResult>>
 {
     public const decimal MinimumBaseRecoveryPercentPerSecond = 0.05m;
     public const decimal MaximumBaseRecoveryPercentPerSecond = 0.08m;
-    public const decimal UnderPressureRateFactor = 0.10m;
+    public const decimal UnderPressureRecoveryPercentPerSecond = 0.005m;
+
+    public Result<PostureRecoveryCalculationResult> Calculate(PostureRecoveryCalculationInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return Calculate(
+            input.CurrentTotalVitality,
+            input.MaximumTotalVitality,
+            input.MaximumPosture,
+            input.BaseRecoveryPercentPerSecond,
+            input.ElapsedSeconds,
+            input.PressureReceivedDuringInterval);
+    }
 
     public Result<PostureRecoveryCalculationResult> Calculate(
         decimal currentTotalVitality,
@@ -134,8 +156,10 @@ public sealed class PostureRecoveryCalculator
 
         var vitalityRatio = currentTotalVitality / maximumTotalVitality;
         var vitalityMultiplier = PostureRecoveryVitalityCurve.Evaluate(vitalityRatio);
-        var pressureFactor = pressureReceivedDuringInterval ? UnderPressureRateFactor : 1m;
-        var effectiveRate = baseRecoveryPercentPerSecond * pressureFactor * vitalityMultiplier;
+        var baseRate = pressureReceivedDuringInterval
+            ? UnderPressureRecoveryPercentPerSecond
+            : baseRecoveryPercentPerSecond;
+        var effectiveRate = baseRate * vitalityMultiplier;
         var recoveryAmount = maximumPosture * effectiveRate * elapsedSeconds;
 
         return Result<PostureRecoveryCalculationResult>.Success(new PostureRecoveryCalculationResult(

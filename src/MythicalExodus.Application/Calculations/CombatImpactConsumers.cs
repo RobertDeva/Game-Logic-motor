@@ -1,0 +1,116 @@
+using MythicalExodus.Domain.Calculations;
+using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Primitives;
+
+namespace MythicalExodus.Application.Calculations;
+
+/// <summary>Port to the authoritative combatant state owner (simulation/world adapter).</summary>
+public interface ICombatantCombatStateSink
+{
+    void Update(EntityId entityId, CombatantResourceState resources, decimal impactDebt);
+}
+
+/// <summary>
+/// Real state consumer: commits the immutable resource/debt result to the owner
+/// of the combatant state. The sink implementation belongs to the runtime adapter.
+/// </summary>
+public sealed class CombatantCombatStateConsumer
+    : ICalculationConsumer<CombatantStateUpdatedConsumerContract>
+{
+    private readonly ICombatantCombatStateSink _sink;
+
+    public CombatantCombatStateConsumer(ICombatantCombatStateSink sink) =>
+        _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+
+    public string ConsumerId => "combatant.authoritative-state";
+
+    public void Consume(CombatantStateUpdatedConsumerContract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        _sink.Update(contract.EntityId, contract.Resources, contract.ImpactDebt);
+    }
+}
+
+/// <summary>Port to the interaction/action system that exposes Muertebendita eligibility.</summary>
+public interface IMuertebenditaEligibilitySink
+{
+    void SetEligible(EntityId entityId, bool isEligible);
+}
+
+/// <summary>
+/// Eligibility consumer: updates whether an execution opportunity is available.
+/// It never performs the execution automatically; the player/action system must
+/// still request and validate Muertebendita.
+/// </summary>
+public sealed class MuertebenditaEligibilityConsumer
+    : ICalculationConsumer<CombatantStateUpdatedConsumerContract>
+{
+    private readonly IMuertebenditaEligibilitySink _sink;
+
+    public MuertebenditaEligibilityConsumer(IMuertebenditaEligibilitySink sink) =>
+        _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+
+    public string ConsumerId => "combatant.muertebendita-eligibility";
+
+    public void Consume(CombatantStateUpdatedConsumerContract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        _sink.SetEligible(contract.EntityId, contract.MuertebenditaEligible);
+    }
+}
+
+/// <summary>Port to the domain-event or combat-event publication mechanism.</summary>
+public interface ICombatImpactEventSink
+{
+    void Publish(CombatImpactResolutionResult impact);
+}
+
+/// <summary>
+/// Event consumer: forwards the completed, auditable impact to downstream
+/// systems without allowing those systems to recalculate or reapply damage.
+/// </summary>
+public sealed class CombatImpactEventConsumer
+    : ICalculationConsumer<CombatImpactResolvedConsumerContract>
+{
+    private readonly ICombatImpactEventSink _sink;
+
+    public CombatImpactEventConsumer(ICombatImpactEventSink sink) =>
+        _sink = sink ?? throw new ArgumentNullException(nameof(sink));
+
+    public string ConsumerId => "combat.impact-event";
+
+    public void Consume(CombatImpactResolvedConsumerContract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        _sink.Publish(contract.Resolution);
+    }
+}
+
+/// <summary>
+/// Explicit composition helper for the real consumers of resolved combat impacts.
+/// The runtime supplies the three sinks; no global service locator is used.
+/// </summary>
+public static class CombatImpactConsumerRegistration
+{
+    public static void Register(
+        CalculationCoordinator coordinator,
+        ICombatantCombatStateSink stateSink,
+        IMuertebenditaEligibilitySink eligibilitySink,
+        ICombatImpactEventSink eventSink)
+    {
+        ArgumentNullException.ThrowIfNull(coordinator);
+        ArgumentNullException.ThrowIfNull(stateSink);
+        ArgumentNullException.ThrowIfNull(eligibilitySink);
+        ArgumentNullException.ThrowIfNull(eventSink);
+
+        coordinator.RegisterConsumer(
+            CombatImpactResolutionCoordinator.CombatantStateProducerId,
+            new CombatantCombatStateConsumer(stateSink));
+        coordinator.RegisterConsumer(
+            CombatImpactResolutionCoordinator.CombatantStateProducerId,
+            new MuertebenditaEligibilityConsumer(eligibilitySink));
+        coordinator.RegisterConsumer(
+            CombatImpactResolutionCoordinator.ResolvedImpactProducerId,
+            new CombatImpactEventConsumer(eventSink));
+    }
+}

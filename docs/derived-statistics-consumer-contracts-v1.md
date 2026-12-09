@@ -105,7 +105,7 @@ Contrato de cálculo defensivo:
 5. No convertir `AbsorptionPercent` en fracción dos veces. El adaptador debe convertir puntos porcentuales a fracción exactamente una vez al entrar al cálculo matemático.
 6. No derivar defensa/absorción otra vez desde `CharacterAttributes`.
 
-**Hallazgo de integración:** el `DefensiveDamageCalculator` actual todavía recibe `CharacterAttributes` y calcula una contribución de resistencia con `AttributeScalingCurveSet`; el perfil ya tiene defensa plana y resistencias de equipo/estado, pero no consume este snapshot ni contiene absorción derivada. La futura integración debe migrar la autoridad de estas salidas sin alterar la curva ofensiva existente ni el límite común del 60 %. La resistencia porcentual existente basada en Resistencia debe revisarse como contrato independiente para evitar duplicarla con absorción; no se autoriza cambiarla en esta fase documental.
+**Estado de integración actualizado:** `CombatImpactResolutionCoordinator` entrega `DefenseStatisticsContract` a `DefensiveDamageCalculator`. El cálculo aplica defensa plana derivada y absorción por componente, conserva resistencia estadística/equipo/estado como contribuciones separadas y respeta el límite ordinario conjunto del 60 %. No se debe reintroducir un cálculo duplicado desde atributos primarios cuando ya se dispone del contrato derivado.
 
 Los cinco elementos derivados son fuego, hielo, electricidad, luz y oscuridad. Veneno, sangrado y congelamiento se modelan en los contratos de estados alterados; no inventar una sexta defensa plana/absorción elemental.
 
@@ -114,13 +114,13 @@ Los cinco elementos derivados son fuego, hielo, electricidad, luz y oscuridad. V
 | ID | Unidad | Rango v1.0 | Consumidor autorizado | Interpretación |
 |---|---|---:|---|---|
 | `MaximumPosture` | PosturePoints | 100–275 | Estado de recursos y combate | Máximo de Postura; separado de Vitalidad y de resistencia física. |
-| `PostureRecoveryRate` | PercentPerSecond | 5–8 %/s | Recuperación temporal de Postura | Tasa normal base sobre Postura máxima; bajo presión se conserva el 10 % de la tasa normal. |
+| `PostureRecoveryRate` | PercentPerSecond | 5–8 %/s | Recuperación temporal de Postura | Tasa normal base sobre Postura máxima; bajo presión se utiliza una tasa fija de 0,5 %/s, sin bonificaciones de atributos. Ambas aplican la curva de Vitalidad de COMBAT-001. |
 | `PostureStability` | StructuralIndex | 100–200 | Resonancia del impacto | Entrada estructural `S_t`; no es defensa plana, porcentaje ni Postura adicional. |
 | `PostureBreakResistance` | ResistanceFraction | 0–0,15 | Etapa de tolerancia postural de Resonancia | Reduce solo la presión postural física ya asignada al receptor, después de Estabilidad. No afecta daño a Vitalidad ni COMBAT-007. |
 | `PostureBreakPowerRating` | RatingPoints | 100–275 | Resonancia del impacto / presión ofensiva | Rating `R_a`; no se suma directamente al daño de Vitalidad. |
 
 Reglas:
-- COMBAT-001 sigue siendo la autoridad temporal de recuperación: tasa normal derivada, 10 % de tasa normal bajo presión y penalización compuesta cuando Vitalidad cae por debajo del 80 %.
+- COMBAT-001 sigue siendo la autoridad temporal de recuperación: tasa normal derivada de 5–8 %/s, tasa fija de 0,5 %/s bajo presión y penalización compuesta cuando Vitalidad cae por debajo del 80 %.
 - `PostureRecoveryRate` se expresa como puntos porcentuales por segundo; el adaptador actual divide entre 100 para el cálculo temporal.
 - `PostureStability` y `PostureBreakResistance` son etapas diferentes: estabilidad estructural primero, tolerancia final después.
 - `PostureBreakPowerRating` representa capacidad de presión/ruptura, no daño directo.
@@ -247,8 +247,8 @@ Reglas:
 | Recursos del jugador | `MaximumVitality`, `MaximumPosture` | Consumidas por `PlayerCombatResourceFactory`. |
 | Recuperación de Postura | `PostureRecoveryRate` | Consumida por `DerivedPostureRecoveryCalculator`, con validación de unidad y conversión %/s a fracción. |
 | Reservas energéticas | `MaximumAura`, `MaximumMana`, `MaximumPrana`, energías superiores | Contrato definido; integración pendiente. |
-| Defensa | 12 salidas de defensa/absorción | Contrato definido; el calculador defensivo actual todavía usa atributos primarios para parte de resistencia y no consume el snapshot. |
-| Resonancia | `PostureStability`, `PostureBreakResistance`, `PostureBreakPowerRating` | Contrato definido; verificar/adaptar las entradas existentes sin duplicar COMBAT-007. |
+| Defensa | 12 salidas de defensa/absorción | Integradas en el coordinador central y consumidas por el calculador defensivo por componente. |
+| Resonancia | `PostureStability`, `PostureBreakResistance`, `PostureBreakPowerRating` | Integradas como entradas del cálculo de Resonancia y de la resistencia posterior a la respuesta estructural. |
 | Estados alterados | 6 ratings | Contrato definido; integración pendiente de verificar por consumidor. |
 | Movilidad | 6 magnitudes | Contrato definido; integración pendiente. |
 | Timeline de acciones | 3 multiplicadores de velocidad | Contrato definido; integración pendiente. |
@@ -257,7 +257,7 @@ Reglas:
 | Artes/efectos | 5 multiplicadores | Contrato definido; integración pendiente. |
 | Exploración/recolección | 3 multiplicadores | Contrato definido; integración pendiente. |
 
-**Importante:** “contrato definido” no significa “consumidor implementado”. Este documento no afirma que las 54 salidas estén conectadas al runtime.
+**Importante:** “contrato definido” no significa “todas las salidas están consumidas”. Los contratos de recursos, defensa, ofensiva y Resonancia ya tienen integraciones concretas; reservas energéticas, estados, movilidad, timeline, equipamiento y exploración todavía requieren conectar sus consumidores.
 
 ## 5. Contrato de versión y compatibilidad
 

@@ -4,7 +4,9 @@
 **Rama inspeccionada:** `main`  
 **Commit inspeccionado:** `e3bb2813fe846b024c12eadf564434649ca240e0`  
 **Alcance:** contraste entre atributos primarios, especificación matemática y código existente.  
-**Estado:** auditoría de brechas; no modifica ni aprueba nuevas reglas de diseño.
+**Estado:** auditoría histórica de brechas. Sus conclusiones describen el repositorio en el commit inspeccionado y no representan el estado actual. No modifica ni aprueba reglas de diseño.
+
+> **Aviso de vigencia (2026-12-09):** esta auditoría se realizó antes de integrar el calculador central de estadísticas derivadas, los contratos tipados de consumidores y el coordinador integral de impactos. Las afirmaciones de que no existe una política central de estadísticas derivadas y las referencias a `PerfectDeflectResolver` como componente vigente están obsoletas. Para el estado actual, consultar `derived-statistics-implementation-v1.md`, `derived-statistics-consumer-contracts-v1.md`, `calculation-coordination-architecture-v1.md` y `combat-impact-resolution-v1.md`. Las secciones 4.4 y 4.5 se conservan como historial de problemas ya corregidos, no como tareas pendientes.
 
 ## 1. Dictamen ejecutivo
 
@@ -74,25 +76,23 @@ No se fija aquí la fórmula de Resistencia a la ruptura: requiere respetar la m
 
 Debe documentarse con precisión qué canales conserva el calculador genérico (si alguno) y evitar que la presión de un mismo componente físico se procese por ambos modelos.
 
-### 4.4 La regla de conversión Vitalidad → Postura tiene una contradicción documental
+### 4.4 [RESUELTO] La regla de conversión Vitalidad → Postura tenía una contradicción documental
 
-El modelo de Resonancia y la regla funcional confirmada describen la conversión proporcional 1:1 por porcentaje de Vitalidad máxima. Sin embargo, `combat-system-validation-report.md`, sección 4, contiene una frase que dice que la presión no equivale automáticamente a los puntos de Vitalidad perdidos ni se calcula como conversión 1:1.
+El modelo de Resonancia y COMBAT-007 describen la conversión proporcional 1:1 por porcentaje de Vitalidad máxima. La frase conflictiva que se identificó en versiones anteriores del informe fue corregida: el informe vigente describe expresamente la conversión porcentual. La sección 24 de `combat-mathematical-model.md` es la regla normativa y prevalece sobre cualquier formulación histórica.
 
-La frase del informe contradice la regla funcional y el modelo de Resonancia actuales. Debe corregirse o delimitarse para que no se interprete como una reversión de la regla aprobada.
+### 4.5 [RESUELTO] La resolución de bloqueo perfecto debía ser direccional y única
 
-### 4.5 El resolver de desvío perfecto no expresa la asimetría aprobada por dirección
-
-`PerfectDeflectResolver` aplica al defensor los multiplicadores de daño/ presión recibidos y reduce la Postura del atacante. Su contrato y sus pruebas son simétricos; no identifican si el defensor es jugador o enemigo.
+La implementación antigua de `PerfectDeflectResolver` mantenía un flujo paralelo incompatible. Fue retirada en la arquitectura de coordinación. `CombatImpactResolutionCoordinator` valida elegibilidad y coordina una sola aplicación, mientras `ImpactResonanceCalculator` conserva las matemáticas de resonancia y distribución.
 
 La regla aprobada es asimétrica:
 - Desvío perfecto del jugador: 10 % del impacto para el jugador y 90 % de presión asignada al atacante.
 - Desvío perfecto del enemigo: 10 % para el enemigo defensor y el 90 % restante se descarta; nunca se aplica al jugador.
 
-El modelo de Resonancia ya representa tipos de guardia diferenciados, pero no se encontró una orquestación que garantice que el resolver genérico no contradiga esa regla. Antes de integrar ambos componentes, debe existir una única política direccional y pruebas específicas para ambos casos.
+La rama de coordinación incorpora pruebas de integración para ambos sentidos: bloqueo perfecto del jugador (10 % al jugador y 90 % al atacante) y bloqueo perfecto enemigo (10 % al enemigo y 90 % descartado). La regla está registrada en COMBAT-002.
 
-### 4.6 La recuperación existe como calculadora, no como sistema temporal completo
+### 4.6 La recuperación existe como calculadora, pero la conexión al reloj sigue pendiente
 
-`PostureRecoveryCalculator` calcula recuperación por tick según proporción de Vitalidad y si se recibió presión durante ese tick. El cálculo no incluye por sí solo el reloj, la programación de ticks ni la integración de Deuda de Impacto. Además, la tasa base se suministra externamente. La regla de recuperación del jugador no debe inferirse de la regla confirmada para enemigos.
+`PostureRecoveryCalculator` y `DerivedPostureRecoveryCalculator` calculan la recuperación según Vitalidad total, tasa derivada y presión recibida. La conexión al reloj lógico, la programación de intervalos y la descarga de Deuda de Impacto siguen pendientes. La tasa bajo presión es fija (0,5 %/s) y no recibe bonificaciones de atributos; ambas modalidades aplican la curva de Vitalidad.
 
 ### 4.7 Muertebendita tiene una regla adicional que debe contrastarse con el diseño
 
@@ -111,20 +111,21 @@ La auditoría encontró los siguientes componentes implementados:
 - `CombatantResourceState` y `VitalityTrack`: Vitalidad segmentada y Postura separada.
 - `PostureRecoveryCalculator` y `PostureRecoveryApplier`: cálculo y aplicación inmutable de recuperación.
 - `ImpactResonanceCalculator`: modelo de presión por bloqueo y deuda estructural.
-- `PerfectDeflectResolver`: primer resolver de consecuencias de desvío perfecto.
+- `CombatImpactResolutionCoordinator`: coordinador único del flujo integral de impactos, incluida la elegibilidad y aplicación del bloqueo perfecto.
+- `DerivedStatisticsCalculator` y `DerivedStatisticsContracts`: cálculo central y contratos tipados de estadísticas derivadas.
 - `MuertebenditaExecutionResolver`: ejecución y consumo de barras en enemigos resistentes.
 - `BossPhaseState`: fases, ventanas de vulnerabilidad, transición invulnerable y retención del 40 % de Postura.
 - `AdaptiveEnemyCombat`: memoria de patrones observados y selección de tendencia configurada; todavía no constituye por sí sola una IA de combate completa.
 
 ## 6. Orden recomendado de corrección
 
-1. Recuperar e incorporar la matriz final aprobada de la encuesta de estadísticas derivadas, incluidos todos sus límites. No volver a preguntar decisiones ya respondidas ni inventar valores que no estén disponibles.
+1. [Completado] Recuperar e incorporar la matriz final aprobada de la encuesta de estadísticas derivadas, incluidos sus límites. La matriz normativa está en `derived-statistics-authoritative-matrix.md`.
 2. Crear un catálogo normativo de estadísticas derivadas con identificador estable, unidad, fórmula, atributos contribuyentes, límites, redondeo y consumidores.
 3. Resolver explícitamente Ruptura, crítico y evasión; y separar Estabilidad postural, Resistencia a la ruptura y Postura máxima.
-4. Implementar un calculador central de estadísticas derivadas que consuma atributos, curvas y modificadores.
+4. [Implementado] `DerivedStatisticsCalculator` aplica atributos, curvas y modificadores y produce salidas tipadas.
 5. Conectar sus resultados a daño, defensa, Resonancia, recuperación, movilidad y capacidad de carga.
 6. Unificar la autoridad de presión de Postura y corregir las contradicciones documentales identificadas.
-7. Hacer direccional el desvío perfecto y añadir pruebas que demuestren que un enemigo no transfiere presión al jugador.
+7. [Implementado en la rama de coordinación] Un único coordinador aplica la distribución asimétrica aprobada; pruebas específicas cubren ambos sentidos.
 8. Añadir pruebas de integración de las estadísticas derivadas con los calculadores que las consumen.
 
 ## 7. Criterios de aceptación
@@ -142,6 +143,6 @@ La auditoría de estadísticas derivadas podrá cerrarse cuando:
 
 ## 8. Conclusión
 
-El dominio de atributos primarios y varias calculadoras de combate ya están construidos. La siguiente pieza fundacional es el **modelo central de estadísticas derivadas**. No conviene continuar conectando más sistemas de combate a valores introducidos manualmente en perfiles hasta que exista esa autoridad común.
+El calculador central de estadísticas derivadas y los contratos de consumidores ya existen en la arquitectura de coordinación. Esta auditoría se conserva como registro histórico de cómo se identificaron y cerraron esas brechas; no debe utilizarse como lista de tareas vigente. Las brechas actuales se registran en `architecture-audit.md` y `combat-impact-resolution-v1.md`.
 
 Esta auditoría no cambia las reglas de juego aprobadas ni convierte parámetros de simulación en balance definitivo. Su propósito es impedir que la implementación se adelante o se desvíe del diseño.

@@ -1,5 +1,6 @@
 namespace MythicalExodus.Domain.Combat;
 
+using MythicalExodus.Domain.Calculations;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Statistics;
@@ -95,8 +96,10 @@ public sealed record DefensiveDamageComponentResult(
     DamageTypeId DamageType,
     decimal OffensivePower,
     decimal FlatDefense,
+    decimal DerivedFlatDefense,
     decimal PowerAfterFlatDefense,
     decimal StatResistance,
+    decimal DerivedAbsorption,
     decimal EquipmentResistance,
     decimal StateResistance,
     decimal TotalResistance,
@@ -124,7 +127,7 @@ public sealed class DefensiveDamageCalculationResult
 }
 
 /// <summary>Applies flat defense, capped resistance, immunity and vulnerability to each component.</summary>
-public sealed class DefensiveDamageCalculator
+public sealed class DefensiveDamageCalculator : ICalculationModule<DefensiveDamageCalculationInput, Result<DefensiveDamageCalculationResult>>
 {
     private readonly AttributeScalingCurveSet _curves;
 
@@ -133,10 +136,21 @@ public sealed class DefensiveDamageCalculator
         _curves = curves ?? AttributeScalingCurveSet.Version1;
     }
 
+    public Result<DefensiveDamageCalculationResult> Calculate(DefensiveDamageCalculationInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return Calculate(
+            input.DefenderAttributes,
+            input.IncomingComponents,
+            input.ResistanceProfiles,
+            input.DerivedDefenseStatistics);
+    }
+
     public Result<DefensiveDamageCalculationResult> Calculate(
         CharacterAttributes defenderAttributes,
         IEnumerable<IncomingDamageComponent> incomingComponents,
-        IReadOnlyDictionary<DamageTypeId, DamageResistanceProfile> resistanceProfiles)
+        IReadOnlyDictionary<DamageTypeId, DamageResistanceProfile> resistanceProfiles,
+        DefenseStatisticsContract? derivedDefenseStatistics = null)
     {
         ArgumentNullException.ThrowIfNull(defenderAttributes);
         ArgumentNullException.ThrowIfNull(incomingComponents);
@@ -177,11 +191,25 @@ public sealed class DefensiveDamageCalculator
             }
 
             var statResistance = profile.StatResistanceCap * resistanceCurve;
+            var derivedFlatDefense = GetDerivedFlatDefense(derivedDefenseStatistics, component.DamageType);
+            var derivedAbsorption = GetDerivedAbsorptionFraction(derivedDefenseStatistics, component.DamageType);
+            var maximumResistance = derivedDefenseStatistics is null
+                ? profile.MaximumTotalResistance
+                : Math.Min(profile.MaximumTotalResistance, 0.60m);
+
+            if (profile.MinimumTotalResistance > maximumResistance)
+            {
+                return Failure(
+                    "combat.defense.derived_mitigation_limit_conflict",
+                    "The configured minimum resistance exceeds the 60% derived-defense mitigation ceiling.");
+            }
+
             var totalResistance = Math.Clamp(
-                statResistance + profile.EquipmentResistance + profile.StateResistance,
+                statResistance + profile.EquipmentResistance + profile.StateResistance + derivedAbsorption,
                 profile.MinimumTotalResistance,
-                profile.MaximumTotalResistance);
-            var powerAfterFlatDefense = Math.Max(0m, component.OffensivePower - profile.FlatDefense);
+                maximumResistance);
+            var totalFlatDefense = profile.FlatDefense + derivedFlatDefense;
+            var powerAfterFlatDefense = Math.Max(0m, component.OffensivePower - totalFlatDefense);
             var finalDamage = profile.IsImmune
                 ? 0m
                 : powerAfterFlatDefense * (1m - totalResistance) * profile.VulnerabilityMultiplier;
@@ -190,9 +218,11 @@ public sealed class DefensiveDamageCalculator
                 component.ComponentKey,
                 component.DamageType,
                 component.OffensivePower,
-                profile.FlatDefense,
+                totalFlatDefense,
+                derivedFlatDefense,
                 powerAfterFlatDefense,
                 statResistance,
+                derivedAbsorption,
                 profile.EquipmentResistance,
                 profile.StateResistance,
                 totalResistance,
@@ -202,6 +232,46 @@ public sealed class DefensiveDamageCalculator
         }
 
         return Result<DefensiveDamageCalculationResult>.Success(new DefensiveDamageCalculationResult(results));
+    }
+
+    private static decimal GetDerivedFlatDefense(
+        DefenseStatisticsContract? statistics,
+        DamageTypeId damageType)
+    {
+        if (statistics is null)
+            return 0m;
+
+        return damageType.Value.ToLowerInvariant() switch
+        {
+            "physical" => statistics.PhysicalDefense.Value,
+            "fire" => statistics.FireDefense.Value,
+            "ice" => statistics.IceDefense.Value,
+            "electricity" => statistics.ElectricityDefense.Value,
+            "light" => statistics.LightDefense.Value,
+            "darkness" => statistics.DarknessDefense.Value,
+            _ => 0m
+        };
+    }
+
+    private static decimal GetDerivedAbsorptionFraction(
+        DefenseStatisticsContract? statistics,
+        DamageTypeId damageType)
+    {
+        if (statistics is null)
+            return 0m;
+
+        var percentage = damageType.Value.ToLowerInvariant() switch
+        {
+            "physical" => statistics.PhysicalAbsorption.Value,
+            "fire" => statistics.FireAbsorption.Value,
+            "ice" => statistics.IceAbsorption.Value,
+            "electricity" => statistics.ElectricityAbsorption.Value,
+            "light" => statistics.LightAbsorption.Value,
+            "darkness" => statistics.DarknessAbsorption.Value,
+            _ => 0m
+        };
+
+        return percentage / 100m;
     }
 
     private static Result<DefensiveDamageCalculationResult> Failure(string code, string message) =>

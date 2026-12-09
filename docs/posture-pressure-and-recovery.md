@@ -1,6 +1,6 @@
 # Presión y recuperación de Postura — Mythical Exodus
 
-**Estado:** especificación integrada actualizada. Los calculadores puros de Resonancia del Impacto, conversión Vitalidad→Postura, composición de canales, aplicación de impactos y recuperación existen en el dominio. La conexión completa al resolvedor de ataques y al reloj lógico del combate sigue pendiente.  
+**Estado:** el flujo de impactos ofensivos/defensivos y la aplicación de recursos están integrados en `CombatImpactResolutionCoordinator`. La recuperación temporal aún debe conectarse al reloj lógico; la Deuda de Impacto debe persistirse y descargarse mediante ese reloj.  
 **Documento de integración:** [Sistema integrado de defensa, presión y recuperación de Postura](integrated-defense-posture-system.md).
 
 ## 1. Autoridad del cálculo de presión
@@ -49,12 +49,12 @@ Las tasas son porcentajes de la Postura máxima por segundo:
 | Estado | Base | Con mejora máxima de atributos |
 |---|---:|---:|
 | Sin presión | 5 %/s | 8 %/s |
-| Bajo presión | 0,5 %/s | 0,8 %/s |
+| Bajo presión | 0,5 %/s | 0,5 %/s |
 
 - Vitalidad es la influencia principal en Recuperación de Postura.
 - Agilidad es la influencia secundaria.
 - El valor base puede mejorar progresivamente desde 5 % hasta 8 % por segundo.
-- Mientras se recibe presión, se conserva el 10 % de la tasa normal: la recuperación no se detiene.
+- Mientras se recibe presión, se utiliza una tasa fija del 0,5 %/s, sin bonificaciones de atributos. La penalización por Vitalidad también se aplica a esta tasa.
 - Se aplica a jugador y enemigos.
 - La derivación exacta del valor entre 5 % y 8 % pertenece a la política central de estadísticas derivadas; no se fijan coeficientes no aprobados.
 
@@ -77,10 +77,10 @@ En entidades con varias barras, se utiliza la Vitalidad total restante de todas 
 ### 3.3 Recuperación continua
 
 \[
-\boxed{\Delta P_{rec}=P_{max}\cdot r_b\cdot q\cdot M(V)\cdot\Delta t}
+\boxed{\Delta P_{rec}=P_{max}\cdot M(V)\cdot\Delta t\cdot\begin{cases}r_b & \text{sin presión}\\0.005 & \text{bajo presión}\end{cases}}
 \]
 
-Donde (r_b) está entre 0,05 y 0,08; (q=1) sin presión y (q=0,1) bajo presión; y (Delta t) es el tiempo transcurrido en segundos.
+Donde (r_b) está entre 0,05 y 0,08 para recuperación normal; bajo presión se utiliza 0,005 fijo; ambas tasas se multiplican por (M(V)) y por (Delta t), el tiempo transcurrido en segundos.
 
 La recuperación se calcula proporcionalmente a intervalos fraccionarios. No se aplican saltos discretos una vez por segundo.
 
@@ -88,7 +88,7 @@ La recuperación se calcula proporcionalmente a intervalos fraccionarios. No se 
 
 - La presión de un impacto se resuelve y aplica antes de cualquier recuperación correspondiente al mismo instante lógico.
 - La recuperación utiliza el estado de Vitalidad resultante del impacto.
-- Recibir presión reduce la tasa al 10 % de la tasa normal; no la anula.
+- Recibir presión sustituye la tasa normal por la tasa fija del 0,5 %/s; no la anula.
 - La Deuda de Impacto se actualiza después de aplicar la presión efectiva al receptor.
 - La descarga de Deuda de Impacto se procesa mediante un reloj temporal separado y determinista.
 - La recuperación de Postura y la descarga de Deuda de Impacto son procesos distintos.
@@ -98,19 +98,19 @@ La recuperación se calcula proporcionalmente a intervalos fraccionarios. No se 
 Servicios de dominio existentes:
 
 - `VitalityPostureConversionCalculator`: convierte daño directo efectivo a Vitalidad en presión proporcional a la fracción de Vitalidad máxima total perdida.
-- `CombatPosturePressureComposer`: compone daño directo que alcanzó Vitalidad y presión física bloqueada, evitando procesar dos veces el mismo componente.
+- `CombatPosturePressureComposer`: combina la presión derivada del daño efectivo aplicado a Vitalidad con la presión física bloqueada ya calculada por Resonancia.
+- `CombatImpactResolutionCoordinator`: invoca el compositor dentro del flujo único de impacto y aplica el resultado una sola vez.
 - `ImpactResonanceCalculator`: calcula potencial de colisión, absorción estructural, distribución de bloqueos y actualización matemática de Deuda de Impacto.
 - `CombatResourceImpactApplier`: aplica Vitalidad y Postura como una transición inmutable de recursos.
-- `PostureRecoveryCalculator`: calcula recuperación continua con tasas de 5–8 % por segundo, factor de presión y curva aprobada de Vitalidad.
+- `PostureRecoveryCalculator`: calcula recuperación continua con tasa normal derivada de 5–8 %/s o tasa fija de 0,5 %/s bajo presión, aplicando la curva aprobada de Vitalidad a ambas.
 - `PostureRecoveryApplier`: aplica la recuperación al recurso de Postura respetando sus límites.
 
-## 6. Trabajo pendiente para la integración completa
+## 6. Trabajo pendiente para cerrar la integración temporal y ampliar la validación
 
-1. Conectar Resonancia del Impacto al resolvedor de ataques sin mezclar el componente elemental con el bloqueo físico.
-2. Incorporar Deuda de Impacto al estado temporal del combatiente y coordinar su descarga mediante el reloj lógico.
-3. Conectar la tasa de recuperación derivada de Vitalidad (principal) y Agilidad (secundaria), sin inventar coeficientes.
-4. Ejecutar la recuperación continua después de resolver la presión del intervalo.
-5. Añadir pruebas de integración para ataques físicos, elementales y mixtos, bloqueos perfectos y recuperación durante intervalos parciales.
-6. Calibrar referencias y perfiles para jugador, enemigos, élites, jefes y colosos.
+1. Incorporar Deuda de Impacto al estado temporal autoritativo del combatiente y coordinar su descarga mediante el reloj lógico.
+2. Conectar la recuperación derivada (Vitalidad principal y Agilidad secundaria) al reloj lógico, sin inventar coeficientes ni alterar la tasa fija de 0,5 %/s bajo presión.
+3. Ejecutar la recuperación continua después de resolver la presión del intervalo y asegurar que el indicador de presión corresponda al intervalo temporal correcto.
+4. Ampliar las pruebas de integración a perfiles de jugador, enemigos, élites, jefes y colosos, incluidas secuencias de impactos y cambios de Vitalidad.
+5. Calibrar referencias y perfiles mediante simulaciones y pruebas jugables.
 
 La especificación completa de flujo, distribución, ecuaciones y separación de responsabilidades se encuentra en [integrated-defense-posture-system.md](integrated-defense-posture-system.md).

@@ -1,3 +1,5 @@
+using MythicalExodus.Domain.Calculations;
+
 namespace MythicalExodus.Domain.Combat;
 
 using MythicalExodus.Domain.Primitives;
@@ -102,14 +104,25 @@ public sealed class EnergyAffinityMatrix
     }
 }
 
+public sealed record EnergyAffinityInput(
+    EnergyType AttackerEnergy,
+    EnergyType DefenderEnergy,
+    decimal DamageBeforeAffinity);
+
 /// <summary>Applies the affinity matrix once to a compatible energy damage component.</summary>
-public sealed class EnergyAffinityResolver
+public sealed class EnergyAffinityResolver : ICalculationModule<EnergyAffinityInput, Result<EnergyAffinityResult>>
 {
     private readonly EnergyAffinityMatrix _matrix;
 
     public EnergyAffinityResolver(EnergyAffinityMatrix? matrix = null)
     {
         _matrix = matrix ?? new EnergyAffinityMatrix();
+    }
+
+    public Result<EnergyAffinityResult> Calculate(EnergyAffinityInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return Resolve(input.AttackerEnergy, input.DefenderEnergy, input.DamageBeforeAffinity);
     }
 
     public Result<EnergyAffinityResult> Resolve(

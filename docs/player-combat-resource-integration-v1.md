@@ -32,7 +32,7 @@ La fábrica es específica del jugador. Los perfiles de enemigos, enemigos resis
 2. Convierte explícitamente el porcentaje 5–8 a la fracción 0,05–0,08 requerida por la regla temporal.
 3. Calcula la Vitalidad actual y máxima sumando todas las barras del combatiente.
 4. Utiliza el máximo de Postura del estado dinámico.
-5. Delega el cálculo temporal existente, que conserva COMBAT-001: recuperación normal del 5–8 %/s, el 10 % de la tasa normal bajo presión y la penalización compuesta por Vitalidad inferior al 80 %.
+5. Delega el cálculo temporal de COMBAT-001: recuperación normal derivada del 5–8 %/s o tasa fija de 0,5 %/s bajo presión, aplicando a ambas la penalización compuesta por Vitalidad inferior al 80 %.
 
 La integración no introduce regeneración pasiva de Vitalidad ni de energías. Solo calcula la recuperación de Postura ya aprobada.
 

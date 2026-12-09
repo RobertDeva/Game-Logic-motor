@@ -1,7 +1,7 @@
 # Mythical Exodus — registro de decisiones del sistema de combate
 
 **Estado:** registro vivo de decisiones funcionales aprobadas  
-**Última actualización:** 2026-12-07  
+**Última actualización:** 2026-12-09  
 **Repositorio de referencia del juego:** `RobertDeva/Game-Logic-motor`  
 **Rama:** `main`
 
@@ -29,14 +29,14 @@ El framework multijuegos debe conservar mecanismos genéricos reutilizables. Las
 
 ### Regla
 
-La recuperación bajo presión es el 10 % de la tasa de recuperación normal derivada de los atributos. Por tanto, progresa junto con la recuperación normal y no es una tasa fija independiente.
+La recuperación bajo presión tiene una tasa base fija del 0,5 % de la Postura máxima por segundo. No recibe las bonificaciones de atributos de la recuperación normal. La penalización por Vitalidad aprobada se aplica a ambas tasas.
 
 | Estado | Tasa base |
 |---|---:|
 | Sin presión | 5–8 % de Postura máxima por segundo |
-| Bajo presión | 0,5–0,8 % de Postura máxima por segundo |
+| Bajo presión | 0,5 % de Postura máxima por segundo |
 
-La tasa normal progresa desde el 5 % hasta el 8 % mediante los atributos correspondientes. Bajo presión se conserva el 10 % de esa tasa normal.
+La tasa normal progresa desde el 5 % hasta el 8 % mediante los atributos correspondientes. Bajo presión se utiliza siempre la tasa base fija del 0,5 %, antes de aplicar el multiplicador de Vitalidad.
 
 La penalización por Vitalidad se aplica a ambas tasas:
 
@@ -48,17 +48,17 @@ La penalización por Vitalidad se aplica a ambas tasas:
 
 ### Resolución de la divergencia de auditoría
 
-La auditoría anterior describía como divergencia que la recuperación bajo presión fuese el 10 % de la recuperación normal. Esa observación queda **resuelta y deja de ser una divergencia**: el usuario confirmó que prefiere el modelo actual porque acompaña la progresión del personaje.
+La auditoría anterior y la documentación posterior confundieron la tasa bajo presión con el 10 % de la recuperación normal. La conversación histórica confirma que esa interpretación es incorrecta: bajo presión se mantiene una tasa fija del 0,5 %/s, sin bonificaciones de atributos.
 
-La regla ya está documentada en `docs/integrated-defense-posture-system.md` y el commit `491b7f928d0a66445fe5be9273f3ef87137cd550` actualizó `PostureRecoveryCalculator` y sus pruebas para aplicar tasas continuas del 5–8 % y el factor del 10 % bajo presión.
+La implementación debe aplicar la curva de Vitalidad tanto a la tasa normal derivada (5–8 %/s) como a la tasa fija bajo presión (0,5 %/s). La corrección correspondiente se registra en esta rama y debe validarse con pruebas.
 
-No se requiere revertir ese comportamiento.
+La regla anterior de 10 % de la tasa normal queda obsoleta y no debe conservarse como comportamiento vigente.
 
 ---
 
 ## Decisión COMBAT-002 — Bloqueo perfecto como redirección de fuerza
 
-**Estado:** Aprobada en su definición funcional; integración/contratos por verificar  
+**Estado:** Aprobada e integrada en el coordinador central de impactos  
 **Fecha:** 2026-12-07
 
 ### Naturaleza de la mecánica
@@ -116,9 +116,9 @@ La resolución debe tener **un único punto central de coordinación**, responsa
 3. Aplicar una sola vez las consecuencias correspondientes al defensor y al atacante, respetando la distribución 10/90 y la regla especial cuando el defensor es un enemigo.
 4. Entregar el resultado coherente al flujo general de resolución del combate.
 
-La responsabilidad matemática de calcular la resonancia y la distribución puede permanecer encapsulada en `ImpactResonanceCalculator`; este componente no debe actuar como un segundo resolvedor autónomo del bloqueo perfecto. El coordinador central invoca ese cálculo cuando corresponde y controla su aplicación. `PerfectDeflectResolver`, si se conserva, no puede mantener un flujo paralelo ni volver a calcular/aplicar los mismos efectos: deberá integrarse como parte subordinada del flujo único o eliminarse durante la consolidación del código.
+La responsabilidad matemática de calcular la resonancia y la distribución permanece encapsulada en `ImpactResonanceCalculator`. `CombatImpactResolutionCoordinator` es el único punto de coordinación: valida elegibilidad y ventana, solicita la resonancia y controla la aplicación de los resultados. El antiguo `PerfectDeflectResolver` fue retirado; no debe reintroducirse un flujo paralelo.
 
-Esta decisión fija la arquitectura funcional deseada, pero **no afirma que el código ya esté consolidado**. La inspección y refactorización de los componentes existentes quedan pendientes para la fase de implementación.
+La primera consolidación de código se implementa en `CombatImpactResolutionCoordinator`: este es el único punto de coordinación del bloqueo perfecto; `ImpactResonanceCalculator` conserva únicamente la responsabilidad matemática y `PerfectDeflectResolver` se retiró para eliminar la resolución paralela incompatible. La aplicación de estados se entrega a consumidores tipados. La ventana temporal concreta continúa siendo suministrada por el sistema de acciones, ya que su unidad y amplitud no están fijadas.
 
 
 ---
@@ -564,8 +564,9 @@ La regla define el comportamiento funcional deseado y no afirma por sí sola que
 |---|---|
 | Daño directo a Vitalidad reflejado porcentualmente en Postura, salvo ejecución | Definido en COMBAT-007; documentación matemática y validación alineadas |
 | Detección/resolución de fuentes de daño e interacciones físicas sin daño | Definido en COMBAT-008; contrato neutral e integración pendientes |
-| Daño por caída | Definido en COMBAT-008: 9 m de umbral; daño lineal por exceso de altura y peso relativo; coeficiente inicial de 1 % de Vitalidad máxima por metro sobre el umbral al peso de referencia; al alcanzar el 100 % de Vitalidad máxima causa muerte permanente, independientemente de las barras |\n| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
-| Bloqueo perfecto duplicado en dos resolutores | Diseño arquitectónico resuelto: un único coordinador; consolidación/refactorización del código pendiente |
+| Daño por caída | Definido en COMBAT-008: umbral de 9 m; daño marginal inicial del 1 % de Vitalidad máxima por metro excedente, con crecimiento compuesto del 8 % por metro adicional y peso como único modificador; el daño no se limita al 100 % y alcanza letalidad aproximadamente desde 38 m al peso de referencia |
+| Recuperación bajo presión calculada como 10 % de la normal | Resuelta: tasa fija de 0,5 %/s, sin bonificaciones de atributos; se aplica la curva de Vitalidad aprobada |
+| Bloqueo perfecto duplicado en dos resolutores | Resuelto en la arquitectura de coordinación: `CombatImpactResolutionCoordinator` es el punto único; `PerfectDeflectResolver` fue retirado y las pruebas cubren ambas direcciones |
 | Bloqueo perfecto aplicable a cualquier ataque | Resuelto: tajos (verticales, horizontales y diagonales) y estocadas; todas las armas |
 | Capacidad técnica del defensor altera la redirección | Resuelto: no influye |
 | Esquiva con invulnerabilidad | No corresponde al diseño; las colisiones permanecen activas |
@@ -575,8 +576,10 @@ La regla define el comportamiento funcional deseado y no afirma por sí sola que
 | Contraataque después de esquivar un golpe vertical | Regla contextual aprobada; integración pendiente |
 | Resolución física de hitboxes y trayectorias | Implementación pendiente según auditoría |
 | Acciones concurrentes durante esquiva | Se permiten acciones ofensivas compatibles; no se permiten habilidades ni artes de combate, bloqueo ni salto; implementación pendiente |
-| Uso de consumibles durante acciones incompatibles | El uso queda bloqueado mientras se ejecuta una acción incompatible; los consumibles tienen animación propia y no se activan instantáneamente al introducir el comando |\n| Acciones durante carrera | Se permiten acciones ofensivas, habilidades, artes de combate y consumibles compatibles sin interrumpir automáticamente la carrera |
-| Empuje por bloqueo normal durante salto | Definido en COMBAT-006: curva exponencial saturada, normalizada por fuerza del impacto y resistencia estructural del receptor; máximo 2 metros |\n| Acciones encadenadas durante salto | Se permiten ataques, bloqueo normal, bloqueo perfecto, habilidades y artes de combate compatibles con el movimiento aéreo, sin cancelar el salto. El contacto con una superficie o el aterrizaje no interrumpe ni modifica por sí mismo la ejecución de una acción que ya esté en curso; tras aterrizar puede iniciarse una nueva acción terrestre mientras la anterior continúa, siempre que ambas sean compatibles según las reglas generales de acciones concurrentes. El bloqueo normal provoca un empuje físico cuya dirección sigue la fuerza del impacto (hacia atrás, lateralmente o hacia delante) y cuya intensidad aumenta con la fuerza del ataque bloqueado; no se ha fijado fórmula ni escala numérica. El bloqueo perfecto desvía el ataque y no provoca ese retroceso. El empuje modifica solo el desplazamiento, sin alterar la orientación del personaje, y se aplica inmediatamente como respuesta puntual, sin fuerza sostenida ni aceleración posterior. El desplazamiento tiene un límite máximo de **2 metros**, incluso cuando la fuerza del ataque produciría un desplazamiento mayor. La conversión de fuerza del impacto a distancia será no lineal y de incrementos decrecientes al aproximarse al máximo de 2 metros. La fórmula y los parámetros siguen pendientes. El empuje puede modificar la trayectoria aérea que el personaje habría seguido normalmente, alterando la posición que alcanzará durante el salto, pero no cancela ni termina el salto: el movimiento aéreo continúa después de aplicar el desplazamiento. Ese cambio de posición puede sacar al personaje de la trayectoria de otro ataque que estuviera a punto de alcanzarlo y evitar ese impacto posterior. También puede desplazarlo accidentalmente hacia un enemigo, acercándolo lo suficiente para quedar dentro del alcance de otro ataque. Ambas consecuencias dependen exclusivamente de la nueva posición y trayectoria resultantes: el empuje no garantiza una ventaja defensiva ni ofensiva. El segundo ataque puede evitarse, alcanzar al personaje o encontrarlo ahora dentro de su alcance, según la geometría y la trayectoria reales. El desplazamiento debe respetar las colisiones físicas con el entorno: no puede atravesar paredes, columnas ni otros obstáculos sólidos; la posición resultante queda limitada por la resolución normal de colisiones del mundo. Al contactar con un obstáculo sólido, el desplazamiento se detiene en el punto de contacto: no hay rebote ni deslizamiento por la superficie, y el desplazamiento restante se descarta. El empuje también puede sacar al personaje de una plataforma si la nueva trayectoria lo lleva más allá de su borde; las consecuencias de la caída siguen las reglas generales del mundo. El uso de objetos consumibles está prohibido |
+| Uso de consumibles durante acciones incompatibles | El uso queda bloqueado mientras se ejecuta una acción incompatible; los consumibles tienen animación propia y no se activan instantáneamente al introducir el comando |
+| Acciones durante carrera | Se permiten acciones ofensivas, habilidades, artes de combate y consumibles compatibles sin interrumpir automáticamente la carrera |
+| Empuje por bloqueo normal durante salto | Definido en COMBAT-006: curva exponencial saturada, normalizada por fuerza del impacto y resistencia estructural del receptor; máximo 2 metros |
+| Acciones encadenadas durante salto | Se permiten ataques, bloqueo normal, bloqueo perfecto, habilidades y artes de combate compatibles con el movimiento aéreo, sin cancelar el salto. El contacto con una superficie o el aterrizaje no interrumpe ni modifica por sí mismo la ejecución de una acción que ya esté en curso; tras aterrizar puede iniciarse una nueva acción terrestre mientras la anterior continúa, siempre que ambas sean compatibles según las reglas generales de acciones concurrentes. El bloqueo normal provoca un empuje físico cuya dirección sigue la fuerza del impacto (hacia atrás, lateralmente o hacia delante) y cuya intensidad aumenta con la fuerza del ataque bloqueado; no se ha fijado fórmula ni escala numérica. El bloqueo perfecto desvía el ataque y no provoca ese retroceso. El empuje modifica solo el desplazamiento, sin alterar la orientación del personaje, y se aplica inmediatamente como respuesta puntual, sin fuerza sostenida ni aceleración posterior. El desplazamiento tiene un límite máximo de **2 metros**, incluso cuando la fuerza del ataque produciría un desplazamiento mayor. La conversión de fuerza del impacto a distancia será no lineal y de incrementos decrecientes al aproximarse al máximo de 2 metros. La fórmula y los parámetros siguen pendientes. El empuje puede modificar la trayectoria aérea que el personaje habría seguido normalmente, alterando la posición que alcanzará durante el salto, pero no cancela ni termina el salto: el movimiento aéreo continúa después de aplicar el desplazamiento. Ese cambio de posición puede sacar al personaje de la trayectoria de otro ataque que estuviera a punto de alcanzarlo y evitar ese impacto posterior. También puede desplazarlo accidentalmente hacia un enemigo, acercándolo lo suficiente para quedar dentro del alcance de otro ataque. Ambas consecuencias dependen exclusivamente de la nueva posición y trayectoria resultantes: el empuje no garantiza una ventaja defensiva ni ofensiva. El segundo ataque puede evitarse, alcanzar al personaje o encontrarlo ahora dentro de su alcance, según la geometría y la trayectoria reales. El desplazamiento debe respetar las colisiones físicas con el entorno: no puede atravesar paredes, columnas ni otros obstáculos sólidos; la posición resultante queda limitada por la resolución normal de colisiones del mundo. Al contactar con un obstáculo sólido, el desplazamiento se detiene en el punto de contacto: no hay rebote ni deslizamiento por la superficie, y el desplazamiento restante se descarta. El empuje también puede sacar al personaje de una plataforma si la nueva trayectoria lo lleva más allá de su borde; las consecuencias de la caída siguen las reglas generales del mundo. El uso de objetos consumibles está prohibido |
 | Cancelación de acciones del jugador y compromiso enemigo | Regla definida; integración pendiente |
 | Ventanas de respuesta de bloqueo normal y perfecto | Velocidad de recuperación de acciones las amplía; sin valores temporales hasta disponer de repertorios simulables |
 | Velocidad de ataque y cancelación | Modifica la duración de Startup, Active, Recovery y de las ventanas de cancelación; cancelar solo es posible en Startup y Active, nunca en Recovery |
@@ -627,16 +630,16 @@ La detección de una interacción no implica que deba aplicarse daño automátic
 La caída se trata como un fenómeno ambiental capaz de producir daño, no como un ataque convencional de un combatiente.
 
 - **Umbral:** una caída de hasta **9 metros** no produce daño por altura. El daño comienza cuando la altura de caída supera los 9 metros.
-- **Escalado por altura:** una vez superado el umbral, el daño aumenta proporcionalmente a la diferencia entre la altura de caída y los 9 metros.
+- **Escalado por altura:** una vez superado el umbral, el daño aumenta mediante crecimiento compuesto del 8 % por cada metro adicional. El primer metro sobre el umbral equivale al 1 % de la Vitalidad máxima al peso de referencia.
 - **Modificador por peso:** el peso del personaje es el único modificador que puede alterar el daño por caída. A mayor peso, mayor daño; a menor peso, menor daño.
 - No se aplican modificadores por atributos, armadura, resistencia, tipo de superficie u otras condiciones dentro de esta regla.
 
 ### Modelo cuantitativo inicial
 
-Para convertir la regla proporcional en una fórmula utilizable y fácil de calibrar, se adopta como punto de partida:
+Para convertir la regla de crecimiento compuesto en una fórmula utilizable y fácil de calibrar, se adopta como punto de partida:
 
 \\[
-D_V = V_{\\max} \\cdot 0{,}01 \\cdot \\max(0,H-9) \\cdot \\frac{W}{W_{ref}}
+D_V = V_{\\max} \\cdot 0{,}01 \\cdot \\frac{1{,}08^{\\max(0,H-9)}-1}{0{,}08} \\cdot \\frac{W}{W_{ref}}
 \\]
 
 Donde:
@@ -646,10 +649,10 @@ Donde:
 - \\(H\\): altura vertical de la caída, en metros, medida entre el punto desde el que comienza la caída y el punto de aterrizaje.
 - \\(W\\): peso efectivo del personaje en el momento de la caída.
 - \\(W_{ref}\\): peso de referencia definido por los datos de balance del personaje/arquetipo; representa el factor de peso neutro y evita que la fórmula dependa de una unidad arbitraria.
-- \\(0{,}01\\): coeficiente inicial: por cada metro completo de caída por encima de 9 m, el daño equivale al 1 % de la Vitalidad máxima cuando el peso coincide con el de referencia.
+- \\(0{,}01\\): daño marginal inicial: el primer metro por encima de 9 m equivale al 1 % de la Vitalidad máxima al peso de referencia. Cada metro adicional incrementa el daño marginal anterior en un 8 % compuesto.
 - La fórmula no limita el daño al 100 % de la Vitalidad máxima: superar ese valor activa la regla de muerte permanente por caída.
 
-La fórmula conserva una proporcionalidad lineal respecto al exceso de altura y al peso. Por ejemplo, con peso de referencia, una caída de 10 m causa inicialmente un 1 % de Vitalidad máxima; una de 19 m, un 10 %. Si el peso es un 20 % superior al de referencia, el daño también aumenta un 20 %.
+La fórmula aplica crecimiento compuesto al daño marginal respecto al exceso de altura y conserva una proporcionalidad lineal respecto al peso. Con peso de referencia, una caída de 10 m causa un 1 % de Vitalidad máxima; cada metro adicional aumenta en 8 % el daño marginal del metro anterior. Una caída de 50 m causa aproximadamente un 280,78 % de Vitalidad máxima. Si el peso es un 20 % superior al de referencia, el daño también aumenta un 20 %.
 
 El peso es el único modificador de esta regla. No se aplican ajustes por atributos, armadura, resistencia, tipo de superficie ni otros factores. El daño se resuelve al aterrizar, una sola vez por evento de caída; no se acumula repetidamente durante la caída ni por cada contacto físico intermedio.
 
@@ -669,11 +672,11 @@ Esta condición se evalúa contra la Vitalidad máxima total, no contra una sola
 - No introduce un procedimiento especial de muerte, recuperación, resurrección, guardado o continuidad de partida.
 - La condición se aplica tanto al jugador como a los enemigos.
 
-Con el peso de referencia, el coeficiente inicial del 1 % por metro hace que una caída de 109 m alcance el umbral letal (100 m por encima del umbral de 9 m). Un peso superior alcanza ese umbral desde una altura menor; uno inferior, desde una mayor.
+Con el peso de referencia, el crecimiento compuesto hace que el daño alcance o supere el 100 % de Vitalidad máxima aproximadamente a partir de 38 m de caída. Un peso superior alcanza ese umbral desde una altura menor; uno inferior, desde una mayor.
 
 La altura exacta de letalidad no es un umbral universal independiente del peso: resulta de la fórmula y del peso efectivo de la entidad.
 
-El coeficiente del 1 % por metro y el peso de referencia quedan establecidos como valores iniciales de balance, sujetos a calibración mediante pruebas de juego sin cambiar la estructura proporcional aprobada.
+El daño marginal inicial del 1 %, el crecimiento compuesto del 8 % y el peso de referencia quedan establecidos como valores iniciales de balance, sujetos a calibración mediante pruebas de juego sin cambiar la estructura compuesta aprobada.
 
 
 ### Separación de responsabilidades
