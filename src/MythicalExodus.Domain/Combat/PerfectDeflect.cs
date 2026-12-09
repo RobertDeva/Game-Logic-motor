@@ -1,3 +1,4 @@
+using MythicalExodus.Domain.Calculations;
 using MythicalExodus.Domain.Primitives;
 
 namespace MythicalExodus.Domain.Combat;
@@ -76,9 +77,11 @@ public sealed record PerfectDeflectResult(
 /// direction. The caller determines timing and supplies the appropriate
 /// defender-weapon/attacker-move profile.
 /// </summary>
-public sealed class PerfectDeflectResolver
+public sealed class PerfectDeflectResolver : ICalculationModule<PerfectDeflectInput, Result<PerfectDeflectResult>>
 {
     private readonly CombatResourceImpactApplier _impactApplier = new();
+
+    public Result<PerfectDeflectResult> Calculate(PerfectDeflectInput input) => Resolve(input);
 
     public Result<PerfectDeflectResult> Resolve(PerfectDeflectInput input)
     {
