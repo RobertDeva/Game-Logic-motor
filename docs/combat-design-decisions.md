@@ -1,7 +1,7 @@
 # Mythical Exodus — registro de decisiones del sistema de combate
 
 **Estado:** registro vivo de decisiones funcionales aprobadas  
-**Última actualización:** 2026-12-07  
+**Última actualización:** 2026-12-09  
 **Repositorio de referencia del juego:** `RobertDeva/Game-Logic-motor`  
 **Rama:** `main`
 
@@ -636,7 +636,7 @@ La caída se trata como un fenómeno ambiental capaz de producir daño, no como 
 
 ### Modelo cuantitativo inicial
 
-Para convertir la regla proporcional en una fórmula utilizable y fácil de calibrar, se adopta como punto de partida:
+Para convertir la regla de crecimiento compuesto en una fórmula utilizable y fácil de calibrar, se adopta como punto de partida:
 
 \\[
 D_V = V_{\\max} \\cdot 0{,}01 \\cdot \\frac{1{,}08^{\\max(0,H-9)}-1}{0{,}08} \\cdot \\frac{W}{W_{ref}}
