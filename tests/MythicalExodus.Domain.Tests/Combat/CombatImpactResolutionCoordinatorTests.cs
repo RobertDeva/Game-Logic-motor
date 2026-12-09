@@ -115,6 +115,73 @@ public sealed class CombatImpactResolutionCoordinatorTests
         Assert.Null(result.Value.Resonance);
     }
 
+
+    [Fact]
+    public void Vitality_to_posture_conversion_uses_only_damage_actually_applied_when_remaining_vitality_is_lower()
+    {
+        var player = CreateCombatant("player", CombatantRole.Player);
+        var enemy = CreateCombatant(
+            "enemy", CombatantRole.Enemy,
+            vitalityMaximum: 1_000m,
+            vitalityCurrent: 50m);
+        var physical = new DamageTypeId("physical");
+        var request = new CombatImpactResolutionRequest(
+            player,
+            enemy,
+            CombatActionCategory.PlayerNormalAttack,
+            [new CombatAttackDamageComponent(physical, Component("strike", 100m), isPhysical: true)],
+            new Dictionary<DamageTypeId, DamageResistanceProfile> { [physical] = Profile(physical) },
+            new CombatAttackResponseDefinition(CombatAttackClass.Slash, true, true),
+            CombatDefenseResponse.None,
+            false,
+            0m,
+            ResonanceParameters);
+
+        var result = CreateCoordinator().Resolve(request);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(50m, result.Value.DefenderImpact.VitalityDamageApplied);
+        Assert.Equal(50m, result.Value.DefenderImpact.VitalityDamageOverflow);
+        Assert.Equal(5m, result.Value.DefenderDirectPosturePressure);
+        Assert.Equal(5m, result.Value.DefenderImpact.PosturePressureApplied);
+    }
+
+    [Fact]
+    public void Derived_absorption_and_profile_resistance_share_the_sixty_percent_ordinary_mitigation_ceiling()
+    {
+        var player = CreateCombatant("player", CombatantRole.Player);
+        var enemy = CreateCombatant(
+            "enemy", CombatantRole.Enemy,
+            physicalAbsorption: 30m);
+        var physical = new DamageTypeId("physical");
+        var profile = new DamageResistanceProfile(
+            physical,
+            flatDefense: 0m,
+            statResistanceCap: 0m,
+            equipmentResistance: 0.20m,
+            stateResistance: 0.20m,
+            minimumTotalResistance: 0m,
+            maximumTotalResistance: 1m,
+            vulnerabilityMultiplier: 1m);
+        var request = new CombatImpactResolutionRequest(
+            player,
+            enemy,
+            CombatActionCategory.PlayerNormalAttack,
+            [new CombatAttackDamageComponent(physical, Component("strike", 100m), isPhysical: true)],
+            new Dictionary<DamageTypeId, DamageResistanceProfile> { [physical] = profile },
+            new CombatAttackResponseDefinition(CombatAttackClass.Slash, true, true),
+            CombatDefenseResponse.None,
+            false,
+            0m,
+            ResonanceParameters);
+
+        var result = CreateCoordinator().Resolve(request);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(40m, result.Value.DamageAfterActionCap);
+        Assert.Equal(0.60m, result.Value.Defense!.Components[0].TotalResistance);
+    }
+
     [Fact]
     public void Normal_block_stops_only_physical_component_while_elemental_damage_passes_through()
     {
