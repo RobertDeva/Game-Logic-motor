@@ -324,3 +324,22 @@ No se autoriza en esta fase:
 - ampliar el alcance del calculador para incluir equipo o modificadores temporales;
 - cambiar perfiles de enemigos/jefes;
 - alterar reglas de combate o economía.
+
+
+## 9. Infraestructura contractual implementada en código
+
+La especificación anterior se materializa mediante:
+
+- `DerivedValue<TUnit>`: envoltorio genérico cuyo tipo de unidad impide mezclar accidentalmente categorías distintas en las firmas de los consumidores.
+- Marcadores de unidad: `VitalityPointsUnit`, `EnergyUnitsUnit`, `DefensePointsUnit`, `AbsorptionPercentUnit`, `ResistanceFractionUnit`, `PosturePointsUnit`, `PercentPerSecondUnit`, `StructuralIndexUnit`, `RatingPointsUnit`, `ResistanceRatingUnit`, `BuildUpRatingUnit`, `MetersPerSecondUnit`, `MetersUnit`, `MultiplierUnit` y `CapacityUnitsUnit`.
+- Contratos inmutables por subsistema: `ResourceStatisticsContract`, `DefenseStatisticsContract`, `PostureResonanceStatisticsContract`, `AlteredStateStatisticsContract`, `MobilityStatisticsContract`, `ActionTimingStatisticsContract`, `OffensiveStatisticsContract`, `EquipmentCapacityStatisticsContract`, `ArtAndEffectStatisticsContract` y `ExplorationStatisticsContract`.
+- `DerivedStatisticsContracts`: conjunto completo versionado que agrupa los diez contratos, pero no obliga a un consumidor a depender de todos.
+- `DerivedStatisticsContractFactory`: proyección desde el snapshot autoritativo. Verifica cada identificador y su unidad antes de construir los contratos.
+
+Los consumidores futuros deben recibir el contrato de su subsistema, no `CharacterAttributes` ni el snapshot completo cuando no lo necesiten. Las conversiones de unidad —por ejemplo, porcentaje por segundo a fracción temporal— se mantienen explícitas en adaptadores del consumidor.
+
+**Límite deliberado:** la existencia de estos contratos no implementa todavía los consumidores ni sus reglas. No conecta automáticamente defensa, resonancia, movilidad, carga, ofensiva, Artes, estados alterados o exploración. Tampoco sustituye entradas contextuales de contenido, equipo, acciones o calibración que cada sistema documentado requiera. Esos contratos de entrada adicionales se incorporarán al diseñar cada integración, respetando sus documentos funcionales.
+
+## 10. Criterio de cierre actualizado
+
+La infraestructura de contratos de las 54 estadísticas se considera implementada cuando la fábrica, los diez contratos de subsistema y sus pruebas pasan CI. La integración de cada consumidor se considera completada únicamente cuando su sistema runtime recibe el contrato correspondiente y sus pruebas de integración validan el comportamiento completo.
