@@ -26,7 +26,7 @@ public sealed class CombatImpactResolutionCoordinator
     private readonly ICalculationModule<DefensiveDamageCalculationInput, Result<DefensiveDamageCalculationResult>> _defensiveCalculator;
     private readonly EnergyAffinityResolver _affinityResolver;
     private readonly CombatResourceImpactApplier _impactApplier;
-    private readonly VitalityPostureConversionCalculator _vitalityPostureCalculator;
+    private readonly CombatPosturePressureComposer _posturePressureComposer;
 
     public CombatImpactResolutionCoordinator(
         CalculationCoordinator coordinator,
@@ -41,7 +41,7 @@ public sealed class CombatImpactResolutionCoordinator
         _defensiveCalculator = defensiveCalculator ?? new DefensiveDamageCalculator();
         _affinityResolver = affinityResolver ?? new EnergyAffinityResolver();
         _impactApplier = impactApplier ?? new CombatResourceImpactApplier();
-        _vitalityPostureCalculator = vitalityPostureCalculator ?? new VitalityPostureConversionCalculator();
+        _posturePressureComposer = new CombatPosturePressureComposer(vitalityPostureCalculator);
     }
 
     public Result<CombatImpactResolutionResult> Resolve(CombatImpactResolutionRequest request)
@@ -159,17 +159,9 @@ public sealed class CombatImpactResolutionCoordinator
             return Result<CombatImpactResolutionResult>.Failure(vitalityApplication.Error!);
 
         var actualVitalityDamage = vitalityApplication.Value.VitalityDamageApplied;
+        var maximumTotalVitality = request.Defender.Resources.Vitality.Bars.Sum(bar => bar.Maximum);
+        var maximumPosture = request.Defender.Resources.Posture.Maximum;
         var directPosturePressure = 0m;
-        if (actualVitalityDamage > 0m)
-        {
-            var maximumTotalVitality = request.Defender.Resources.Vitality.Bars.Sum(bar => bar.Maximum);
-            var maximumPosture = request.Defender.Resources.Posture.Maximum;
-            var conversion = _vitalityPostureCalculator.Calculate(
-                actualVitalityDamage,
-                maximumTotalVitality,
-                maximumPosture);
-            directPosturePressure = conversion;
-        }
 
         ImpactResonanceResult? resonanceResult = null;
         var defenderBlockedPosturePressure = 0m;
@@ -223,8 +215,13 @@ public sealed class CombatImpactResolutionCoordinator
             }
         }
 
-        var totalDefenderPosturePressure =
-            directPosturePressure + defenderBlockedPosturePressure;
+        var postureBreakdown = _posturePressureComposer.Compose(
+            actualVitalityDamage,
+            maximumTotalVitality,
+            maximumPosture,
+            defenderBlockedPosturePressure);
+        directPosturePressure = postureBreakdown.DirectVitalityPressure;
+        var totalDefenderPosturePressure = postureBreakdown.TotalPressure;
         var postureApplication = _impactApplier.Apply(
             vitalityApplication.Value.State,
             new CombatResourceImpact(0m, totalDefenderPosturePressure, request.Attacker.EntityId));
