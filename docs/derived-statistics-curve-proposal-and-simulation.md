@@ -1,6 +1,6 @@
 # Propuesta de curvas de crecimiento y simulación inicial — Mythical Exodus
 
-**Estado:** propuesta matemática para evaluación; no constituye aprobación final de balance.  
+**Estado:** propuesta histórica de curva y simulación. Su perfil de cinco tramos fue adoptado como curva de referencia DerivedStatsCurve.V1; los presupuestos, límites y resultados activos están consolidados en [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md). Los presupuestos provisionales de este documento quedan sustituidos por ese baseline.  
 **Fecha:** 2026-12-06.  
 **Autoridad funcional:** `derived-statistics-authoritative-matrix.md`.  
 **Separación de modelos:** esta propuesta no sustituye las curvas ofensivas v1.0 ni cambia sus resultados.
