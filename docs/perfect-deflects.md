@@ -1,37 +1,24 @@
-# Perfect deflects
+# Desvío perfecto — documento histórico sustituido
 
-## Scope
+> **Estado: obsoleto como especificación normativa.** Este documento describía un perfil configurable de desvío perfecto con mitigación de daño y bonificaciones de reducción de Postura. Ese modelo no corresponde a la decisión funcional vigente de Mythical Exodus y no debe utilizarse para implementar el combate.
 
-Perfect deflects are bidirectional: either the player or an enemy can perform one. The domain resolver is symmetric; the caller supplies the defender's weapon/skill/mastery profile and the attacker's move data.
+La mecánica vigente se denomina **bloqueo perfecto** y está definida por `COMBAT-002` en [combat-design-decisions.md](combat-design-decisions.md). El bloqueo perfecto y el desvío perfecto son nombres históricos de la misma respuesta, no dos acciones distintas.
 
-The resolver handles resource consequences only. It does not decide whether an input fell inside the timing window. That decision belongs to the combat-time coordinator once the project selects a canonical time unit.
+La implementación vigente de la rama de coordinación utiliza:
 
-## Configurable profile
+- `CombatImpactResolutionCoordinator`: punto único que valida la respuesta, coordina la resolución y aplica sus consecuencias una sola vez.
+- `ImpactResonanceCalculator`: cálculo puro del potencial de colisión, reparto y respuesta estructural.
+- Contratos/consumidores tipados para entregar los estados resultantes al propietario autoritativo.
 
-Each profile supplies:
+Distribución funcional:
 
-- incoming Vitality damage multiplier (0 fully neutralizes this channel; 1 leaves it unchanged);
-- incoming Posture pressure multiplier;
-- weapon base Posture reduction;
-- incoming attack's Posture multiplier;
-- additive skill and mastery bonuses;
-- maximum allowed attacker Posture reduction.
+| Quién bloquea perfectamente | Defensor | Atacante |
+|---|---:|---:|
+| Jugador | 10 % | 90 % |
+| Enemigo | 10 % | 90 % descartado |
 
-The reduction is calculated as:
+Solo se permite contra tajos y estocadas, con cualquier arma, dentro de la ventana temporal confirmada por el sistema de acciones. Barridos, agarres y ataques de área no admiten esta respuesta. La capacidad técnica del defensor no modifica el reparto.
 
-`min((weaponBaseReduction × attackPostureMultiplier) + skillBonus + masteryBonus, configuredMaximum)`
+La unidad temporal y la amplitud de la ventana no se fijan en este documento. La detección de hitboxes y la validación geométrica siguen perteneciendo a la integración física y al sistema de acciones.
 
-The applied reduction is additionally limited by the attacker's current Posture.
-
-## Resolution
-
-A successful perfect deflect applies the configured residual incoming impact to the defender and reduces the attacker's Posture. Both resource states are returned immutably. The original states are not mutated.
-
-The resolver does not invent weapon values, skill bonuses, mastery bonuses, caps, or timing windows. Content supplies the numerical profile. The same resolver supports player-to-enemy and enemy-to-player interactions by swapping actor roles.
-
-## Deferred
-
-- Canonical combat-time unit and window matching.
-- Weapon-specific base window values and improvement curves.
-- Whether timing improvements expand both sides of a window or alter a specific tolerance.
-- Content calibration and integration with the full combat action coordinator.
+Este archivo se conserva únicamente para que los enlaces históricos no pierdan contexto. No constituye una fuente de reglas vigente.
