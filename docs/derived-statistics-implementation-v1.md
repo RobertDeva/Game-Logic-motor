@@ -1,6 +1,6 @@
 # Implementación del calculador central de estadísticas derivadas v1.0
 
-**Estado:** calculador puro implementado en una rama de trabajo; pruebas unitarias añadidas; ejecución de CI pendiente de la validación del pull request. Los consumidores de combate todavía no se han migrado.
+**Estado:** calculador puro implementado; compilación y pruebas automatizadas superadas en GitHub Actions (.NET 8, 270/270 pruebas en el conjunto completo del repositorio). La integración de consumidores sigue pendiente. Los consumidores de combate todavía no se han migrado.
 **Baseline de diseño:** [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md).
 **Matriz funcional:** [derived-statistics-authoritative-matrix.md](derived-statistics-authoritative-matrix.md).
 
@@ -81,7 +81,7 @@ La suite cubre:
 6. Distribuciones iniciales de las tres clases.
 7. Barrido determinista de 2.000 combinaciones para rangos, valores finitos y límites.
 
-Las pruebas deben ejecutarse mediante el pipeline .NET 8 del repositorio. No se considera validado el código hasta que GitHub Actions informe Build y Test correctos.
+Validación ejecutada mediante el pipeline .NET 8 del repositorio: Restore, Build y Test completados correctamente; 270 pruebas aprobadas, 0 fallidas. Ejecución: [GitHub Actions](https://github.com/RobertDeva/Game-Logic-motor/actions/runs/48279368130).
 
 ## 7. Integración pendiente
 
