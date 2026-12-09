@@ -73,7 +73,7 @@ public sealed class CombatDamageCalculationCoordinatorTests
         var result = coordinator.Calculate(request);
 
         Assert.True(result.IsFailure);
-        Assert.NotNull(offenseConsumer.LastCalculation);
+        Assert.Null(offenseConsumer.LastCalculation);
         Assert.Null(defenseConsumer.LastCalculation);
     }
 
