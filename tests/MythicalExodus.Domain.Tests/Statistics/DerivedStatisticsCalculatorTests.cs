@@ -142,6 +142,20 @@ public sealed class DerivedStatisticsCalculatorTests
     }
 
     [Fact]
+    public void Rupture_ContributesToDodgeSpeedAndDistanceButNotOrdinaryMovementSpeed()
+    {
+        var baseline = new CharacterAttributes(20, 20, 20, 20, 20, 20, 20, 20);
+        var increased = baseline.Increase(CharacterAttribute.Rupture, 1);
+        var before = _calculator.Calculate(baseline);
+        var after = _calculator.Calculate(increased);
+
+        Assert.True(after.Get(DerivedStatisticId.DodgeSpeed) > before.Get(DerivedStatisticId.DodgeSpeed));
+        Assert.True(after.Get(DerivedStatisticId.DodgeDistance) > before.Get(DerivedStatisticId.DodgeDistance));
+        Assert.Equal(before.Get(DerivedStatisticId.MovementSpeed), after.Get(DerivedStatisticId.MovementSpeed));
+        Assert.Equal(before.Get(DerivedStatisticId.RunningSpeed), after.Get(DerivedStatisticId.RunningSpeed));
+    }
+
+    [Fact]
     public void PlayerClassStartingDistributions_ProduceDistinctValidSnapshots()
     {
         var snapshots = Enum.GetValues<PlayerClass>()
