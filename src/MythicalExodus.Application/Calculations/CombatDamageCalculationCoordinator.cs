@@ -1,3 +1,4 @@
+using MythicalExodus.Domain.Calculations;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 
@@ -14,15 +15,15 @@ public sealed class CombatDamageCalculationCoordinator
     public const string DefensiveProducerId = "combat.damage.defensive";
 
     private readonly CalculationCoordinator _coordinator;
-    private readonly OffensiveDamageCalculator _offensiveCalculator;
-    private readonly DefensiveDamageCalculator _defensiveCalculator;
+    private readonly ICalculationModule<OffensiveDamageCalculationInput, Result<OffensiveDamageCalculationResult>> _offensiveCalculator;
+    private readonly ICalculationModule<DefensiveDamageCalculationInput, Result<DefensiveDamageCalculationResult>> _defensiveCalculator;
     private readonly OffensiveDamageConsumerContractFactory _offensiveContractFactory;
     private readonly DefensiveDamageConsumerContractFactory _defensiveContractFactory;
 
     public CombatDamageCalculationCoordinator(
         CalculationCoordinator coordinator,
-        OffensiveDamageCalculator? offensiveCalculator = null,
-        DefensiveDamageCalculator? defensiveCalculator = null,
+        ICalculationModule<OffensiveDamageCalculationInput, Result<OffensiveDamageCalculationResult>>? offensiveCalculator = null,
+        ICalculationModule<DefensiveDamageCalculationInput, Result<DefensiveDamageCalculationResult>>? defensiveCalculator = null,
         OffensiveDamageConsumerContractFactory? offensiveContractFactory = null,
         DefensiveDamageConsumerContractFactory? defensiveContractFactory = null)
     {
