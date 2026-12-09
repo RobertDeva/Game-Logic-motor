@@ -325,6 +325,37 @@ public sealed class CombatImpactResolutionCoordinatorTests
         Assert.Equal(300m, result.Value.DamageAfterActionCap);
     }
 
+
+    [Fact]
+    public void Contextual_counterattack_multiplier_is_applied_only_when_the_action_system_confirms_the_counter()
+    {
+        var player = CreateCombatant("player", CombatantRole.Player, counterMultiplier: 1.75m);
+        var enemy = CreateCombatant("enemy", CombatantRole.Enemy);
+        var physical = new DamageTypeId("physical");
+        var request = new CombatImpactResolutionRequest(
+            player,
+            enemy,
+            CombatActionCategory.PlayerNormalAttack,
+            [
+                new CombatAttackDamageComponent(
+                    physical,
+                    Component("counter", 100m),
+                    isPhysical: true,
+                    isContextualCounterattack: true)
+            ],
+            new Dictionary<DamageTypeId, DamageResistanceProfile> { [physical] = Profile(physical) },
+            new CombatAttackResponseDefinition(CombatAttackClass.Other, false, false),
+            CombatDefenseResponse.None,
+            false,
+            0m,
+            ResonanceParameters);
+
+        var result = CreateCoordinator().Resolve(request);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(175m, result.Value.DamageAfterActionCap);
+    }
+
     [Fact]
     public void Registered_consumers_receive_state_eligibility_and_resolved_impact()
     {
