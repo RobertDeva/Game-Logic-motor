@@ -11,7 +11,6 @@ public static class DerivedStatisticsContractVersion
 /// <summary>Common version marker implemented by every subsystem contract.</summary>
 public interface IDerivedStatisticsConsumerContract : ICalculationConsumerContract
 {
-    string ContractVersion { get; }
 }
 
 /// <summary>Base type for immutable, subsystem-specific derived-statistics contracts.</summary>
