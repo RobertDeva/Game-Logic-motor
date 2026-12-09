@@ -665,7 +665,8 @@ Esta condición se evalúa contra la Vitalidad máxima total, no contra una sola
 
 - Las barras múltiples de Vitalidad de enemigos resistentes y jefes no protegen frente a una caída letal.
 - La muerte por caída no se limita a agotar una barra ni activa una transición a otra barra o fase.
-- La muerte es permanente y no puede evitarse mediante resurrección o recuperación ordinaria.
+- La muerte por caída se procesa mediante el mismo sistema y las mismas consecuencias que las demás formas de muerte permanente ya definidas para el juego.
+- No introduce un procedimiento especial de muerte, recuperación, resurrección, guardado o continuidad de partida.
 - La condición se aplica tanto al jugador como a los enemigos.
 
 Con el peso de referencia, el coeficiente inicial del 1 % por metro hace que una caída de 109 m alcance el umbral letal (100 m por encima del umbral de 9 m). Un peso superior alcanza ese umbral desde una altura menor; uno inferior, desde una mayor.
