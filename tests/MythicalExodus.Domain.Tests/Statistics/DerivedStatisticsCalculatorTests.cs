@@ -133,6 +133,7 @@ public sealed class DerivedStatisticsCalculatorTests
         Assert.True(after.Get(DerivedStatisticId.WeaponCarryCapacity) > before.Get(DerivedStatisticId.WeaponCarryCapacity));
         Assert.True(after.Get(DerivedStatisticId.ArtPowerMultiplier) > before.Get(DerivedStatisticId.ArtPowerMultiplier));
         Assert.True(after.Get(DerivedStatisticId.AttackSpeedMultiplier) > before.Get(DerivedStatisticId.AttackSpeedMultiplier));
+        Assert.Equal(before.Get(DerivedStatisticId.DodgeSpeed), after.Get(DerivedStatisticId.DodgeSpeed));
 
         Assert.Equal(before.Get(DerivedStatisticId.MaximumMana), after.Get(DerivedStatisticId.MaximumMana));
         Assert.Equal(before.Get(DerivedStatisticId.MaximumPrana), after.Get(DerivedStatisticId.MaximumPrana));
