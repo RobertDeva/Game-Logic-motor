@@ -58,7 +58,7 @@ No se requiere revertir ese comportamiento.
 
 ## Decisión COMBAT-002 — Bloqueo perfecto como redirección de fuerza
 
-**Estado:** Aprobada en su definición funcional; integración/contratos por verificar  
+**Estado:** Aprobada e integrada en el coordinador central de impactos  
 **Fecha:** 2026-12-07
 
 ### Naturaleza de la mecánica
@@ -118,7 +118,7 @@ La resolución debe tener **un único punto central de coordinación**, responsa
 
 La responsabilidad matemática de calcular la resonancia y la distribución puede permanecer encapsulada en `ImpactResonanceCalculator`; este componente no debe actuar como un segundo resolvedor autónomo del bloqueo perfecto. El coordinador central invoca ese cálculo cuando corresponde y controla su aplicación. `PerfectDeflectResolver`, si se conserva, no puede mantener un flujo paralelo ni volver a calcular/aplicar los mismos efectos: deberá integrarse como parte subordinada del flujo único o eliminarse durante la consolidación del código.
 
-Esta decisión fija la arquitectura funcional deseada, pero **no afirma que el código ya esté consolidado**. La inspección y refactorización de los componentes existentes quedan pendientes para la fase de implementación.
+La primera consolidación de código se implementa en `CombatImpactResolutionCoordinator`: este es el único punto de coordinación del bloqueo perfecto; `ImpactResonanceCalculator` conserva únicamente la responsabilidad matemática y `PerfectDeflectResolver` se retiró para eliminar la resolución paralela incompatible. La aplicación de estados se entrega a consumidores tipados. La ventana temporal concreta continúa siendo suministrada por el sistema de acciones, ya que su unidad y amplitud no están fijadas.
 
 
 ---
