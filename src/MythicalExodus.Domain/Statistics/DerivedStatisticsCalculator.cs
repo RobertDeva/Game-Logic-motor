@@ -233,6 +233,27 @@ public sealed class DerivedStatisticsCalculator
         void AddFixed(DerivedStatisticId id, DerivedStatisticUnit unit, decimal value) =>
             values.Add(new DerivedStatisticValue(id, unit, value, value));
 
+        void AddEqualWeighted(DerivedStatisticId id, DerivedStatisticUnit unit, decimal baseValue,
+            decimal totalBudget, AttributeInfluenceRole role, params CharacterAttribute[] attributes)
+        {
+            var share = totalBudget / attributes.Length;
+            var finalBudget = totalBudget - (share * (attributes.Length - 1));
+            var targetContribution = totalBudget * (attributes.Sum(attribute => F(attribute)) / attributes.Length);
+            var appliedTotal = 0m;
+            var contributions = new List<DerivedAttributeContribution>(attributes.Length);
+            for (var index = 0; index < attributes.Length; index++)
+            {
+                var attribute = attributes[index];
+                var budget = index == attributes.Length - 1 ? finalBudget : share;
+                var applied = index == attributes.Length - 1
+                    ? targetContribution - appliedTotal
+                    : budget * F(attribute);
+                contributions.Add(new DerivedAttributeContribution(attribute, role, budget, F(attribute), applied));
+                appliedTotal += applied;
+            }
+            values.Add(new DerivedStatisticValue(id, unit, baseValue, baseValue + targetContribution, contributions));
+        }
+
         void AddReduction(DerivedStatisticId id, DerivedStatisticUnit unit, decimal baseValue,
             CharacterAttribute attribute, AttributeInfluenceRole role, decimal maximumReduction)
         {
@@ -409,14 +430,12 @@ public sealed class DerivedStatisticsCalculator
             (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 0.30m),
             (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, 0.20m));
 
-        Add(DerivedStatisticId.CriticalDamageMultiplier, DerivedStatisticUnit.Multiplier, 1.5m,
-            (CharacterAttribute.Strength, AttributeInfluenceRole.Principal, 0.5m / 3m),
-            (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 0.5m / 3m),
-            (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 0.5m / 3m));
-        Add(DerivedStatisticId.CounterAttackMultiplier, DerivedStatisticUnit.Multiplier, 1.25m,
-            (CharacterAttribute.Strength, AttributeInfluenceRole.Principal, 0.75m / 3m),
-            (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 0.75m / 3m),
-            (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 0.75m / 3m));
+        AddEqualWeighted(DerivedStatisticId.CriticalDamageMultiplier, DerivedStatisticUnit.Multiplier, 1.5m, 0.5m,
+            AttributeInfluenceRole.Principal,
+            CharacterAttribute.Strength, CharacterAttribute.Willpower, CharacterAttribute.Rupture);
+        AddEqualWeighted(DerivedStatisticId.CounterAttackMultiplier, DerivedStatisticUnit.Multiplier, 1.25m, 0.75m,
+            AttributeInfluenceRole.Principal,
+            CharacterAttribute.Strength, CharacterAttribute.Willpower, CharacterAttribute.Rupture);
         Add(DerivedStatisticId.AttackPrecisionMultiplier, DerivedStatisticUnit.Multiplier, 1m,
             (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 0.15m),
             (CharacterAttribute.Dexterity, AttributeInfluenceRole.Principal, 0.15m));
