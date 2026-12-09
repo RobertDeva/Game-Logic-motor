@@ -71,7 +71,7 @@ Cada consumidor se registra con un identificador de productor y el tipo exacto d
 
 Las relaciones configuradas pueden consultarse mediante `GetRelationships()`. El coordinador conserva el orden de registro para que la distribución sea determinista. El registro se configura durante la composición de la aplicación; la publicación ocurre en el hilo autoritativo de simulación.
 
-La distribución es síncrona. Las excepciones de un consumidor no se silencian: se propagan al llamador. Los sinks del runtime deben aplicar las actualizaciones de forma idempotente y coherente con su propietario de estado.
+La distribución es síncrona. Las excepciones de un consumidor no se silencian: se propagan al llamador. Los sinks del runtime deben aplicar las actualizaciones de forma idempotente y coherente con su propietario de estado. La distribución entre consumidores y las publicaciones sucesivas no constituyen una transacción: si un consumidor falla, los consumidores anteriores pueden haber completado ya su trabajo. El propietario del estado debe garantizar atomicidad para las actualizaciones relacionadas (por ejemplo, ambos combatientes de un mismo impacto) y los eventos externos deben usar entrega idempotente/outbox o un mecanismo equivalente. El coordinador no ofrece rollback de efectos externos.
 
 ## 5. Ejecución y errores
 
