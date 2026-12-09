@@ -1,6 +1,6 @@
 # Cálculo defensivo — Mythical Exodus
 
-**Estado:** primera implementación del cálculo defensivo de dominio.  
+**Estado:** primera implementación del cálculo defensivo de dominio; la política completa de estadísticas derivadas y absorción objetivo está especificada en [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md).  
 **Fuente matemática:** docs/combat-mathematical-model.md, secciones 6 y 22.
 
 ## Fórmula aplicada por componente
@@ -26,3 +26,21 @@ El límite de contribución de Resistencia estadística no puede superar 0,20 (2
 ## Límites
 
 Este bloque no modifica la potencia ofensiva de origen, no calcula afinidades energéticas ni críticos, no aplica redondeo y no cambia recursos. El resultado todavía debe pasar por CombatResourceImpactApplier para aplicarse a Vitalidad. Los perfiles por armadura, enemigo y tipo de daño son datos de contenido y no se inventan como presets de balance.
+
+
+## Política objetivo de estadísticas derivadas v1.0
+
+La implementación actual descrita arriba todavía no consume la matriz completa de atributos ni la absorción derivada. La política objetivo queda fijada en `derived-statistics-balance-v1.md`:
+
+- Defensa plana física derivada: `100 F(Vitalidad) + 25 F(Fuerza) + 25 F(Resistencia)`, máximo 150.
+- Defensa plana elemental por tipo: `20 F(Vitalidad) + 20 F(Resistencia) + 20 F(Armonía)`, máximo 60.
+- Absorción física derivada: `15 % F(Vitalidad) + 15 % F(Resistencia)`, máximo 30 %.
+- Absorción elemental derivada: `12,5 % F(Resistencia) + 12,5 % F(Armonía) + 5 % F(Vitalidad)`, máximo 30 %.
+- Resistencia porcentual y absorción son salidas separadas. Su suma ordinaria por tipo se limita a 60 % antes de aplicar vulnerabilidad.
+- Inmunidad explícita sigue siendo una regla independiente.
+
+La fórmula objetivo de daño por componente es:
+
+`D = max(0, P - DEF) × (1 - min(0,60, max(0, R_total + A_total))) × M_vulnerabilidad`.
+
+**Estado de integración:** la política está documentada y simulada analíticamente; falta conectar las salidas derivadas y la absorción al `DefensiveDamageCalculator` y añadir pruebas de integración. Hasta entonces, el comportamiento ejecutado sigue siendo el de la implementación descrita en las secciones anteriores.
