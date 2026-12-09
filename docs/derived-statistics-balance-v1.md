@@ -204,7 +204,7 @@ Matriz: Ruptura y Destreza Principales.
 
 `FactorPrecision = 1 + 0,15 F(Ruptura) + 0,15 F(Destreza)`
 
-Rango: ×1,00–×1,30 sobre la precisión de apuntado/disp ersión definida por el contenido. No altera hitboxes, alcance, colisiones ni convierte un ataque fallido en impacto. En ataques cuerpo a cuerpo resueltos por geometría exacta no modifica retroactivamente el contacto.
+Rango: ×1,00–×1,30 sobre la precisión de apuntado/dispersión definida por el contenido. No altera hitboxes, alcance, colisiones ni convierte un ataque fallido en impacto. En ataques cuerpo a cuerpo resueltos por geometría exacta no modifica retroactivamente el contacto.
 
 ## 8. Defensa, resistencia y absorción
 
