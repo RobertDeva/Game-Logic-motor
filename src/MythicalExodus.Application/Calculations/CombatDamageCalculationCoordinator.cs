@@ -41,12 +41,7 @@ public sealed class CombatDamageCalculationCoordinator
             request.AttackerAttributes,
             request.Components.Select(component => component.Definition));
 
-        var offensiveResult = _coordinator.Execute(
-            OffensiveProducerId,
-            _offensiveCalculator,
-            offensiveInput,
-            _offensiveContractFactory,
-            result => result.IsSuccess);
+        var offensiveResult = _offensiveCalculator.Calculate(offensiveInput);
 
         if (offensiveResult.IsFailure)
             return Result<CombatDamageCalculationResult>.Failure(offensiveResult.Error!);
@@ -69,15 +64,15 @@ public sealed class CombatDamageCalculationCoordinator
             incoming,
             request.ResistanceProfiles);
 
-        var defensiveResult = _coordinator.Execute(
-            DefensiveProducerId,
-            _defensiveCalculator,
-            defensiveInput,
-            _defensiveContractFactory,
-            result => result.IsSuccess);
+        var defensiveResult = _defensiveCalculator.Calculate(defensiveInput);
 
         if (defensiveResult.IsFailure)
             return Result<CombatDamageCalculationResult>.Failure(defensiveResult.Error!);
+
+        // Publish only after every required stage succeeds. A failed defense must
+        // not expose a partial attack result to downstream consumers.
+        _coordinator.Publish(OffensiveProducerId, _offensiveContractFactory.Create(offensiveResult));
+        _coordinator.Publish(DefensiveProducerId, _defensiveContractFactory.Create(defensiveResult));
 
         return Result<CombatDamageCalculationResult>.Success(
             new CombatDamageCalculationResult(offensiveResult.Value, defensiveResult.Value));
