@@ -1,4 +1,5 @@
 using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Statistics;
 
 namespace MythicalExodus.Domain.Combat;
 
@@ -12,7 +13,8 @@ public sealed class DefensiveDamageCalculationInput
     public DefensiveDamageCalculationInput(
         CharacterAttributes defenderAttributes,
         IEnumerable<IncomingDamageComponent> incomingComponents,
-        IReadOnlyDictionary<DamageTypeId, DamageResistanceProfile> resistanceProfiles)
+        IReadOnlyDictionary<DamageTypeId, DamageResistanceProfile> resistanceProfiles,
+        DefenseStatisticsContract? derivedDefenseStatistics = null)
     {
         DefenderAttributes = defenderAttributes ?? throw new ArgumentNullException(nameof(defenderAttributes));
         ArgumentNullException.ThrowIfNull(incomingComponents);
@@ -22,9 +24,11 @@ public sealed class DefensiveDamageCalculationInput
         _readOnlyComponents = Array.AsReadOnly(_components);
         _resistanceProfiles = new System.Collections.ObjectModel.ReadOnlyDictionary<DamageTypeId, DamageResistanceProfile>(
             new Dictionary<DamageTypeId, DamageResistanceProfile>(resistanceProfiles));
+        DerivedDefenseStatistics = derivedDefenseStatistics;
     }
 
     public CharacterAttributes DefenderAttributes { get; }
     public IReadOnlyList<IncomingDamageComponent> IncomingComponents => _readOnlyComponents;
     public IReadOnlyDictionary<DamageTypeId, DamageResistanceProfile> ResistanceProfiles => _resistanceProfiles;
+    public DefenseStatisticsContract? DerivedDefenseStatistics { get; }
 }
