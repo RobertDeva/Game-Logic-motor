@@ -109,7 +109,7 @@ public sealed record EnergyAffinityInput(
     EnergyType DefenderEnergy,
     decimal DamageBeforeAffinity);
 
-\n/// <summary>Applies the affinity matrix once to a compatible energy damage component.</summary>
+/// <summary>Applies the affinity matrix once to a compatible energy damage component.</summary>
 public sealed class EnergyAffinityResolver : ICalculationModule<EnergyAffinityInput, Result<EnergyAffinityResult>>
 {
     private readonly EnergyAffinityMatrix _matrix;
