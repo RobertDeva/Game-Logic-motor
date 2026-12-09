@@ -1,7 +1,7 @@
 # Fundamentos de estadísticas y modificadores
 
 **Proyecto:** Mythical Exodus  
-**Estado:** contratos de almacenamiento implementados; resolución matemática pendiente.
+**Estado:** contratos de almacenamiento y calculador central de estadísticas derivadas v1.0 implementados. La composición de modificadores y la integración de consumidores siguen pendientes.
 
 ## 1. Separación del modelo
 
@@ -22,7 +22,13 @@ Una estadística no se calcula dentro de `CharacterAttributes`. Tampoco se asume
 
 Se utiliza `decimal` para representar estos valores de dominio sin introducir NaN o infinito. La precisión final y el redondeo de fórmulas todavía deben definirse por regla de juego.
 
-## 3. Decisiones deliberadamente no implementadas
+## 3. Calculador central de estadísticas derivadas
+
+La derivación pura desde los ocho atributos se realiza mediante `DerivedStatisticsCalculator`, que produce un `DerivedStatisticsSnapshot` completo con 54 estadísticas tipadas, unidades y trazabilidad de contribuciones Principal/Secundaria. Su curva `DerivedStatsCurve.V1` está separada de la curva ofensiva `AttributeScalingCurveSet.Version1`.
+
+La implementación y el alcance de sus pruebas se describen en [derived-statistics-implementation-v1.md](derived-statistics-implementation-v1.md). El calculador no compone todavía equipo, modificadores temporales ni estadísticas de enemigos.
+
+## 4. Decisiones deliberadamente no implementadas
 
 Estos contratos no deciden:
 
@@ -37,12 +43,12 @@ Estos contratos no deciden:
 
 Los cuatro tipos de operación son vocabulario explícito, no una política de cálculo ya aprobada. No debe escribirse un evaluador hasta que las reglas anteriores estén respaldadas por el diseño funcional.
 
-## 4. Identidad y ciclo de vida
+## 5. Identidad y ciclo de vida
 
 Cada modificador tiene un identificador propio y un identificador de fuente. La fuente permite rastrear qué entidad originó el modificador, pero no implica que eliminarla retire automáticamente el modificador. Esa relación se definirá junto con el sistema de efectos y su ciclo de vida.
 
 No se introduce duración en este contrato. Los modificadores permanentes y temporales requieren reglas explícitas de expiración y eliminación, integradas con el reloj lógico existente.
 
-## 5. Pruebas
+## 6. Pruebas
 
 Las pruebas cubren validación de identificadores, conservación independiente de valores base/efectivo, identidad y procedencia del modificador, y rechazo de operaciones desconocidas.
