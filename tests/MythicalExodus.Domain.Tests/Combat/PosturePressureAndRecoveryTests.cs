@@ -91,7 +91,7 @@ public sealed class PosturePressureAndRecoveryTests
     }
 
     [Fact]
-    public void Recovery_continues_under_pressure_at_ten_percent_of_normal_rate()
+    public void Recovery_continues_under_pressure_at_fixed_half_percent_rate()
     {
         var result = new PostureRecoveryCalculator().Calculate(
             currentTotalVitality: 100m,
@@ -107,7 +107,7 @@ public sealed class PosturePressureAndRecoveryTests
     }
 
     [Fact]
-    public void Improved_recovery_under_pressure_reaches_eight_tenths_of_one_percent_per_second()
+    public void Improved_normal_recovery_does_not_increase_fixed_under_pressure_rate()
     {
         var result = new PostureRecoveryCalculator().Calculate(
             currentTotalVitality: 100m,
@@ -118,8 +118,8 @@ public sealed class PosturePressureAndRecoveryTests
             pressureReceivedDuringInterval: true);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(1.6m, result.Value.RecoveryAmount);
-        Assert.Equal(0.008m, result.Value.EffectiveRecoveryPercentPerSecond);
+        Assert.Equal(1m, result.Value.RecoveryAmount);
+        Assert.Equal(0.005m, result.Value.EffectiveRecoveryPercentPerSecond);
     }
 
     [Fact]
