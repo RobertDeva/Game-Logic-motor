@@ -53,12 +53,15 @@ Los tiempos se mantienen dentro del objetivo de 3–7 minutos. La diferencia de 
 
 ## 4. Vitalidad frente a Postura
 
-La Vitalidad y la Postura son magnitudes distintas, con capacidades, defensas, recuperación y consecuencias propias, pero **un impacto directo que causa daño a la Vitalidad también aplica presión de Postura**. Por eso, el mismo ataque puede avanzar simultáneamente ambas condiciones de derrota. La simulación de referencia derrota enemigos comunes principalmente agotando Vitalidad; en resistentes, élites, mini-jefes y jefes, la ruptura de Postura puede llegar antes. Esta diferencia de resultados se conserva sin tratar los canales como independientes durante la recepción de un impacto.
+La Vitalidad y la Postura son magnitudes distintas, con capacidades, defensas, recuperación y consecuencias propias. Sin embargo, durante el combate, cada daño directo efectivo a Vitalidad que no sea consecuencia de una ejecución se refleja también en Postura mediante una correspondencia porcentual: el porcentaje de Vitalidad máxima perdido se aplica como el mismo porcentaje de Postura máxima reducida. Por ejemplo, perder un 5 % de la Vitalidad máxima por daño directo reduce un 5 % de la Postura máxima. Los puntos absolutos de ambas magnitudes no son equivalentes.
+
+Por eso, un mismo impacto directo puede avanzar simultáneamente ambas condiciones de derrota. La simulación de referencia derrota enemigos comunes principalmente agotando Vitalidad; en resistentes, élites, mini-jefes y jefes, la ruptura de Postura puede llegar antes. Esta diferencia de resultados se conserva sin confundir las unidades de ambas barras.
 
 Reglas de validación:
-1. Todo ataque directo que aplique daño efectivo a Vitalidad aplica también presión de Postura, salvo excepción explícita y documentada de la acción.
-2. La presión de Postura tiene potencia, mitigación y recuperación propias. No equivale automáticamente a los puntos de Vitalidad perdidos ni se calcula como conversión 1:1.
-3. Una acción puede ejercer presión de Postura sin dañar Vitalidad (por ejemplo, una acción de desestabilización o un ataque bloqueado, si así se define).
+1. Todo daño directo efectivo a Vitalidad durante el combate genera una reducción de Postura equivalente al mismo porcentaje de sus respectivos máximos, excepto el daño a Vitalidad consecuencia de una ejecución.
+2. La conversión utiliza el daño efectivo aplicado a Vitalidad respecto a la Vitalidad máxima total del objetivo; el resultado se aplica como porcentaje de la Postura máxima.
+3. Daño periódico, ambiental o pasivo no activa automáticamente esta conversión.
+4. Una acción puede ejercer presión de Postura independiente sin dañar Vitalidad (por ejemplo, desestabilización o presión sobre un bloqueo, si así se define); esa contribución no debe duplicar la presión derivada del daño directo.
 4. Un enemigo común debe poder caer por daño directo sin exigir una ejecución.
 5. Los enemigos resistentes deben ofrecer una ruta de ejecución viable, pero no necesariamente más rápida para toda arma.
 6. La Postura debe recuperarse cuando el enemigo deja de estar bajo presión; su recuperación disminuye al bajar su Vitalidad.
