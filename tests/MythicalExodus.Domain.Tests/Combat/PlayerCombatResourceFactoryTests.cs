@@ -12,9 +12,10 @@ public sealed class PlayerCombatResourceFactoryTests
     {
         var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
         var statistics = new DerivedStatisticsCalculator().Calculate(attributes);
+        var resourceContract = new DerivedStatisticsContractFactory().Create(statistics).Resources;
 
         var state = new PlayerCombatResourceFactory().Create(
-            statistics,
+            resourceContract,
             new ResourceId("player-vitality"),
             new ResourceId("player-posture"));
 
@@ -30,9 +31,10 @@ public sealed class PlayerCombatResourceFactoryTests
     {
         var attributes = new CharacterAttributes(1, 1, 1, 1, 1, 1, 1, 1);
         var statistics = new DerivedStatisticsCalculator().Calculate(attributes);
+        var resourceContract = new DerivedStatisticsContractFactory().Create(statistics).Resources;
 
         var state = new PlayerCombatResourceFactory().Create(
-            statistics,
+            resourceContract,
             new ResourceId("player-vitality"),
             new ResourceId("player-posture"));
 
