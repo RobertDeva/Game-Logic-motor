@@ -123,6 +123,23 @@ public sealed class PosturePressureAndRecoveryTests
     }
 
     [Fact]
+    public void Under_pressure_rate_uses_the_same_vitality_penalty_but_remains_independent_of_attributes()
+    {
+        var result = new PostureRecoveryCalculator().Calculate(
+            currentTotalVitality: 75m,
+            maximumTotalVitality: 100m,
+            maximumPosture: 200m,
+            baseRecoveryPercentPerSecond: 0.08m,
+            elapsedSeconds: 1m,
+            pressureReceivedDuringInterval: true);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0.90m, result.Value.VitalityRecoveryMultiplier);
+        Assert.Equal(0.0045m, result.Value.EffectiveRecoveryPercentPerSecond);
+        Assert.Equal(0.9m, result.Value.RecoveryAmount);
+    }
+
+    [Fact]
     public void Recovery_is_progressive_and_scales_with_elapsed_fraction_of_a_second()
     {
         var calculator = new PostureRecoveryCalculator();
