@@ -98,7 +98,8 @@ La recuperación se calcula proporcionalmente a intervalos fraccionarios. No se 
 Servicios de dominio existentes:
 
 - `VitalityPostureConversionCalculator`: convierte daño directo efectivo a Vitalidad en presión proporcional a la fracción de Vitalidad máxima total perdida.
-- `CombatImpactResolutionCoordinator`: compone la presión directa derivada del daño efectivo a Vitalidad con la presión de Resonancia asignada por bloqueo, dentro del flujo único de impacto.
+- `CombatPosturePressureComposer`: combina la presión derivada del daño efectivo aplicado a Vitalidad con la presión física bloqueada ya calculada por Resonancia.
+- `CombatImpactResolutionCoordinator`: invoca el compositor dentro del flujo único de impacto y aplica el resultado una sola vez.
 - `ImpactResonanceCalculator`: calcula potencial de colisión, absorción estructural, distribución de bloqueos y actualización matemática de Deuda de Impacto.
 - `CombatResourceImpactApplier`: aplica Vitalidad y Postura como una transición inmutable de recursos.
 - `PostureRecoveryCalculator`: calcula recuperación continua con tasa normal derivada de 5–8 %/s o tasa fija de 0,5 %/s bajo presión, aplicando la curva aprobada de Vitalidad a ambas.
