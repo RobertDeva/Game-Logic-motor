@@ -21,7 +21,7 @@ El límite de contribución de Resistencia estadística no puede superar 0,20 (2
 - IncomingDamageComponent: clave del componente, tipo y potencia ofensiva ya calculada.
 - DamageResistanceProfile: defensa plana, contribución máxima de Resistencia, resistencias de equipo/estado, límites totales, vulnerabilidad e inmunidad.
 - DefensiveDamageCalculator: calcula cada componente independientemente y suma el daño final previo a la aplicación a Vitalidad.
-- DefensiveDamageCalculationResult: detalle auditable por componente y total.
+- DefensiveDamageCalculationResult: detalle auditable por componente y total. Cuando se usa el contrato derivado, el resultado expone por separado defensa plana derivada, absorción derivada, resistencia estadística, resistencia de equipo y resistencia de estado.
 
 ## Límites
 
