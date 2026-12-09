@@ -1,7 +1,7 @@
 # Fundamentos de estadísticas y modificadores
 
 **Proyecto:** Mythical Exodus  
-**Estado:** contratos de almacenamiento y calculador central de estadísticas derivadas v1.0 implementados. La composición de modificadores y la integración de consumidores siguen pendientes.
+**Estado:** contratos de almacenamiento, calculador central de estadísticas derivadas v1.0 y contratos tipados de consumidores implementados. La composición general de modificadores temporales/equipamiento sigue pendiente; los consumidores de recursos, defensa, ofensiva y Resonancia ya tienen integraciones específicas.
 
 ## 1. Separación del modelo
 
