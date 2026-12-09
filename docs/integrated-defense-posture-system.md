@@ -179,7 +179,7 @@ Reglas:
 - En un bloqueo perfecto del jugador, la presión asignada al atacante se compone y aplica al atacante como una contribución independiente.
 - En un bloqueo perfecto enemigo, el 90 % descartado no se convierte en presión, daño ni Deuda de Impacto para el jugador.
 
-El compositor existente `CombatPosturePressureComposer` representa los dos canales que pueden alcanzar a una misma entidad: conversión de daño directo a Vitalidad y presión física bloqueada.
+`CombatImpactResolutionCoordinator` suma los dos canales independientes que pueden alcanzar a una entidad: conversión de daño directo efectivo a Vitalidad y presión física bloqueada por Resonancia. Cada componente se procesa una sola vez.
 
 ## 5. Orden determinista del evento de combate
 
