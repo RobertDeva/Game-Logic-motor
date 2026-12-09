@@ -562,7 +562,9 @@ La regla define el comportamiento funcional deseado y no afirma por sí sola que
 
 | Tema | Estado tras esta revisión |
 |---|---|
-| Daño directo a Vitalidad reflejado porcentualmente en Postura, salvo ejecución | Definido en COMBAT-007; documentación matemática y validación alineadas |\n| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
+| Daño directo a Vitalidad reflejado porcentualmente en Postura, salvo ejecución | Definido en COMBAT-007; documentación matemática y validación alineadas |
+| Detección/resolución de fuentes de daño e interacciones físicas sin daño | Definido en COMBAT-008; contrato neutral e integración pendientes |
+| Daño por caída | Aprobado que existe un umbral de altura; valor y cálculo del daño pendientes |\n| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
 | Bloqueo perfecto duplicado en dos resolutores | Diseño arquitectónico resuelto: un único coordinador; consolidación/refactorización del código pendiente |
 | Bloqueo perfecto aplicable a cualquier ataque | Resuelto: tajos (verticales, horizontales y diagonales) y estocadas; todas las armas |
 | Capacidad técnica del defensor altera la redirección | Resuelto: no influye |
@@ -593,6 +595,47 @@ Cada nueva decisión se añadirá como una entrada numerada `COMBAT-NNN`, con:
 
 Una propuesta del asistente nunca se convertirá en decisión aprobada sin confirmación expresa del usuario.
 
+## Decisión COMBAT-008 — Resolución de interacciones físicas y fuentes de efectos
+
+**Estado:** Aprobada por el usuario en esta revisión  
+**Fecha:** 2026-12-09
+
+### Alcance
+
+El mecanismo de detección y resolución no se limita a colisiones entre combatientes ni exclusivamente a impactos que causan daño. Debe representar interacciones físicas entre una fuente o fenómeno, un objetivo y las condiciones en las que ocurre la interacción.
+
+Debe contemplar, entre otros casos:
+
+- **Fuentes de daño:** armas cuerpo a cuerpo, proyectiles, explosiones, habilidades, efectos elementales y otras fuentes capaces de dañar.
+- **Interacciones de control o movimiento:** empujones, derribos, agarres, interrupciones y efectos que alteren el estado, la acción o el desplazamiento de una entidad, incluso cuando no causen daño directo.
+- **Peligros del entorno:** trampas, mecanismos, objetos que caen, superficies peligrosas y estructuras que puedan afectar a una entidad.
+- **Caídas:** el sistema debe evaluar el daño producido al aterrizar después de una caída. Existe un límite de altura a partir del cual la caída empieza a causar daño al personaje. La altura de la caída y el impacto al aterrizar deben estar disponibles para la resolución lógica.
+
+### Contrato conceptual
+
+La información neutral que llega al núcleo debe permitir identificar:
+
+1. **Fuente o fenómeno:** qué origina la interacción (arma, proyectil, explosión, habilidad, peligro ambiental, gravedad/caída u otro fenómeno).
+2. **Objetivo:** qué entidad resulta afectada o puede resultar afectada.
+3. **Interacción o exposición:** qué ocurrió entre ambos, incluyendo el tipo de interacción y los datos espaciales y temporales necesarios.
+4. **Contexto relevante:** estado de las entidades y demás condiciones necesarias para validar y resolver el resultado.
+
+La detección de una interacción no implica que deba aplicarse daño automáticamente. El núcleo lógico determina si la interacción es válida y qué consecuencias corresponden: daño, presión de Postura cuando proceda, desplazamiento, derribo, agarre, interrupción, estado u otro efecto definido por las reglas del juego.
+
+### Regla específica de caídas
+
+La caída se trata como un fenómeno ambiental capaz de producir daño, no como un ataque convencional de un combatiente. Al aterrizar, el núcleo debe poder evaluar la altura de caída respecto al umbral de daño establecido y resolver la consecuencia correspondiente.
+
+**Queda aprobado que existe un umbral de altura a partir del cual una caída causa daño.** El valor exacto del umbral, la fórmula o curva de daño por altura, y cualquier modificación por atributos, equipo, superficie o condiciones del aterrizaje siguen pendientes de definición; no deben inventarse ni asumirse como parte de esta aprobación.
+
+### Separación de responsabilidades
+
+El motor anfitrión detecta los hechos físicos y proporciona datos normalizados. El adaptador los traduce a un contrato neutral. El núcleo valida la interacción y resuelve sus consecuencias conforme a las reglas autoritativas del juego. Esta separación se aplica tanto a interacciones dañinas como a las que producen control o desplazamiento sin daño.
+
+Esta decisión define el alcance funcional y el contrato conceptual; no afirma que todos estos casos estén implementados en código.
+
+---
+
 ## Principio arquitectónico — separación entre detección física y resolución lógica
 
 **Estado:** Aprobado por el usuario  
@@ -600,17 +643,17 @@ Una propuesta del asistente nunca se convertirá en decisión aprobada sin confi
 
 ### Regla
 
-El núcleo lógico de combate no debe depender de las API, tipos ni implementaciones físicas particulares de un motor gráfico. La detección física y la resolución de las reglas de combate son responsabilidades separadas.
+El núcleo lógico de combate no debe depender de las API, tipos ni implementaciones físicas particulares de un motor gráfico. La detección física y la resolución de las reglas de combate son responsabilidades separadas. El principio cubre tanto fuentes de daño como interacciones físicas sin daño directo y fenómenos ambientales, incluidas las caídas.
 
 El flujo de integración será:
 
-1. **Motor anfitrión:** ejecuta la simulación física y detecta contactos, solapamientos o intersecciones entre los volúmenes relevantes.
-2. **Adaptador de integración:** traduce los resultados del motor a eventos o datos de contacto neutrales, independientes de Unity, Unreal u otra tecnología concreta.
-3. **Núcleo lógico:** valida el contacto frente al estado autoritativo del combate y resuelve sus consecuencias.
+1. **Motor anfitrión:** ejecuta la simulación física y detecta contactos, solapamientos, intersecciones, aterrizajes y demás hechos físicos relevantes.
+2. **Adaptador de integración:** traduce los resultados del motor a eventos o datos neutrales de interacción, independientes de Unity, Unreal u otra tecnología concreta.
+3. **Núcleo lógico:** valida la interacción frente al estado autoritativo del juego y resuelve sus consecuencias, sean daño, desplazamiento, control u otros efectos.
 
 ### Validación dentro del núcleo
 
-Un evento de contacto recibido desde el motor no equivale automáticamente a un impacto válido. El núcleo debe comprobar, según corresponda:
+Un evento de contacto o interacción recibido desde el motor no equivale automáticamente a un impacto o efecto válido. El núcleo debe comprobar, según corresponda:
 
 - que existe un atacante y un objetivo válidos;
 - que el atacante mantiene una acción ofensiva pertinente;
@@ -619,7 +662,7 @@ Un evento de contacto recibido desde el motor no equivale automáticamente a un 
 - que el estado actual de ambos combatientes permite resolver el impacto;
 - que el mismo contacto no provoca una aplicación duplicada de sus consecuencias.
 
-La resolución de daño, Postura, bloqueo, esquiva, estados y demás consecuencias permanece bajo la autoridad de las reglas del núcleo lógico. El motor anfitrión informa de hechos físicos; no decide por sí solo el resultado funcional del combate.
+La resolución de daño, Postura, bloqueo, esquiva, estados, desplazamientos, derribos, interrupciones, agarres, caídas y demás consecuencias permanece bajo la autoridad de las reglas del núcleo lógico. El motor anfitrión informa de hechos físicos; no decide por sí solo el resultado funcional del combate.
 
 ### Geometría y representación
 
