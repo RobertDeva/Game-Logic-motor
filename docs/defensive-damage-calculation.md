@@ -1,6 +1,6 @@
 # Cálculo defensivo — Mythical Exodus
 
-**Estado:** primera implementación del cálculo defensivo de dominio; la política completa de estadísticas derivadas y absorción objetivo está especificada en [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md).  
+**Estado:** el cálculo defensivo consume ahora `DefenseStatisticsContract` cuando se invoca desde el flujo integral de impactos; la fórmula y la política se mantienen alineadas con [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md).  
 **Fuente matemática:** docs/combat-mathematical-model.md, secciones 6 y 22.
 
 ## Fórmula aplicada por componente
@@ -43,4 +43,4 @@ La fórmula objetivo de daño por componente es:
 
 `D = max(0, P - DEF) × (1 - min(0,60, max(0, R_total + A_total))) × M_vulnerabilidad`.
 
-**Estado de integración:** la política está documentada y simulada analíticamente; falta conectar las salidas derivadas y la absorción al `DefensiveDamageCalculator` y añadir pruebas de integración. Hasta entonces, el comportamiento ejecutado sigue siendo el de la implementación descrita en las secciones anteriores.
+**Estado de integración:** defensa plana derivada y absorción derivada se consumen mediante `DefenseStatisticsContract`. La suma de resistencia y absorción ordinaria queda limitada al 60 % cuando ese contrato está presente. Los tipos sin una estadística derivada definida siguen utilizando exclusivamente su perfil de contenido. Las pruebas de integración están en `CombatImpactResolutionCoordinatorTests`.
