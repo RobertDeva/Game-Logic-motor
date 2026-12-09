@@ -47,22 +47,23 @@ public sealed class CalculationCoordinator
 
     /// <summary>
     /// Runs one module, creates its consumer contract, and publishes it only when
-    /// the optional predicate accepts the calculation result.
+    /// the required predicate explicitly accepts the calculation result.
     /// </summary>
     public TResult Execute<TInput, TResult, TContract>(
         string producerId,
         ICalculationModule<TInput, TResult> module,
         TInput input,
         ICalculationContractFactory<TResult, TContract> contractFactory,
-        Func<TResult, bool>? shouldPublish = null)
+        Func<TResult, bool> shouldPublish)
         where TContract : ICalculationConsumerContract
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(producerId);
         ArgumentNullException.ThrowIfNull(module);
         ArgumentNullException.ThrowIfNull(contractFactory);
+        ArgumentNullException.ThrowIfNull(shouldPublish);
 
         var result = module.Calculate(input);
-        if (shouldPublish is null || shouldPublish(result))
+        if (shouldPublish(result))
         {
             var contract = contractFactory.Create(result);
             Publish(producerId, contract);
