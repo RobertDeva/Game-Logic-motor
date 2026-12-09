@@ -18,7 +18,8 @@ public sealed class CalculationCoordinatorTests
             "numbers",
             new DoubleModule(),
             21,
-            new NumberContractFactory());
+            new NumberContractFactory(),
+            shouldPublish: _ => true);
 
         Assert.Equal(42, result);
         Assert.Equal(42, first.LastValue);
@@ -42,6 +43,19 @@ public sealed class CalculationCoordinatorTests
 
         Assert.Equal(42, result);
         Assert.Null(consumer.LastValue);
+    }
+
+    [Fact]
+    public void Execute_requires_an_explicit_publication_policy()
+    {
+        var coordinator = new CalculationCoordinator();
+
+        Assert.Throws<ArgumentNullException>(() => coordinator.Execute(
+            "numbers",
+            new DoubleModule(),
+            21,
+            new NumberContractFactory(),
+            shouldPublish: null!));
     }
 
     [Fact]
