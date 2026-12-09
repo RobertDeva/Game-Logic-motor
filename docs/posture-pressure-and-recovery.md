@@ -104,13 +104,12 @@ Servicios de dominio existentes:
 - `PostureRecoveryCalculator`: calcula recuperación continua con tasa normal derivada de 5–8 %/s o tasa fija de 0,5 %/s bajo presión, aplicando la curva aprobada de Vitalidad a ambas.
 - `PostureRecoveryApplier`: aplica la recuperación al recurso de Postura respetando sus límites.
 
-## 6. Trabajo pendiente para la integración completa
+## 6. Trabajo pendiente para cerrar la integración temporal y ampliar la validación
 
-1. Conectar Resonancia del Impacto al resolvedor de ataques sin mezclar el componente elemental con el bloqueo físico.
-2. Incorporar Deuda de Impacto al estado temporal del combatiente y coordinar su descarga mediante el reloj lógico.
-3. Conectar la tasa de recuperación derivada de Vitalidad (principal) y Agilidad (secundaria), sin inventar coeficientes.
-4. Ejecutar la recuperación continua después de resolver la presión del intervalo.
-5. Añadir pruebas de integración para ataques físicos, elementales y mixtos, bloqueos perfectos y recuperación durante intervalos parciales.
-6. Calibrar referencias y perfiles para jugador, enemigos, élites, jefes y colosos.
+1. Incorporar Deuda de Impacto al estado temporal autoritativo del combatiente y coordinar su descarga mediante el reloj lógico.
+2. Conectar la recuperación derivada (Vitalidad principal y Agilidad secundaria) al reloj lógico, sin inventar coeficientes ni alterar la tasa fija de 0,5 %/s bajo presión.
+3. Ejecutar la recuperación continua después de resolver la presión del intervalo y asegurar que el indicador de presión corresponda al intervalo temporal correcto.
+4. Ampliar las pruebas de integración a perfiles de jugador, enemigos, élites, jefes y colosos, incluidas secuencias de impactos y cambios de Vitalidad.
+5. Calibrar referencias y perfiles mediante simulaciones y pruebas jugables.
 
 La especificación completa de flujo, distribución, ecuaciones y separación de responsabilidades se encuentra en [integrated-defense-posture-system.md](integrated-defense-posture-system.md).
