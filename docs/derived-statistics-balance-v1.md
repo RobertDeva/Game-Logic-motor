@@ -16,7 +16,7 @@
 - Vitalidad máxima del jugador: **500–5.000 PV**. Los 5.000 PV son el máximo cuando los ocho atributos alcanzan 99.
 - Poder físico básico: 25 antes de arma, movimiento y escalado.
 - Postura máxima base: 100.
-- Recuperación de Postura: 5–8 % de Postura máxima por segundo; bajo presión conserva el 10 % de la tasa normal. La penalización por Vitalidad y la continuidad temporal siguen COMBAT-001.
+- Recuperación de Postura: tasa normal de 5–8 % de Postura máxima por segundo; bajo presión, tasa fija de 0,5 %/s sin bonificaciones de atributos. Ambas aplican la penalización por Vitalidad y continuidad temporal de COMBAT-001.
 - Capacidad de carga base: 60 unidades.
 - Aura, Maná y Prana parten de 0 en el origen matemático y no se regeneran pasivamente.
 - No existe una estadística ni barra de resistencia física.
@@ -138,7 +138,7 @@ Matriz: Vitalidad Principal; Agilidad Secundaria.
 
 `TasaNormal = 5 %/s + 2,4 %/s × F(Vitalidad) + 0,6 %/s × F(Agilidad)`
 
-Rango: 5–8 % de Postura máxima por segundo. Bajo presión se aplica el 10 % de la tasa normal (0,5–0,8 %/s). La fórmula temporal completa, incluida la penalización continua por Vitalidad inferior al 80 %, es la de COMBAT-001 y `posture-pressure-and-recovery.md`; no se vuelve a implementar aquí.
+Rango normal: 5–8 % de Postura máxima por segundo. Bajo presión se aplica una tasa fija de 0,5 %/s, sin bonificaciones de atributos. Ambas tasas se multiplican por la curva continua de Vitalidad inferior al 80 %, según COMBAT-001 y `posture-pressure-and-recovery.md`; no se vuelve a implementar aquí.
 
 ### 6.3 Estabilidad postural
 
