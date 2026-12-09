@@ -364,7 +364,8 @@ public sealed class DerivedStatisticsCalculator
         Add(DerivedStatisticId.RunningSpeed, DerivedStatisticUnit.MetersPerSecond, 6.5m,
             (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 1.625m));
         Add(DerivedStatisticId.DodgeSpeed, DerivedStatisticUnit.MetersPerSecond, 7m,
-            (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 2.1m));
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 1.4m),
+            (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 0.7m));
         Add(DerivedStatisticId.DodgeDistance, DerivedStatisticUnit.Meters, 2.5m,
             (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 0.6m),
             (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 0.4m));
