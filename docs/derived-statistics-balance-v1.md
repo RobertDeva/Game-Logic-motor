@@ -456,6 +456,8 @@ Se ejecutó un barrido determinista de **20.256 configuraciones**: las 256 combi
 10. Las referencias de encuentros seleccionadas cumplen sus ventanas temporales.
 11. Los ratings de resistencia y acumulación permanecen entre 0 y 175; los factores de movimiento, carga, Artes y efectos permanecen dentro de los rangos documentados.
 12. La curva y todas las fórmulas evaluadas producen valores finitos, no negativos donde corresponde y dentro de sus límites declarados.
+13. Doce combinaciones de estrés de resistencia y absorción (incluidos ambos valores en sus máximos de equipo/estado) respetan el límite combinado del 60 %.
+14. Los multiplicadores de resistencia y acumulación de estados permanecen respectivamente entre 0,5333–1,00 y ×1,00–×2,00.
 
 **Resultado:** las 20.256 configuraciones pasan las aserciones de rango; además, los siete encuentros representativos quedan dentro de las bandas temporales de sus arquetipos. Esto valida la coherencia matemática y los escenarios seleccionados, pero no equivale a una prueba de runtime, Monte Carlo, prueba de juego ni validación de todas las combinaciones de equipo, armas, Artes, enemigos y estados.
 
