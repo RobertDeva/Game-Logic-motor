@@ -30,7 +30,8 @@ Application
     ├── EnergyAffinityResolver
     ├── DefensiveDamageCalculator
     ├── ImpactResonanceCalculator
-    ├── VitalityPostureConversionCalculator
+    ├── CombatPosturePressureComposer
+    │     └── VitalityPostureConversionCalculator
     └── CombatResourceImpactApplier
           |
           v
