@@ -454,7 +454,7 @@ Como mínimo, las pruebas automatizadas deberán cubrir:
 - Límites: estadísticas mínimas/máximas, resistencias extremas, inmunidades y durabilidad cero.
 - Defensa: aumentar defensa o resistencia no aumenta daño recibido.
 - Voluntad: aumentar Voluntad no aumenta la duración de estados negativos y sí aumenta los tipos de daño definidos.
-- Vitalidad/Postura: todo impacto directo que aplica daño efectivo a Vitalidad aplica también presión de Postura, salvo excepción explícita; ambos valores se calculan por separado y no se convierten 1:1. Una acción puede presionar Postura sin dañar Vitalidad.
+- Vitalidad/Postura: todo daño directo efectivo a Vitalidad que no sea consecuencia de una ejecución genera también una reducción porcentual de Postura conforme a COMBAT-007 y a la regla normativa de la sección 24. No se equiparan puntos absolutos; la conversión es 1:1 por porcentaje de sus máximos. Una acción también puede generar presión independiente sin dañar Vitalidad, si su definición lo establece.
 - Recuperación: con menor proporción de Vitalidad, un enemigo no recupera Postura más rápido.
 - Muertebendita: ruptura de Postura y agotamiento de Vitalidad habilitan la condición de forma independiente.
 - Jefes: al cambiar de fase conservan exactamente el 40 % de Postura acumulada y no recuperan la barra de Vitalidad perdida.
@@ -1644,6 +1644,8 @@ Los presupuestos, ejemplos numéricos, frecuencia de estados en ventanas de 30/6
 
 
 ## 24. Regla normativa: conversión porcentual del daño directo a Vitalidad en Postura
+
+**Autoridad:** esta regla sustituye cualquier formulación anterior de este documento que niegue la conversión porcentual. En caso de contradicción, prevalece COMBAT-007 del registro `combat-design-decisions.md`.
 
 Durante el combate, todo daño directo efectivo que reduzca la Vitalidad del objetivo y que no sea consecuencia de una ejecución genera también una reducción de Postura. La reducción corresponde al mismo porcentaje de la Postura máxima que representa el daño efectivo respecto a la Vitalidad máxima total del objetivo:
 
