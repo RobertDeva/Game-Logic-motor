@@ -17,7 +17,7 @@ Las clases son elecciones permanentes durante la partida; no existe cambio de cl
 Clases iniciales y energías:
 - Guerrero: Aura; armas propias: mandoble, espada y escudo. Arma secundaria compartida: arco.
 - Espadachín Mágico: Maná; armas propias: estoques y espadas largas. Arma secundaria compartida: arco.
-- Segador: Prana; armas propias: katanas y guadañas. Arma secundaria compartida: arco.
+- Segador: Prana; armas propias: katanas y una hoz japonesa modular de doble configuración, utilizable como kama (combate cercano) y como kusarigama (combate extendido mediante cadena y peso). Arma secundaria compartida: arco.
 
 Las estadísticas y configuraciones de contenido deberán ser data-driven.
 
@@ -111,9 +111,11 @@ La segunda página muestra estas clases y armas:
 
 - Espadachín mágico: espada larga y estoque como armas de primer grupo.
 - Guerrero: mandoble, espada y escudo como armas de primer grupo.
-- Segador: katana y guadaña como armas de primer grupo.
+- Segador: katana y una hoz japonesa modular de doble configuración (kama/kusarigama) como armas de primer grupo.
 
 El arco es el arma secundaria común a las tres clases, según confirmación del creador.
+
+**Actualización de diseño posterior:** la referencia original a la guadaña del Segador queda sustituida por una única arma modular inspirada en la kama y la kusarigama, con dos configuraciones de combate: kama para enfrentamientos cercanos y kusarigama para alcance y control mediante cadena y peso. Ambas configuraciones se consideran estilos funcionales del mismo arma; el mecanismo físico de transformación, sus técnicas, parámetros y progresión específica quedan pendientes de diseño.
 
 ### Funciones descriptivas de las estadísticas
 
