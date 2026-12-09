@@ -184,6 +184,8 @@ Estos intervalos son objetivos de encuentro, no un multiplicador universal de da
 
 ## 7. Resistencias, vulnerabilidades e inmunidades
 
+La derivación de defensa plana y absorción desde atributos queda centralizada en [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md). Este documento conserva los perfiles de contenido y sus bandas de resistencia; la mitigación ordinaria efectiva por tipo respeta el límite común del 60 % descrito en esa especificación.
+
 La defensa plana y la resistencia porcentual siguen siendo etapas distintas. La resistencia total ordinaria se limita a **60 %**, conforme a la regla de diseño del proyecto; los escudos pueden tener una excepción explícita. Defensa no equivale a absorción.
 
 ### 7.1 Bandas de resistencia por tipo de daño
@@ -197,7 +199,7 @@ La defensa plana y la resistencia porcentual siguen siendo etapas distintas. La 
 | Resistencia extrema ordinaria | +55 % a +60 % |
 | Inmune | 100 % por regla explícita, no por acumulación porcentual |
 
-Una resistencia negativa representa vulnerabilidad porcentual y debe almacenarse de forma inequívoca como tal. El límite de 60 % se aplica a la resistencia ordinaria acumulada de equipo, estado y atributo; no impide una inmunidad explícita definida por diseño.
+Una resistencia negativa representa vulnerabilidad porcentual y debe almacenarse de forma inequívoca como tal. La resistencia ordinaria acumulada de equipo, estado y atributo se limita al 60 %. Además, al combinar resistencia y absorción ordinarias derivadas, de equipo y de estado, la mitigación combinada efectiva por tipo tampoco puede superar el 60 %. Esto no impide una inmunidad explícita definida por diseño.
 
 ### 7.2 Multiplicador de vulnerabilidad
 
