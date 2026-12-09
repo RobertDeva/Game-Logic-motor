@@ -85,3 +85,32 @@ public sealed class CombatImpactEventConsumer
         _sink.Publish(contract.Resolution);
     }
 }
+
+/// <summary>
+/// Explicit composition helper for the real consumers of resolved combat impacts.
+/// The runtime supplies the three sinks; no global service locator is used.
+/// </summary>
+public static class CombatImpactConsumerRegistration
+{
+    public static void Register(
+        CalculationCoordinator coordinator,
+        ICombatantCombatStateSink stateSink,
+        IMuertebenditaEligibilitySink eligibilitySink,
+        ICombatImpactEventSink eventSink)
+    {
+        ArgumentNullException.ThrowIfNull(coordinator);
+        ArgumentNullException.ThrowIfNull(stateSink);
+        ArgumentNullException.ThrowIfNull(eligibilitySink);
+        ArgumentNullException.ThrowIfNull(eventSink);
+
+        coordinator.RegisterConsumer(
+            CombatImpactResolutionCoordinator.CombatantStateProducerId,
+            new CombatantCombatStateConsumer(stateSink));
+        coordinator.RegisterConsumer(
+            CombatImpactResolutionCoordinator.CombatantStateProducerId,
+            new MuertebenditaEligibilityConsumer(eligibilitySink));
+        coordinator.RegisterConsumer(
+            CombatImpactResolutionCoordinator.ResolvedImpactProducerId,
+            new CombatImpactEventConsumer(eventSink));
+    }
+}
