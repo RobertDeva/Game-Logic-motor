@@ -152,9 +152,9 @@ Rango: índice estructural 100–200. No es porcentaje ni Postura adicional. Se 
 
 Matriz: Vitalidad Secundaria.
 
-`ReducciónPosturaBloqueada = 10 % × F(Vitalidad)`
+`ReducciónPosturaBloqueada = 10 % × F(Vitalidad) + 5 % × F(Fuerza)`
 
-Esta contribución se aplica **solo** a la presión postural física que ya fue asignada al receptor por el Modelo de Resonancia del Impacto, después de la respuesta estructural de Estabilidad. No modifica el daño directo a Vitalidad ni la conversión proporcional COMBAT-007; tampoco modifica la Postura máxima. Máximo: 10 % de reducción de la presión bloqueada. La separación permite que Estabilidad modele la respuesta estructural y que esta estadística represente la tolerancia final del receptor, sin alterar la regla 1:1 de daño directo a Vitalidad→Postura.
+Esta contribución se aplica **solo** a la presión postural física que ya fue asignada al receptor por el Modelo de Resonancia del Impacto, después de la respuesta estructural de Estabilidad. No modifica el daño directo a Vitalidad ni la conversión proporcional COMBAT-007; tampoco modifica la Postura máxima. Máximo: 15 % de reducción de la presión bloqueada. La separación permite que Estabilidad modele la respuesta estructural y que esta estadística represente la tolerancia final del receptor, sin alterar la regla 1:1 de daño directo a Vitalidad→Postura.
 
 ### 6.5 Potencia de ruptura
 
@@ -285,7 +285,7 @@ Velocidad y distancia son estadísticas distintas. La esquiva continúa sin i-fr
 |---|---|---|---:|
 | Velocidad de movimiento | Agilidad Principal | `4,0 m/s × (1 + 0,25 F(Agilidad))` | 4,0–5,0 m/s |
 | Velocidad de carrera | Agilidad Principal | `6,5 m/s × (1 + 0,25 F(Agilidad))` | 6,5–8,125 m/s |
-| Velocidad de esquiva | Agilidad Principal | `7,0 m/s × (1 + 0,30 F(Agilidad))` | 7,0–9,1 m/s |
+| Velocidad de esquiva | Agilidad Principal | `7,0 m/s × (1 + 0,20 F(Agilidad) + 0,10 F(Ruptura))` | 7,0–9,1 m/s |
 | Distancia de esquiva | Agilidad y Ruptura Principales | `2,5 m + 0,6 F(Agilidad) + 0,4 F(Ruptura)` | 2,5–3,5 m |
 | Velocidad de salto | Agilidad Principal | `4,95 m/s × (1 + 0,20 F(Agilidad))` | 4,95–5,94 m/s |
 | Altura de salto | Agilidad Principal | `V_salto² / (2 × 9,81 m/s²)` | 1,25–1,80 m |
@@ -484,15 +484,18 @@ Reglas:
 
 ## 16. Estado de implementación y siguientes tareas
 
-**Completado en esta tarea:** reconstrucción de la matriz y decisiones de referencia; selección de presupuestos y límites; definición de fórmulas; simulación analítica de extremos, clases iniciales, construcciones especializadas/equilibradas y encuentros representativos; documentación de las autoridades para evitar doble contabilización.
+**Completado en la fase de balance:** reconstrucción de la matriz y decisiones de referencia; selección de presupuestos y límites; definición de fórmulas; simulación analítica de extremos, clases iniciales, construcciones especializadas/equilibradas y encuentros representativos; documentación de autoridades para evitar doble contabilización.
 
-**No realizado ni afirmado:** no se modificó código C#; no se conectó el calculador central; no se ejecutó `dotnet test`; no se ha validado la simulación dentro del runtime ni mediante playtest.
+**Implementación iniciada:** el calculador central puro y sus pruebas unitarias están desarrollados en la rama `feature/derived-statistics-calculator-v1`. La implementación se describe en [derived-statistics-implementation-v1.md](derived-statistics-implementation-v1.md). El pipeline de integración continua está verificando el código; los consumidores todavía no han sido migrados.
+
+**No se considera completado:** integración de estadísticas con recursos, ofensiva, defensa, Resonancia, movimiento, carga, Artes, estados alterados y exploración; pruebas de integración; simulación de encuentros con equipamiento y contenido completo; playtest.
 
 Siguiente fase técnica:
-1. Implementar perfiles versionados de curvas y presupuestos en una política central pura.
-2. Añadir pruebas unitarias de todas las relaciones de la matriz, extremos y límites.
-3. Integrar la derivación con recursos, ofensiva, defensa, movimiento, carga, Artes y exploración.
-4. Añadir pruebas de integración para absorción y resistencia combinadas, presión de Postura y estadísticas de enemigos.
-5. Ejecutar simulaciones deterministas de encuentros con armas, armaduras, Artes, resistencias, errores defensivos y fases.
-6. Recalibrar únicamente presupuestos/curvas si las pruebas revelan problemas; no alterar la matriz sin una decisión de diseño.
+1. Completar Build y Test del calculador central en CI y corregir cualquier divergencia.
+2. Integrar defensa plana y absorción con el calculador defensivo, conservando el límite común del 60 %.
+3. Conectar Vitalidad máxima, Postura máxima y recuperación derivada a los recursos y al sistema temporal.
+4. Conectar Estabilidad, resistencia a ruptura y potencia de ruptura con Resonancia y el proceso de ejecución, sin duplicar responsabilidades.
+5. Integrar movilidad, carga, Artes, estados alterados y exploración.
+6. Añadir pruebas de integración para jugador, enemigo normal, élite y jefe.
+7. Recalibrar únicamente presupuestos/curvas si las pruebas revelan problemas; no alterar la matriz sin una decisión de diseño.
 

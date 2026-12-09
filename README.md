@@ -44,6 +44,7 @@ dotnet test --no-build
 
 ## Documentos de diseño
 
+- [Implementación del calculador central de estadísticas derivadas v1.0](docs/derived-statistics-implementation-v1.md): contrato, curva aislada, 54 salidas tipadas, trazabilidad de contribuciones y pruebas automatizadas.
 - [Balance matemático de atributos y estadísticas derivadas v1.0](docs/derived-statistics-balance-v1.md): baseline activo de fórmulas, presupuestos, límites y simulación analítica; conserva la matriz autoritativa y evita duplicar los calculadores de combate existentes.
 
 - [Propuesta de curvas y simulación de estadísticas derivadas](docs/derived-statistics-curve-proposal-and-simulation.md): perfil candidato de cinco tramos, validaciones matemáticas y simulación inicial de clases.
