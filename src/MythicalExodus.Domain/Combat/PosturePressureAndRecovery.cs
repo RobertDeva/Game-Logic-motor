@@ -90,6 +90,14 @@ public static class PostureRecoveryVitalityCurve
     }
 }
 
+public sealed record PostureRecoveryCalculationInput(
+    decimal CurrentTotalVitality,
+    decimal MaximumTotalVitality,
+    decimal MaximumPosture,
+    decimal BaseRecoveryPercentPerSecond,
+    decimal ElapsedSeconds,
+    bool PressureReceivedDuringInterval);
+
 public sealed record PostureRecoveryCalculationResult(
     decimal VitalityRatio,
     decimal VitalityRecoveryMultiplier,
