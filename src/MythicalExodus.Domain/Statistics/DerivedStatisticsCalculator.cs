@@ -68,6 +68,7 @@ public enum DerivedStatisticUnit
     EnergyUnits,
     DefensePoints,
     AbsorptionPercent,
+    ResistancePercent,
     PosturePoints,
     PercentPerSecond,
     StructuralIndex,
@@ -233,18 +234,30 @@ public sealed class DerivedStatisticsCalculator
         void AddFixed(DerivedStatisticId id, DerivedStatisticUnit unit, decimal value) =>
             values.Add(new DerivedStatisticValue(id, unit, value, value));
 
+        void AddReduction(DerivedStatisticId id, DerivedStatisticUnit unit, decimal baseValue,
+            CharacterAttribute attribute, AttributeInfluenceRole role, decimal maximumReduction)
+        {
+            var normalizedValue = normalized[attribute];
+            var appliedReduction = maximumReduction * normalizedValue;
+            var contribution = new DerivedAttributeContribution(
+                attribute, role, maximumReduction, normalizedValue, -appliedReduction);
+            values.Add(new DerivedStatisticValue(id, unit, baseValue, baseValue - appliedReduction, [contribution]));
+        }
+
         decimal F(CharacterAttribute attribute) => normalized[attribute];
 
         // Vitality: one dominant contribution and seven bounded secondary contributions.
+        var secondaryVitalityShare = 900m / 7m;
+        var finalSecondaryVitalityShare = 900m - (secondaryVitalityShare * 6m);
         Add(DerivedStatisticId.MaximumVitality, DerivedStatisticUnit.VitalityPoints, 500m,
             (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 3600m),
-            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 900m / 7m),
-            (CharacterAttribute.Agility, AttributeInfluenceRole.Secondary, 900m / 7m),
-            (CharacterAttribute.Endurance, AttributeInfluenceRole.Secondary, 900m / 7m),
-            (CharacterAttribute.Willpower, AttributeInfluenceRole.Secondary, 900m / 7m),
-            (CharacterAttribute.Rupture, AttributeInfluenceRole.Secondary, 900m / 7m),
-            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, 900m / 7m),
-            (CharacterAttribute.Harmony, AttributeInfluenceRole.Secondary, 900m / 7m));
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
+            (CharacterAttribute.Endurance, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
+            (CharacterAttribute.Rupture, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
+            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
+            (CharacterAttribute.Harmony, AttributeInfluenceRole.Secondary, finalSecondaryVitalityShare));
 
         Add(DerivedStatisticId.MaximumAura, DerivedStatisticUnit.EnergyUnits, 0m,
             (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 1000m),
@@ -312,7 +325,7 @@ public sealed class DerivedStatisticsCalculator
             (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 60m),
             (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 20m),
             (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, 20m));
-        Add(DerivedStatisticId.PostureBreakResistance, DerivedStatisticUnit.AbsorptionPercent, 0m,
+        Add(DerivedStatisticId.PostureBreakResistance, DerivedStatisticUnit.ResistancePercent, 0m,
             (CharacterAttribute.Vitality, AttributeInfluenceRole.Secondary, 10m),
             (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 5m));
         Add(DerivedStatisticId.PostureBreakPowerRating, DerivedStatisticUnit.RatingPoints, 100m,
@@ -358,10 +371,9 @@ public sealed class DerivedStatisticsCalculator
             (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 0.4m));
         Add(DerivedStatisticId.JumpSpeed, DerivedStatisticUnit.MetersPerSecond, 4.95m,
             (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 0.99m));
+        var jumpSpeed = values.Single(value => value.Id == DerivedStatisticId.JumpSpeed).Value;
         AddFixed(DerivedStatisticId.JumpHeight, DerivedStatisticUnit.Meters,
-            Math.Pow((double)values.Single(value => value.Id == DerivedStatisticId.JumpSpeed).Value, 2d) is var jumpVelocitySquared
-                ? (decimal)(jumpVelocitySquared / (2d * (double)GravityMetersPerSecondSquared))
-                : 0m);
+            (jumpSpeed * jumpSpeed) / (2m * GravityMetersPerSecondSquared));
 
         Add(DerivedStatisticId.AttackSpeedMultiplier, DerivedStatisticUnit.Multiplier, 1m,
             (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 0.25m),
@@ -397,13 +409,13 @@ public sealed class DerivedStatisticsCalculator
             (CharacterAttribute.Strength, AttributeInfluenceRole.Principal, 20m));
 
         // Willpower's universal damage contribution remains owned by OffensiveDamageCalculator.
-        var universalWillpowerDamage = 1m + (MaximumWillpowerDamageBonus * F(CharacterAttribute.Willpower));
+        // ArtPowerMultiplier intentionally excludes it to prevent applying the same bonus twice.
+        _ = MaximumWillpowerDamageBonus;
         AddFixed(DerivedStatisticId.ArtPowerMultiplier,
             DerivedStatisticUnit.Multiplier,
-            (1m + (0.20m * F(CharacterAttribute.Strength)) + (0.20m * F(CharacterAttribute.Harmony))) *
-            universalWillpowerDamage);
-        Add(DerivedStatisticId.ArtEnergyCostMultiplier, DerivedStatisticUnit.Multiplier, 1m,
-            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Principal, -0.20m));
+            1m + (0.20m * F(CharacterAttribute.Strength)) + (0.20m * F(CharacterAttribute.Harmony)));
+        AddReduction(DerivedStatisticId.ArtEnergyCostMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            CharacterAttribute.Dexterity, AttributeInfluenceRole.Principal, 0.20m);
         Add(DerivedStatisticId.SpecialEffectPowerMultiplier, DerivedStatisticUnit.Multiplier, 1m,
             (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 0.25m),
             (CharacterAttribute.Harmony, AttributeInfluenceRole.Principal, 0.25m));
