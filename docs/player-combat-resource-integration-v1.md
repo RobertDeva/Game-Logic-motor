@@ -1,6 +1,6 @@
 # Integración de recursos de combate del jugador — v1.0
 
-**Estado:** Implementación inicial integrada en rama de trabajo; validación CI pendiente.  
+**Estado:** Implementación inicial integrada en `main`; PR #3 fusionada y CI de PR y post-merge superadas.  
 **Alcance:** Vitalidad máxima, Postura máxima y tasa base de recuperación de Postura.
 
 ## Autoridad de los valores
@@ -42,6 +42,10 @@ La integración no introduce regeneración pasiva de Vitalidad ni de energías. 
 - `CombatantResourceState` / `VitalityTrack` / `ResourcePool`: conservan el estado actual e inmutable de los recursos.
 - `DerivedPostureRecoveryCalculator`: adapta las unidades derivadas y delega la regla temporal.
 - `PostureRecoveryCalculator` y `PostureRecoveryApplier`: conservan cálculo y aplicación de recuperación.
+
+## Validación
+
+La PR #3 fue fusionada en `main`. Los workflows de CI de la PR y post-merge finalizaron correctamente con Restore, Build y Test satisfactorios. Las pruebas cubren inicialización desde snapshot, perfiles extremos, validación/conversión de unidad, recuperación máxima, penalización compuesta por Vitalidad y recuperación bajo presión.
 
 ## Fuera de alcance
 
