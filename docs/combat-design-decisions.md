@@ -564,7 +564,7 @@ La regla define el comportamiento funcional deseado y no afirma por sí sola que
 |---|---|
 | Daño directo a Vitalidad reflejado porcentualmente en Postura, salvo ejecución | Definido en COMBAT-007; documentación matemática y validación alineadas |
 | Detección/resolución de fuentes de daño e interacciones físicas sin daño | Definido en COMBAT-008; contrato neutral e integración pendientes |
-| Daño por caída | Umbral de 9 m aprobado; daño proporcional al exceso de altura y modificado únicamente por el peso (más peso, más daño); escala numérica y fórmula exacta pendientes |\n| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
+| Daño por caída | Definido en COMBAT-008: 9 m de umbral; daño lineal por exceso de altura y peso relativo; coeficiente inicial de 1 % de Vitalidad máxima por metro sobre el umbral al peso de referencia; máximo 100 % de Vitalidad máxima por caída |\n| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
 | Bloqueo perfecto duplicado en dos resolutores | Diseño arquitectónico resuelto: un único coordinador; consolidación/refactorización del código pendiente |
 | Bloqueo perfecto aplicable a cualquier ataque | Resuelto: tajos (verticales, horizontales y diagonales) y estocadas; todas las armas |
 | Capacidad técnica del defensor altera la redirección | Resuelto: no influye |
@@ -631,7 +631,29 @@ La caída se trata como un fenómeno ambiental capaz de producir daño, no como 
 - **Modificador por peso:** el peso del personaje es el único modificador que puede alterar el daño por caída. A mayor peso, mayor daño; a menor peso, menor daño.
 - No se aplican modificadores por atributos, armadura, resistencia, tipo de superficie u otras condiciones dentro de esta regla.
 
-La relación funcional aprobada es proporcional al exceso de altura sobre el umbral y aumenta con el peso del personaje. La escala numérica, la unidad de referencia del peso y la fórmula exacta que convierta ambos factores en daño siguen pendientes de definición; no deben inventarse ni asumirse como parte de esta aprobación.
+### Modelo cuantitativo inicial
+
+Para convertir la regla proporcional en una fórmula utilizable y fácil de calibrar, se adopta como punto de partida:
+
+\\[
+D_V = V_{\\max} \\cdot \\min\\left(1,\\; 0{,}01 \\cdot \\max(0,H-9) \\cdot \\frac{W}{W_{ref}}\\right)
+\\]
+
+Donde:
+
+- \\(D_V\\): daño a Vitalidad causado por la caída.
+- \\(V_{\\max}\\): Vitalidad máxima total del personaje.
+- \\(H\\): altura vertical de la caída, en metros, medida entre el punto desde el que comienza la caída y el punto de aterrizaje.
+- \\(W\\): peso efectivo del personaje en el momento de la caída.
+- \\(W_{ref}\\): peso de referencia definido por los datos de balance del personaje/arquetipo; representa el factor de peso neutro y evita que la fórmula dependa de una unidad arbitraria.
+- \\(0{,}01\\): coeficiente inicial: por cada metro completo de caída por encima de 9 m, el daño equivale al 1 % de la Vitalidad máxima cuando el peso coincide con el de referencia.
+- El límite de 1 dentro de la fórmula impide que el daño de una sola caída supere la Vitalidad máxima disponible.
+
+La fórmula conserva una proporcionalidad lineal respecto al exceso de altura y al peso. Por ejemplo, con peso de referencia, una caída de 10 m causa inicialmente un 1 % de Vitalidad máxima; una de 19 m, un 10 %. Si el peso es un 20 % superior al de referencia, el daño también aumenta un 20 %.
+
+El peso es el único modificador de esta regla. No se aplican ajustes por atributos, armadura, resistencia, tipo de superficie ni otros factores. El daño se resuelve al aterrizar, una sola vez por evento de caída; no se acumula repetidamente durante la caída ni por cada contacto físico intermedio.
+
+El coeficiente del 1 % por metro y el peso de referencia quedan establecidos como valores iniciales de balance, sujetos a calibración mediante pruebas de juego sin cambiar la estructura proporcional aprobada.
 
 
 ### Separación de responsabilidades
