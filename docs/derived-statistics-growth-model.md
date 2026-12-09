@@ -1,7 +1,7 @@
 # Modelo de crecimiento de atributos y estadísticas derivadas
 
 **Proyecto:** Mythical Exodus  
-**Estado:** especificación en evolución. Contiene valores base establecidos, una curva matemática definida en una etapa anterior y una arquitectura posterior de soft caps propuesta que todavía requiere fórmula y simulación.  
+**Estado:** documento histórico de decisiones y evolución. El baseline matemático activo, con presupuestos, límites y simulación, está consolidado en [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md). Las cifras provisionales de este documento se conservan como historial y no deben usarse como parámetros activos cuando difieran del baseline v1.0.  
 **Fuentes de diseño:** documentos conversacionales «Diseño del núcleo lógico» actualizados el 27 de noviembre de 2026.  
 **Propósito:** consolidar las decisiones recuperadas sin convertir propuestas de balance en reglas aprobadas ni completar con suposiciones los datos que las fuentes no muestran.
 
