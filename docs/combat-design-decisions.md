@@ -504,11 +504,49 @@ La fórmula define el comportamiento deseado; no afirma que el cálculo esté im
 
 ---
 
+## Decisión COMBAT-007 — Conversión porcentual del daño directo a Vitalidad en Postura
+
+**Estado:** Aprobada por el usuario  
+**Fecha:** 2026-12-09
+
+### Regla
+
+Durante el combate, cada daño directo efectivo que reduzca la Vitalidad de un combatiente —jugador o enemigo— y que no sea consecuencia de una ejecución se refleja también en su Postura.
+
+La reducción de Postura corresponde al mismo porcentaje de la Postura máxima que representa el daño efectivo recibido respecto a la Vitalidad máxima del objetivo:
+
+\[
+\Delta P = P_{\max}\cdot\frac{D_V}{V_{\max}}
+\]
+
+Donde:
+- \(\Delta P\): reducción de Postura derivada del daño directo.
+- \(P_{\max}\): Postura máxima del objetivo.
+- \(D_V\): daño directo efectivo aplicado a Vitalidad.
+- \(V_{\max}\): Vitalidad máxima total del objetivo.
+
+Por tanto, perder un 5 % de la Vitalidad máxima por daño directo produce una reducción equivalente al 5 % de la Postura máxima. Los puntos absolutos de Vitalidad y Postura no se equiparan: la correspondencia es porcentual.
+
+### Exclusiones y coexistencia con otras fuentes de presión
+
+- El daño a Vitalidad que sea consecuencia de una ejecución no genera esta reducción derivada de Postura.
+- Esta regla se refiere al daño directo durante el combate; no convierte automáticamente daño periódico, ambiental o pasivo en presión de Postura.
+- Una acción puede aplicar presión de Postura por una causa independiente aunque no reduzca Vitalidad, si su definición así lo establece.
+- La presión independiente de una acción y la reducción derivada del daño directo deben resolverse sin duplicar dos veces la misma contribución.
+
+### Consecuencia documental
+
+Esta decisión aclara la relación porcentual entre ambos valores y prevalece sobre formulaciones anteriores que indiquen que el daño directo a Vitalidad no se convierte en presión 1:1. Los informes de validación describen y verifican esta regla; no pueden sustituirla por una interpretación distinta.
+
+La regla define el comportamiento funcional deseado y no afirma por sí sola que la conversión esté implementada en el código.
+
+---
+
 ## Registro de divergencias resueltas y pendientes
 
 | Tema | Estado tras esta revisión |
 |---|---|
-| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
+| Daño directo a Vitalidad reflejado porcentualmente en Postura, salvo ejecución | Definido en COMBAT-007; documentación matemática y validación alineadas |\n| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
 | Bloqueo perfecto duplicado en dos resolutores | Regla funcional unificada; revisar y consolidar responsabilidades en código |
 | Bloqueo perfecto aplicable a cualquier ataque | Resuelto: tajos (verticales, horizontales y diagonales) y estocadas; todas las armas |
 | Capacidad técnica del defensor altera la redirección | Resuelto: no influye |
