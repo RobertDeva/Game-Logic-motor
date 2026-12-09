@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Versión:** 1.0 — propuesta matemática de referencia para simulación  
-**Estado:** calculadoras puras de dominio implementadas y pruebas unitarias añadidas; integración con el pipeline de acciones, estado temporal persistente y calibración jugable pendientes.  
+**Estado:** el cálculo de Resonancia está integrado en el flujo central de impactos mediante `CombatImpactResolutionCoordinator`, con pruebas de integración. La persistencia/descarga temporal de Deuda de Impacto y la calibración jugable siguen pendientes.  
 **Autoría matemática:** modelo diseñado para el proyecto a partir de sus reglas funcionales.  
 **Autoridad:** este documento sustituye las fórmulas genéricas anteriores de presión por bloqueo de `combat-mathematical-model.md` (§§ 8–9) y `posture-pressure-and-recovery.md`. Las reglas funcionales confirmadas prevalecen sobre cualquier parámetro de esta propuesta.
 
@@ -281,7 +281,7 @@ Pruebas unitarias añadidas para las propiedades marcadas con ✓. La validació
 2. ✓ Estabilidad por debajo, en y por encima de referencia; barrido completo de extremos sigue pendiente.
 3. Equipamiento ligero, arma de bloqueo, escudo y configuraciones defensivas mixtas (pendiente de perfiles de contenido).
 4. ✓ Bloqueo normal, bloqueo perfecto del jugador y bloqueo perfecto enemigo.
-5. ✓ Conversión directa 1:1 por daño efectivo y composición matemática de un impacto mixto; integración del pipeline para ataques físicos puros, elementales puros y mixtos pendiente.
+5. ✓ Conversión directa 1:1 por daño efectivo y composición matemática de un impacto mixto; el pipeline de ataques físicos, elementales y mixtos está implementado en `CombatImpactResolutionCoordinator`, aunque requiere ampliar cobertura de casos límite.
 6. ✓ Acumulación y descarga matemática de Deuda; secuencias temporales integradas pendientes.
 7. Objetivos con Postura máxima pequeña y grande, incluidos los perfiles de jefes y colosos (pendiente de integración con recursos reales).
 8. Ataques cuyo daño físico potencial sea cero, para verificar que la presión por bloqueo también sea cero.
@@ -301,8 +301,8 @@ Registrar por impacto: daño físico potencial, firma del movimiento, Ruptura, E
 - No concede a los enemigos inmunidad al bloqueo perfecto del jugador.
 - No introduce multiplicadores de jefe ocultos: los jefes usan perfiles y estadísticas de su escala.
 - No declara calibrado el balance final sin la batería de pruebas jugables.
-- Las calculadoras puras ya están implementadas en C#: ImpactResonanceCalculator y VitalityPostureConversionCalculator. Todavía no están conectadas al pipeline de acciones ni al estado persistente del combatiente.
+- `ImpactResonanceCalculator` y `VitalityPostureConversionCalculator` están conectadas al flujo de impactos mediante `CombatImpactResolutionCoordinator`. La integración con el almacenamiento temporal del combatiente y el reloj de simulación para descargar Deuda sigue pendiente.
 
 ## 13. Decisión de diseño recomendada
 
-Adoptar el Modelo de Resonancia del Impacto como especificación matemática de referencia del sistema de Postura. Las calculadoras puras ya están incorporadas al dominio. Mantener \(\alpha=0.85\), \(\nu=1.35\) y \(\lambda=0.60\) como parámetros iniciales de simulación; ajustar \(D_{ref}\), \(P_{ref}\), referencias derivadas y dinámica de Deuda con la batería completa antes de fijar el balance de producción.
+Adoptar el Modelo de Resonancia del Impacto como especificación matemática de referencia del sistema de Postura. El modelo ya está integrado en el coordinador central de impactos. Mantener \(\alpha=0.85\), \(\nu=1.35\) y \(\lambda=0.60\) como parámetros iniciales de simulación; ajustar \(D_{ref}\), \(P_{ref}\), referencias derivadas y dinámica de Deuda con la batería completa antes de fijar el balance de producción.
