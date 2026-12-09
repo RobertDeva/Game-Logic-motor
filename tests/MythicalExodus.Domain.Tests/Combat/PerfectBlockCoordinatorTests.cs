@@ -41,8 +41,8 @@ public sealed class PerfectBlockCoordinatorTests
         Assert.Equal(10m, result.Value.Resonance.DefenderAssignedPressure);
         Assert.Equal(90m, result.Value.Resonance.AttackerAssignedPressure);
         Assert.Equal(0m, result.Value.Resonance.DiscardedPressure);
-        Assert.Equal(100m, defender.Posture.Current);
-        Assert.Equal(100m, attacker.Posture.Current);
+        Assert.Equal(0m, defender.Posture.Current);
+        Assert.Equal(0m, attacker.Posture.Current);
     }
 
     [Fact]
