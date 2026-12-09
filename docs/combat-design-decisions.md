@@ -564,7 +564,7 @@ La regla define el comportamiento funcional deseado y no afirma por sí sola que
 |---|---|
 | Daño directo a Vitalidad reflejado porcentualmente en Postura, salvo ejecución | Definido en COMBAT-007; documentación matemática y validación alineadas |
 | Detección/resolución de fuentes de daño e interacciones físicas sin daño | Definido en COMBAT-008; contrato neutral e integración pendientes |
-| Daño por caída | Definido en COMBAT-008: 9 m de umbral; daño lineal por exceso de altura y peso relativo; coeficiente inicial de 1 % de Vitalidad máxima por metro sobre el umbral al peso de referencia; máximo 100 % de Vitalidad máxima por caída |\n| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
+| Daño por caída | Definido en COMBAT-008: 9 m de umbral; daño lineal por exceso de altura y peso relativo; coeficiente inicial de 1 % de Vitalidad máxima por metro sobre el umbral al peso de referencia; al alcanzar el 100 % de Vitalidad máxima causa muerte permanente, independientemente de las barras |\n| Recuperación bajo presión calculada como 10 % de la normal | Resuelto: comportamiento aprobado, no divergencia |
 | Bloqueo perfecto duplicado en dos resolutores | Diseño arquitectónico resuelto: un único coordinador; consolidación/refactorización del código pendiente |
 | Bloqueo perfecto aplicable a cualquier ataque | Resuelto: tajos (verticales, horizontales y diagonales) y estocadas; todas las armas |
 | Capacidad técnica del defensor altera la redirección | Resuelto: no influye |
@@ -636,7 +636,7 @@ La caída se trata como un fenómeno ambiental capaz de producir daño, no como 
 Para convertir la regla proporcional en una fórmula utilizable y fácil de calibrar, se adopta como punto de partida:
 
 \\[
-D_V = V_{\\max} \\cdot \\min\\left(1,\\; 0{,}01 \\cdot \\max(0,H-9) \\cdot \\frac{W}{W_{ref}}\\right)
+D_V = V_{\\max} \\cdot 0{,}01 \\cdot \\max(0,H-9) \\cdot \\frac{W}{W_{ref}}
 \\]
 
 Donde:
@@ -647,11 +647,30 @@ Donde:
 - \\(W\\): peso efectivo del personaje en el momento de la caída.
 - \\(W_{ref}\\): peso de referencia definido por los datos de balance del personaje/arquetipo; representa el factor de peso neutro y evita que la fórmula dependa de una unidad arbitraria.
 - \\(0{,}01\\): coeficiente inicial: por cada metro completo de caída por encima de 9 m, el daño equivale al 1 % de la Vitalidad máxima cuando el peso coincide con el de referencia.
-- El límite de 1 dentro de la fórmula impide que el daño de una sola caída supere la Vitalidad máxima disponible.
+- La fórmula no limita el daño al 100 % de la Vitalidad máxima: superar ese valor activa la regla de muerte permanente por caída.
 
 La fórmula conserva una proporcionalidad lineal respecto al exceso de altura y al peso. Por ejemplo, con peso de referencia, una caída de 10 m causa inicialmente un 1 % de Vitalidad máxima; una de 19 m, un 10 %. Si el peso es un 20 % superior al de referencia, el daño también aumenta un 20 %.
 
 El peso es el único modificador de esta regla. No se aplican ajustes por atributos, armadura, resistencia, tipo de superficie ni otros factores. El daño se resuelve al aterrizar, una sola vez por evento de caída; no se acumula repetidamente durante la caída ni por cada contacto físico intermedio.
+
+### Muerte permanente por caída
+
+Una caída de altura considerable puede matar permanentemente al jugador o a un enemigo. Se considera letal cuando el daño calculado por la fórmula alcanza o supera la Vitalidad máxima total de la entidad:
+
+\\[
+D_V \\geq V_{\\max}
+\\]
+
+Esta condición se evalúa contra la Vitalidad máxima total, no contra una sola barra ni contra la Vitalidad restante de una fase. Por tanto:
+
+- Las barras múltiples de Vitalidad de enemigos resistentes y jefes no protegen frente a una caída letal.
+- La muerte por caída no se limita a agotar una barra ni activa una transición a otra barra o fase.
+- La muerte es permanente y no puede evitarse mediante resurrección o recuperación ordinaria.
+- La condición se aplica tanto al jugador como a los enemigos.
+
+Con el peso de referencia, el coeficiente inicial del 1 % por metro hace que una caída de 109 m alcance el umbral letal (100 m por encima del umbral de 9 m). Un peso superior alcanza ese umbral desde una altura menor; uno inferior, desde una mayor.
+
+La altura exacta de letalidad no es un umbral universal independiente del peso: resulta de la fórmula y del peso efectivo de la entidad.
 
 El coeficiente del 1 % por metro y el peso de referencia quedan establecidos como valores iniciales de balance, sujetos a calibración mediante pruebas de juego sin cambiar la estructura proporcional aprobada.
 
