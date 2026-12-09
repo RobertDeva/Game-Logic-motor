@@ -73,6 +73,7 @@ dotnet test --no-build
 
 - [Calculadora de Resonancia del Impacto](src/MythicalExodus.Domain/Combat/ImpactResonanceCalculator.cs): cálculo puro de colisión, absorción estructural, distribución de bloqueo y Deuda de Impacto.
 - [Conversión Vitalidad→Postura](src/MythicalExodus.Domain/Combat/VitalityPostureConversionCalculator.cs): conversión proporcional 1:1 por porcentaje de Vitalidad máxima perdida.
+- [Composición de presión postural](src/MythicalExodus.Domain/Combat/CombatPosturePressureComposer.cs): combina el canal de daño directo efectivo a Vitalidad y el canal físico bloqueado; el coordinador central lo invoca una sola vez.
 
 ## Documento rector
 
