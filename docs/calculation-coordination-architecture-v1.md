@@ -13,7 +13,7 @@ Separar cuatro responsabilidades:
 3. **Contratos de consumidores:** exponen resultados inmutables, tipados y versionados.
 4. **Consumidores:** reciben únicamente el contrato para el que fueron registrados y ejecutan su responsabilidad.
 
-El coordinador no contiene fórmulas de daño, resistencia, postura, movilidad ni estadísticas. Tampoco muta directamente el estado de personajes.
+El coordinador no contiene fórmulas de daño, resistencia, postura, movilidad ni estadísticas. Tampoco muta directamente el estado de personajes. Los calculadores ofensivo, defensivo, de resonancia, presión/recuperación de Postura, conversión Vitalidad-Postura, afinidad energética y resolución de desvío perfecto ya exponen la interfaz de módulo tipado.
 
 ## 2. Capas y dependencias
 
@@ -33,7 +33,11 @@ Domain
     ├── OffensiveDamageCalculator
     ├── DefensiveDamageCalculator
     ├── ImpactResonanceCalculator
+    ├── PosturePressureCalculator
     ├── VitalityPostureConversionCalculator
+    ├── PostureRecoveryCalculator
+    ├── EnergyAffinityResolver
+    ├── PerfectDeflectResolver
     └── demás módulos especializados
   Contracts
     ├── ICalculationConsumerContract
