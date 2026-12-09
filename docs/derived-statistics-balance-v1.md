@@ -356,7 +356,7 @@ La carga no reduce directamente el daño, defensa numérica, absorción, potenci
 
 La eficacia de Artes reduce el coste energético, no aumenta simultáneamente el daño. Voluntad no se duplica dentro de la potencia de Artes: su contribución al daño se realiza una sola vez mediante el multiplicador universal. Los límites de duración de cada efecto siguen siendo datos de contenido.
 
-Voluntad también reduce la duración de estados negativos recibidos según el modelo de combate. Se conserva esa regla independiente, con suelo de duración configurado por el estado; no se usa el multiplicador de duración de efectos aplicados para acortar estados recibidos.
+Voluntad también reduce la duración de estados negativos recibidos, como establece el modelo de combate: `DuracionNegativaRecibida = DuracionBase × (1 - 0,20 F(Voluntad))`, antes de otros modificadores explícitos. La reducción máxima por Voluntad es 20 % y nunca deja la duración por debajo del 80 % de su valor base. No se usa el multiplicador de duración de efectos aplicados para acortar estados recibidos.
 
 ## 13. Exploración, descubrimiento y recolección
 
