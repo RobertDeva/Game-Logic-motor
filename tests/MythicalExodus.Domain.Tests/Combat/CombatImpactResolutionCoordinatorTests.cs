@@ -109,6 +109,10 @@ public sealed class CombatImpactResolutionCoordinatorTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(162m, result.Value.DamageAfterActionCap);
+        Assert.Equal(10m, result.Value.Defense!.Components[0].DerivedFlatDefense);
+        Assert.Equal(0.15m, result.Value.Defense.Components[0].DerivedAbsorption);
+        Assert.Equal(5m, result.Value.Defense.Components[1].DerivedFlatDefense);
+        Assert.Equal(0.10m, result.Value.Defense.Components[1].DerivedAbsorption);
         Assert.Equal(838m, result.Value.DefenderImpact.State.Vitality.CurrentBar!.Current);
         Assert.Equal(16.2m, result.Value.DefenderDirectPosturePressure);
         Assert.Equal(16.2m, result.Value.DefenderImpact.PosturePressureApplied);
