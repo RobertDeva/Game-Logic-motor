@@ -63,7 +63,8 @@ public sealed class CombatDamageCalculationCoordinator
         var defensiveInput = new DefensiveDamageCalculationInput(
             request.DefenderAttributes,
             incoming,
-            request.ResistanceProfiles);
+            request.ResistanceProfiles,
+            request.DerivedDefenseStatistics);
 
         var defensiveResult = _defensiveCalculator.Calculate(defensiveInput);
 
