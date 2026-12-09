@@ -24,21 +24,21 @@ public abstract record DerivedStatisticsConsumerContract : IDerivedStatisticsCon
 /// </summary>
 public readonly record struct DerivedValue<TUnit>(decimal Value);
 
-public readonly struct VitalityPointsUnit;
-public readonly struct EnergyUnitsUnit;
-public readonly struct DefensePointsUnit;
-public readonly struct AbsorptionPercentUnit;
-public readonly struct ResistanceFractionUnit;
-public readonly struct PosturePointsUnit;
-public readonly struct PercentPerSecondUnit;
-public readonly struct StructuralIndexUnit;
-public readonly struct RatingPointsUnit;
-public readonly struct ResistanceRatingUnit;
-public readonly struct BuildUpRatingUnit;
-public readonly struct MetersPerSecondUnit;
-public readonly struct MetersUnit;
-public readonly struct MultiplierUnit;
-public readonly struct CapacityUnitsUnit;
+public readonly record struct VitalityPointsUnit;
+public readonly record struct EnergyUnitsUnit;
+public readonly record struct DefensePointsUnit;
+public readonly record struct AbsorptionPercentUnit;
+public readonly record struct ResistanceFractionUnit;
+public readonly record struct PosturePointsUnit;
+public readonly record struct PercentPerSecondUnit;
+public readonly record struct StructuralIndexUnit;
+public readonly record struct RatingPointsUnit;
+public readonly record struct ResistanceRatingUnit;
+public readonly record struct BuildUpRatingUnit;
+public readonly record struct MetersPerSecondUnit;
+public readonly record struct MetersUnit;
+public readonly record struct MultiplierUnit;
+public readonly record struct CapacityUnitsUnit;
 
 /// <summary>
 /// Resource and energy-capacity inputs. These values define maxima and base recovery;
