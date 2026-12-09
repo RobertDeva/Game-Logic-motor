@@ -35,6 +35,49 @@ public enum CombatDefenseResponse
 }
 
 /// <summary>
+/// One content-defined damage component. Physical classification controls the
+/// block/resonance route; optional energy metadata enables the directed affinity matrix.
+/// </summary>
+public sealed record CombatAttackDamageComponent
+{
+    public CombatAttackDamageComponent(
+        DamageTypeId damageType,
+        OffensiveDamageComponentDefinition definition,
+        bool isPhysical = false,
+        EnergyType? attackerEnergy = null,
+        EnergyType? defenderEnergy = null,
+        bool criticalHitConfirmed = false,
+        bool isContextualCounterattack = false)
+    {
+        if (!damageType.IsValid)
+            throw new ArgumentException("A valid damage type is required.", nameof(damageType));
+        if (attackerEnergy.HasValue != defenderEnergy.HasValue)
+            throw new ArgumentException("Both attacker and defender energy types must be supplied together.");
+        if (attackerEnergy.HasValue &&
+            (!Enum.IsDefined(attackerEnergy.Value) || !Enum.IsDefined(defenderEnergy!.Value)))
+            throw new ArgumentOutOfRangeException(nameof(attackerEnergy), "Energy affinity types must be defined.");
+
+        Definition = definition ?? throw new ArgumentNullException(nameof(definition));
+        DamageType = damageType;
+        IsPhysical = isPhysical;
+        AttackerEnergy = attackerEnergy;
+        DefenderEnergy = defenderEnergy;
+        CriticalHitConfirmed = criticalHitConfirmed;
+        IsContextualCounterattack = isContextualCounterattack;
+    }
+
+    public DamageTypeId DamageType { get; }
+    public OffensiveDamageComponentDefinition Definition { get; }
+    public bool IsPhysical { get; }
+    public EnergyType? AttackerEnergy { get; }
+    public EnergyType? DefenderEnergy { get; }
+    /// <summary>Set only after an upstream critical-chance resolver has confirmed the hit.</summary>
+    public bool CriticalHitConfirmed { get; }
+    /// <summary>Set only after the contextual counterattack window has been validated.</summary>
+    public bool IsContextualCounterattack { get; }
+}
+
+/// <summary>
 /// Content-declared response permissions for one attack definition. Perfect block
 /// is restricted to slashes and thrusts by COMBAT-002; sweeps, grabs and area
 /// attacks cannot be blocked under COMBAT-004.
