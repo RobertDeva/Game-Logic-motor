@@ -152,9 +152,9 @@ Rango: índice estructural 100–200. No es porcentaje ni Postura adicional. Se 
 
 Matriz: Vitalidad Secundaria.
 
-`ReducciónPosturaBloqueada = 10 % × F(Vitalidad)`
+`ReducciónPosturaBloqueada = 10 % × F(Vitalidad) + 5 % × F(Fuerza)`
 
-Esta contribución se aplica **solo** a la presión postural física que ya fue asignada al receptor por el Modelo de Resonancia del Impacto, después de la respuesta estructural de Estabilidad. No modifica el daño directo a Vitalidad ni la conversión proporcional COMBAT-007; tampoco modifica la Postura máxima. Máximo: 10 % de reducción de la presión bloqueada. La separación permite que Estabilidad modele la respuesta estructural y que esta estadística represente la tolerancia final del receptor, sin alterar la regla 1:1 de daño directo a Vitalidad→Postura.
+Esta contribución se aplica **solo** a la presión postural física que ya fue asignada al receptor por el Modelo de Resonancia del Impacto, después de la respuesta estructural de Estabilidad. No modifica el daño directo a Vitalidad ni la conversión proporcional COMBAT-007; tampoco modifica la Postura máxima. Máximo: 15 % de reducción de la presión bloqueada. La separación permite que Estabilidad modele la respuesta estructural y que esta estadística represente la tolerancia final del receptor, sin alterar la regla 1:1 de daño directo a Vitalidad→Postura.
 
 ### 6.5 Potencia de ruptura
 
