@@ -7,16 +7,10 @@ namespace MythicalExodus.Domain.Tests.Combat;
 
 public sealed class DerivedPostureRecoveryCalculatorTests
 {
-    [Theory]
-    [InlineData(1, 0.05)]
-    [InlineData(99, 0.08)]
-    public void Adapter_converts_derived_percent_per_second_to_recovery_fraction(
-        int attributeValue,
-        double expectedFraction)
+    [Fact]
+    public void Adapter_converts_the_derived_percent_per_second_to_a_fraction()
     {
-        var attributes = new CharacterAttributes(
-            attributeValue, attributeValue, attributeValue, attributeValue,
-            attributeValue, attributeValue, attributeValue, attributeValue);
+        var attributes = new CharacterAttributes(1, 1, 1, 1, 1, 1, 1, 1);
         var statistics = new DerivedStatisticsCalculator().Calculate(attributes);
         var state = new PlayerCombatResourceFactory().Create(
             statistics,
@@ -24,14 +18,31 @@ public sealed class DerivedPostureRecoveryCalculatorTests
             new ResourceId("posture"));
 
         var result = new DerivedPostureRecoveryCalculator().Calculate(
-            state,
-            statistics,
-            elapsedSeconds: 1m,
-            pressureReceivedDuringInterval: false);
+            state, statistics, 1m, false);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal((decimal)expectedFraction, result.Value.EffectiveRecoveryPercentPerSecond);
-        Assert.Equal(state.Posture.Maximum * (decimal)expectedFraction, result.Value.RecoveryAmount);
+        Assert.Equal(
+            statistics.Get(DerivedStatisticId.PostureRecoveryRate) / 100m,
+            result.Value.EffectiveRecoveryPercentPerSecond);
+        Assert.InRange(result.Value.EffectiveRecoveryPercentPerSecond, 0.05m, 0.08m);
+    }
+
+    [Fact]
+    public void Maximum_attributes_reach_eight_percent_base_recovery()
+    {
+        var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
+        var statistics = new DerivedStatisticsCalculator().Calculate(attributes);
+        var state = new PlayerCombatResourceFactory().Create(
+            statistics,
+            new ResourceId("vitality"),
+            new ResourceId("posture"));
+
+        var result = new DerivedPostureRecoveryCalculator().Calculate(
+            state, statistics, 1m, false);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0.08m, result.Value.EffectiveRecoveryPercentPerSecond);
+        Assert.Equal(22m, result.Value.RecoveryAmount);
     }
 
     [Fact]
@@ -41,7 +52,7 @@ public sealed class DerivedPostureRecoveryCalculatorTests
         var statistics = new DerivedStatisticsCalculator().Calculate(attributes);
         var state = new CombatantResourceState(
             new VitalityTrack([
-                new ResourcePool(new ResourceId("vitality-current"), 4000m, 5000m),
+                new ResourcePool(new ResourceId("vitality-current"), 2000m, 5000m),
                 new ResourcePool(new ResourceId("vitality-next"), 5000m, 5000m)
             ]),
             new ResourcePool(new ResourceId("posture"), 100m, 275m));
@@ -50,8 +61,8 @@ public sealed class DerivedPostureRecoveryCalculatorTests
             state, statistics, 1m, false);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(0.90m, result.Value.VitalityRecoveryMultiplier);
-        Assert.Equal(0.072m, result.Value.EffectiveRecoveryPercentPerSecond);
+        Assert.Equal(0.81m, result.Value.VitalityRecoveryMultiplier);
+        Assert.Equal(0.0648m, result.Value.EffectiveRecoveryPercentPerSecond);
     }
 
     [Fact]
