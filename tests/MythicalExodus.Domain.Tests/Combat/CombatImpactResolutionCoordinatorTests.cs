@@ -31,7 +31,7 @@ public sealed class CombatImpactResolutionCoordinatorTests
         bool hasShield = false,
         decimal impactDebt = 0m) =>
         new(
-            new EntityId(id),
+            EntityId.New(),
             role,
             new CharacterAttributes(1, 1, 1, 1, 1, 1, 1, 1),
             new CombatantResourceState(
@@ -40,26 +40,26 @@ public sealed class CombatImpactResolutionCoordinatorTests
                 ]),
                 new ResourcePool(new ResourceId($"{id}-posture"), postureCurrent, postureMaximum)),
             new DefenseStatisticsContract(
-                new(new DerivedValue<DefensePointsUnit>(physicalDefense)),
-                new(new DerivedValue<DefensePointsUnit>(fireDefense)),
-                new(new DerivedValue<DefensePointsUnit>(0m)),
-                new(new DerivedValue<DefensePointsUnit>(0m)),
-                new(new DerivedValue<DefensePointsUnit>(0m)),
-                new(new DerivedValue<DefensePointsUnit>(0m)),
-                new(new DerivedValue<AbsorptionPercentUnit>(physicalAbsorption)),
-                new(new DerivedValue<AbsorptionPercentUnit>(fireAbsorption)),
-                new(new DerivedValue<AbsorptionPercentUnit>(0m)),
-                new(new DerivedValue<AbsorptionPercentUnit>(0m)),
-                new(new DerivedValue<AbsorptionPercentUnit>(0m)),
-                new(new DerivedValue<AbsorptionPercentUnit>(0m))),
+                new DerivedValue<DefensePointsUnit>(physicalDefense)),
+                new DerivedValue<DefensePointsUnit>(fireDefense)),
+                new DerivedValue<DefensePointsUnit>(0m)),
+                new DerivedValue<DefensePointsUnit>(0m)),
+                new DerivedValue<DefensePointsUnit>(0m)),
+                new DerivedValue<DefensePointsUnit>(0m)),
+                new DerivedValue<AbsorptionPercentUnit>(physicalAbsorption)),
+                new DerivedValue<AbsorptionPercentUnit>(fireAbsorption)),
+                new DerivedValue<AbsorptionPercentUnit>(0m)),
+                new DerivedValue<AbsorptionPercentUnit>(0m)),
+                new DerivedValue<AbsorptionPercentUnit>(0m)),
+                new DerivedValue<AbsorptionPercentUnit>(0m))),
             new PostureResonanceStatisticsContract(
-                new(new DerivedValue<StructuralIndexUnit>(postureStability)),
-                new(new DerivedValue<ResistanceFractionUnit>(postureBreakResistance)),
-                new(new DerivedValue<RatingPointsUnit>(ruptureRating))),
+                new DerivedValue<StructuralIndexUnit>(postureStability)),
+                new DerivedValue<ResistanceFractionUnit>(postureBreakResistance)),
+                new DerivedValue<RatingPointsUnit>(ruptureRating))),
             new OffensiveStatisticsContract(
-                new(new DerivedValue<MultiplierUnit>(criticalMultiplier)),
-                new(new DerivedValue<MultiplierUnit>(counterMultiplier)),
-                new(new DerivedValue<MultiplierUnit>(1m))),
+                new DerivedValue<MultiplierUnit>(criticalMultiplier)),
+                new DerivedValue<MultiplierUnit>(counterMultiplier)),
+                new DerivedValue<MultiplierUnit>(1m))),
             hasShield,
             impactDebt: impactDebt,
             debtCapacity: 100m,
@@ -364,7 +364,7 @@ public sealed class CombatImpactResolutionCoordinatorTests
         Assert.True(stateSink.States.ContainsKey(player.EntityId));
         Assert.True(eligibilitySink.Eligibility[player.EntityId]);
         Assert.NotNull(eventSink.LastImpact);
-        Assert.Equal(1, coordinator.GetRelationships().Count);
+        Assert.Equal(3, coordinator.GetRelationships().Count);
         Assert.Equal(2, coordinator.GetRelationships().Count(relationship =>
             relationship.ProducerId == CombatImpactResolutionCoordinator.CombatantStateProducerId));
     }
