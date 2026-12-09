@@ -44,6 +44,8 @@ dotnet test --no-build
 
 ## Documentos de diseño
 
+- [Balance matemático de atributos y estadísticas derivadas v1.0](docs/derived-statistics-balance-v1.md): baseline activo de fórmulas, presupuestos, límites y simulación analítica; conserva la matriz autoritativa y evita duplicar los calculadores de combate existentes.
+
 - [Propuesta de curvas y simulación de estadísticas derivadas](docs/derived-statistics-curve-proposal-and-simulation.md): perfil candidato de cinco tramos, validaciones matemáticas y simulación inicial de clases.
 - [Matriz autoritativa de atributos y estadísticas derivadas](docs/derived-statistics-authoritative-matrix.md): encuesta original recuperada, relaciones Principal/Secundaria, valores base, historial de curvas y auditoría de implementación.
 - [Modelo de crecimiento de atributos y estadísticas derivadas](docs/derived-statistics-growth-model.md): valores base establecidos, curva matemática anterior, nueva arquitectura de soft caps inspirada en Elden Ring, objetivos provisionales de Vitalidad, escala independiente de enemigos y pendientes de balance.
