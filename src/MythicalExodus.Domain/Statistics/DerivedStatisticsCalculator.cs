@@ -433,9 +433,9 @@ public sealed class DerivedStatisticsCalculator
 
         // Willpower's universal damage contribution remains owned by OffensiveDamageCalculator.
         // ArtPowerMultiplier intentionally excludes it to prevent applying the same bonus twice.
-        AddFixed(DerivedStatisticId.ArtPowerMultiplier,
-            DerivedStatisticUnit.Multiplier,
-            1m + (0.20m * F(CharacterAttribute.Strength)) + (0.20m * F(CharacterAttribute.Harmony)));
+        Add(DerivedStatisticId.ArtPowerMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Principal, 0.20m),
+            (CharacterAttribute.Harmony, AttributeInfluenceRole.Principal, 0.20m));
         AddReduction(DerivedStatisticId.ArtEnergyCostMultiplier, DerivedStatisticUnit.Multiplier, 1m,
             CharacterAttribute.Dexterity, AttributeInfluenceRole.Principal, 0.20m);
         Add(DerivedStatisticId.SpecialEffectPowerMultiplier, DerivedStatisticUnit.Multiplier, 1m,
@@ -444,14 +444,19 @@ public sealed class DerivedStatisticsCalculator
         Add(DerivedStatisticId.AppliedEffectDurationMultiplier, DerivedStatisticUnit.Multiplier, 1m,
             (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 0.25m),
             (CharacterAttribute.Harmony, AttributeInfluenceRole.Principal, 0.25m));
-        AddFixed(DerivedStatisticId.NegativeStatusDurationMultiplier,
-            DerivedStatisticUnit.Multiplier,
-            1m - (0.20m * F(CharacterAttribute.Willpower)));
+        AddReduction(DerivedStatisticId.NegativeStatusDurationMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 0.20m);
 
-        var explorationMean = normalized.Values.Sum() / normalized.Count;
-        AddFixed(DerivedStatisticId.ItemDiscoveryMultiplier, DerivedStatisticUnit.Multiplier, 1m + (0.20m * explorationMean));
-        AddFixed(DerivedStatisticId.MaterialDropChanceMultiplier, DerivedStatisticUnit.Multiplier, 1m + (0.15m * explorationMean));
-        AddFixed(DerivedStatisticId.GatheringEfficiencyMultiplier, DerivedStatisticUnit.Multiplier, 1m + (0.20m * explorationMean));
+        var explorationAttributes = Enum.GetValues<CharacterAttribute>();
+        var discoveryBudgetPerAttribute = 0.20m / explorationAttributes.Length;
+        var materialBudgetPerAttribute = 0.15m / explorationAttributes.Length;
+        var gatheringBudgetPerAttribute = 0.20m / explorationAttributes.Length;
+        Add(DerivedStatisticId.ItemDiscoveryMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            explorationAttributes.Select(attribute => (attribute, AttributeInfluenceRole.Secondary, discoveryBudgetPerAttribute)).ToArray());
+        Add(DerivedStatisticId.MaterialDropChanceMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            explorationAttributes.Select(attribute => (attribute, AttributeInfluenceRole.Secondary, materialBudgetPerAttribute)).ToArray());
+        Add(DerivedStatisticId.GatheringEfficiencyMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            explorationAttributes.Select(attribute => (attribute, AttributeInfluenceRole.Secondary, gatheringBudgetPerAttribute)).ToArray());
 
         return new DerivedStatisticsSnapshot(values);
     }
