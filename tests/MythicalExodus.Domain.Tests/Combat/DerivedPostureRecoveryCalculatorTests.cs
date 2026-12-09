@@ -12,13 +12,14 @@ public sealed class DerivedPostureRecoveryCalculatorTests
     {
         var attributes = new CharacterAttributes(1, 1, 1, 1, 1, 1, 1, 1);
         var statistics = new DerivedStatisticsCalculator().Calculate(attributes);
+        var resourceContract = new DerivedStatisticsContractFactory().Create(statistics).Resources;
         var state = new PlayerCombatResourceFactory().Create(
-            statistics,
+            resourceContract,
             new ResourceId("vitality"),
             new ResourceId("posture"));
 
         var result = new DerivedPostureRecoveryCalculator().Calculate(
-            state, statistics, 1m, false);
+            state, resourceContract, 1m, false);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(
@@ -32,13 +33,14 @@ public sealed class DerivedPostureRecoveryCalculatorTests
     {
         var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
         var statistics = new DerivedStatisticsCalculator().Calculate(attributes);
+        var resourceContract = new DerivedStatisticsContractFactory().Create(statistics).Resources;
         var state = new PlayerCombatResourceFactory().Create(
-            statistics,
+            resourceContract,
             new ResourceId("vitality"),
             new ResourceId("posture"));
 
         var result = new DerivedPostureRecoveryCalculator().Calculate(
-            state, statistics, 1m, false);
+            state, resourceContract, 1m, false);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(0.08m, result.Value.EffectiveRecoveryPercentPerSecond);
@@ -50,6 +52,7 @@ public sealed class DerivedPostureRecoveryCalculatorTests
     {
         var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
         var statistics = new DerivedStatisticsCalculator().Calculate(attributes);
+        var resourceContract = new DerivedStatisticsContractFactory().Create(statistics).Resources;
         var state = new CombatantResourceState(
             new VitalityTrack([
                 new ResourcePool(new ResourceId("vitality-current"), 2000m, 5000m),
@@ -58,7 +61,7 @@ public sealed class DerivedPostureRecoveryCalculatorTests
             new ResourcePool(new ResourceId("posture"), 100m, 275m));
 
         var result = new DerivedPostureRecoveryCalculator().Calculate(
-            state, statistics, 1m, false);
+            state, resourceContract, 1m, false);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(0.81m, result.Value.VitalityRecoveryMultiplier);
@@ -70,13 +73,14 @@ public sealed class DerivedPostureRecoveryCalculatorTests
     {
         var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
         var statistics = new DerivedStatisticsCalculator().Calculate(attributes);
+        var resourceContract = new DerivedStatisticsContractFactory().Create(statistics).Resources;
         var state = new PlayerCombatResourceFactory().Create(
-            statistics,
+            resourceContract,
             new ResourceId("vitality"),
             new ResourceId("posture"));
 
         var result = new DerivedPostureRecoveryCalculator().Calculate(
-            state, statistics, 1m, true);
+            state, resourceContract, 1m, true);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(0.008m, result.Value.EffectiveRecoveryPercentPerSecond);
