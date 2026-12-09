@@ -1,3 +1,5 @@
+using MythicalExodus.Domain.Calculations;
+
 namespace MythicalExodus.Domain.Combat;
 
 using MythicalExodus.Domain.Primitives;
@@ -47,7 +49,7 @@ public sealed record PosturePressureCalculationResult(
     decimal FinalPressure);
 
 /// <summary>Legacy generic pressure equation. Blocked physical impacts use ImpactResonanceCalculator.</summary>
-public sealed class PosturePressureCalculator
+public sealed class PosturePressureCalculator : ICalculationModule<PosturePressureInput, Result<PosturePressureCalculationResult>>
 {
     public Result<PosturePressureCalculationResult> Calculate(PosturePressureInput input)
     {
@@ -102,11 +104,23 @@ public sealed record PostureRecoveryCalculationResult(
 /// The base rate is supplied after attribute derivation and must be between 5% and 8%
 /// of maximum Posture per second. While under pressure, 10% of that rate remains.
 /// </summary>
-public sealed class PostureRecoveryCalculator
+public sealed class PostureRecoveryCalculator : ICalculationModule<PostureRecoveryCalculationInput, Result<PostureRecoveryCalculationResult>>
 {
     public const decimal MinimumBaseRecoveryPercentPerSecond = 0.05m;
     public const decimal MaximumBaseRecoveryPercentPerSecond = 0.08m;
     public const decimal UnderPressureRateFactor = 0.10m;
+
+    public Result<PostureRecoveryCalculationResult> Calculate(PostureRecoveryCalculationInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return Calculate(
+            input.CurrentTotalVitality,
+            input.MaximumTotalVitality,
+            input.MaximumPosture,
+            input.BaseRecoveryPercentPerSecond,
+            input.ElapsedSeconds,
+            input.PressureReceivedDuringInterval);
+    }
 
     public Result<PostureRecoveryCalculationResult> Calculate(
         decimal currentTotalVitality,
