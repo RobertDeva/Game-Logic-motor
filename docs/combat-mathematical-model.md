@@ -1643,10 +1643,18 @@ El impacto que completa el umbral se resuelve primero con la defensa y absorció
 Los presupuestos, ejemplos numéricos, frecuencia de estados en ventanas de 30/60/120 segundos, comparación de arquetipos, supervivencia porcentual y límites de la simulación están registrados en [combat-system-validation-report.md](combat-system-validation-report.md). Sus cifras son parámetros de baseline de prototipo y deben contrastarse con el runtime jugable antes de considerarse balance final.
 
 
-## 24. Regla normativa: impacto directo y doble aplicación
+## 24. Regla normativa: conversión porcentual del daño directo a Vitalidad en Postura
 
-Un impacto directo que aplica daño efectivo a la Vitalidad del objetivo debe aplicar también presión de Postura en el mismo evento. La acción define por separado ambos valores. Esta es la regla general para ataques del jugador y de enemigos.
+Durante el combate, todo daño directo efectivo que reduzca la Vitalidad del objetivo y que no sea consecuencia de una ejecución genera también una reducción de Postura. La reducción corresponde al mismo porcentaje de la Postura máxima que representa el daño efectivo respecto a la Vitalidad máxima total del objetivo:
 
-La presión de Postura puede existir sin daño a Vitalidad cuando la acción lo declara (por ejemplo, desestabilización o presión sobre un bloqueo). El daño a Vitalidad no se transforma en presión 1:1. Daño periódico, ambiental o pasivo no genera Postura automáticamente, salvo que su definición lo especifique.
+\[
+\Delta P = P_{\max}\cdot\frac{D_V}{V_{\max}}
+\]
 
-Orden de resolución: calcular el daño efectivo a Vitalidad y la presión efectiva de Postura como resultados diferenciados del mismo impacto; aplicar ambos antes de evaluar ruptura de Postura, agotamiento de barra, Muertebendita y transiciones. Las reglas de bloqueo, absorción total e inmunidad deben declarar explícitamente qué presión de Postura conserva el impacto.
+Donde \(D_V\) es el daño directo efectivo aplicado a Vitalidad, \(V_{\max}\) es la Vitalidad máxima total y \(P_{\max}\) es la Postura máxima. Así, perder un 5 % de la Vitalidad máxima produce una reducción del 5 % de la Postura máxima. La relación es porcentual; no equipara los puntos absolutos de ambas magnitudes.
+
+La excepción son los daños a Vitalidad consecuencia de una ejecución: no generan esta reducción derivada. La regla tampoco convierte automáticamente daño periódico, ambiental o pasivo en presión de Postura.
+
+Una acción puede generar presión de Postura independiente sin causar daño a Vitalidad (por ejemplo, desestabilización o presión sobre un bloqueo), siempre que su definición lo establezca. Esa contribución independiente no debe duplicar la presión ya derivada del daño directo.
+
+Orden de resolución: calcular el daño directo efectivo a Vitalidad después de las mitigaciones aplicables; derivar de ese valor la reducción porcentual de Postura; resolver además cualquier contribución independiente de Postura declarada por la acción, evitando duplicaciones; aplicar los resultados antes de evaluar ruptura de Postura, agotamiento de barra, Muertebendita y transiciones. El daño de ejecución queda excluido de la conversión porcentual.
