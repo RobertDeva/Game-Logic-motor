@@ -1,5 +1,6 @@
 namespace MythicalExodus.Domain.Combat;
 
+using MythicalExodus.Domain.Calculations;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Statistics;
@@ -124,13 +125,19 @@ public sealed class DefensiveDamageCalculationResult
 }
 
 /// <summary>Applies flat defense, capped resistance, immunity and vulnerability to each component.</summary>
-public sealed class DefensiveDamageCalculator
+public sealed class DefensiveDamageCalculator : ICalculationModule<DefensiveDamageCalculationInput, Result<DefensiveDamageCalculationResult>>
 {
     private readonly AttributeScalingCurveSet _curves;
 
     public DefensiveDamageCalculator(AttributeScalingCurveSet? curves = null)
     {
         _curves = curves ?? AttributeScalingCurveSet.Version1;
+    }
+
+    public Result<DefensiveDamageCalculationResult> Calculate(DefensiveDamageCalculationInput input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return Calculate(input.DefenderAttributes, input.IncomingComponents, input.ResistanceProfiles);
     }
 
     public Result<DefensiveDamageCalculationResult> Calculate(
