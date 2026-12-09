@@ -1,7 +1,7 @@
 # Sistema integrado de defensa, presión y recuperación de Postura
 
 **Proyecto:** Mythical Exodus  
-**Estado:** especificación integrada de referencia. Los calculadores puros de Resonancia del Impacto, conversión Vitalidad→Postura, composición de canales y recuperación existen en el dominio. La conexión completa al resolvedor de ataques y al reloj lógico del combate sigue siendo una tarea de integración de aplicación.  
+**Estado:** el flujo central de impactos de ataques normales, Artes de Combate y ataques enemigos está integrado en `CombatImpactResolutionCoordinator`. La recuperación temporal de Postura y la descarga de Deuda de Impacto todavía requieren conexión al reloj lógico; las interacciones físicas ambientales de COMBAT-008 también quedan fuera de ese flujo.  
 **Autoridad:** las reglas de recuperación recuperadas del ZIP prevalecen sobre la antigua curva configurable del código. El modelo defensivo posterior se conserva como una capa separada que alimenta la presión postural.
 
 ## 1. Separación de responsabilidades
@@ -41,14 +41,14 @@ Los valores base son porcentajes de la **Postura máxima de la entidad por segun
 | Estado | Tasa base | Tasa con mejora máxima de atributos |
 |---|---:|---:|
 | Sin recibir presión | 5 %/s | 8 %/s |
-| Recibiendo presión | 0,5 %/s | 0,8 %/s |
+| Recibiendo presión | 0,5 %/s | 0,5 %/s |
 
 - La tasa normal comienza en 5 % por segundo.
 - Mejorar las estadísticas correspondientes puede elevarla progresivamente hasta 8 % por segundo.
 - Vitalidad es la influencia principal en Recuperación de Postura.
 - Agilidad es la influencia secundaria.
 - La contribución exacta de cada atributo a la progresión entre 5 % y 8 % se debe tomar de la política central de estadísticas derivadas; no se inventa aquí una proporción ni una curva adicional.
-- Mientras la entidad recibe presión, la recuperación no se detiene: pasa a ser el 10 % de su tasa normal. Por tanto, el intervalo posible bajo presión es 0,5–0,8 % de Postura máxima por segundo.
+- Mientras la entidad recibe presión, la recuperación no se detiene: utiliza una tasa base fija de 0,5 % de Postura máxima por segundo, sin bonificaciones de atributos. La penalización por Vitalidad se aplica también a esta tasa.
 - La regla se aplica tanto al jugador como a los enemigos.
 - La recuperación no restaura Vitalidad ni Aura, Maná o Prana.
 
@@ -94,18 +94,18 @@ Sea:
 
 - (P_{max}): Postura máxima.
 - (r_b): tasa base derivada de atributos, entre 0,05 y 0,08 por segundo.
-- (q): factor de presión; vale 1 sin presión y 0,1 mientras se recibe presión.
+- (r_p): tasa fija bajo presión, igual a 0,005 por segundo; no recibe bonificaciones de atributos.
 - (Delta t): tiempo transcurrido en segundos.
 - (M(V)): multiplicador de Vitalidad.
 
 \[
-\boxed{\Delta P_{rec}=P_{max}\cdot r_b\cdot q\cdot M(V)\cdot\Delta t}
+\boxed{\Delta P_{rec}=P_{max}\cdot M(V)\cdot\Delta t\cdot\begin{cases}r_b & \text{sin presión}\\r_p & \text{bajo presión}\end{cases}}
 \]
 
 La tasa efectiva por segundo es:
 
 \[
-r_{efectiva}=r_b\cdot q\cdot M(V)
+r_{efectiva}=\begin{cases}r_b\cdot M(V) & \text{sin presión}\\r_p\cdot M(V) & \text{bajo presión}\end{cases}
 \]
 
 Ejemplo con Postura máxima de 200, tasa base del 5 % y Vitalidad del 100 %:
@@ -113,7 +113,7 @@ Ejemplo con Postura máxima de 200, tasa base del 5 % y Vitalidad del 100 %:
 - Sin presión: 10 puntos por segundo.
 - Bajo presión: 1 punto por segundo.
 - Medio segundo sin presión: 5 puntos.
-- Medio segundo bajo presión: 0,5 puntos.
+- Medio segundo bajo presión: 0,5 puntos (0,5 % fijo × 200 puntos), antes de penalización por Vitalidad.
 
 La recuperación es continua: los intervalos menores de un segundo producen su fracción correspondiente y al completar un segundo alcanzan la cantidad definida por la tasa.
 
@@ -235,11 +235,11 @@ La tasa entre 5 % y 8 % debe llegar a la calculadora después de aplicar la pol�
 
 Queda pendiente:
 
-1. Conectar el resolvedor de defensa y Resonancia con el compositor y el aplicador de recursos en el pipeline real de ataques.
+1. Mantener la integración de defensa, Resonancia y aplicación de recursos mediante `CombatImpactResolutionCoordinator`; ampliar sus pruebas de integración a las variantes y casos límite que aún no estén cubiertos.
 2. Persistir Deuda de Impacto en el estado temporal de cada combatiente y descargarla con el reloj lógico.
 3. Conectar la recuperación a los ticks/subticks del reloj lógico, usando Vitalidad total y tasa derivada por atributos.
 4. Garantizar que el indicador de presión represente el intervalo temporal correcto y no detenga la recuperación.
 5. Añadir pruebas de integración de ataques físicos, elementales y mixtos, bloqueos perfectos de ambos bandos, varios receptores y recuperación durante intervalos parciales.
 6. Calibrar perfiles de jugador, enemigos, élites, jefes y colosos.
 
-**Criterio de cierre:** los dos sistemas se consideran integrados funcionalmente cuando un impacto se resuelve una sola vez por canal, se aplica a los recursos correctos y, después, la recuperación temporal opera con las reglas 5–8 %, 0,5–0,8 % bajo presión y la curva continua de Vitalidad, sin duplicaciones ni contradicciones.
+**Criterio de cierre:** la integración de impactos se considera cubierta por el coordinador central cuando cada componente se resuelve una sola vez y se aplica al estado correcto. El subsistema temporal se cerrará cuando el reloj lógico ejecute recuperación normal (5–8 %/s), recuperación bajo presión (0,5 %/s fija), la curva continua de Vitalidad y descarga de Deuda de Impacto, sin duplicaciones ni contradicciones.
