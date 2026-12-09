@@ -32,3 +32,19 @@ public interface ICalculationConsumer<in TContract>
     string ConsumerId { get; }
     void Consume(TContract contract);
 }
+
+/// <summary>
+/// Reusable contract factory for small, explicit result projections. The supplied
+/// delegate remains typed; no reflection or untyped result dictionary is required.
+/// </summary>
+public sealed class DelegateCalculationContractFactory<TResult, TContract>
+    : ICalculationContractFactory<TResult, TContract>
+    where TContract : ICalculationConsumerContract
+{
+    private readonly Func<TResult, TContract> _factory;
+
+    public DelegateCalculationContractFactory(Func<TResult, TContract> factory) =>
+        _factory = factory ?? throw new ArgumentNullException(nameof(factory));
+
+    public TContract Create(TResult result) => _factory(result);
+}
