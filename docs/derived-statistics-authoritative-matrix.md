@@ -279,31 +279,26 @@ El repositorio contiene una curva de escalado ofensivo versionada v1.0, con tram
 - La propuesta anterior de 120 unidades de carga y 50 de ataque físico por duplicación de la base no son límites definitivos.
 - La propuesta anterior de 10 %/s de recuperación de Postura no es un límite definitivo.
 
-## 6. Estado comprobado en el repositorio
+## 6. Estado de implementación — actualización 2026-12-09
 
-La inspección de los documentos y componentes actuales confirma una implementación parcial, no un calculador integral:
+> Esta sección sustituye la auditoría de implementación original de la matriz. Las filas antiguas que indicaban que no existía un calculador derivado describían un estado anterior a `DerivedStatisticsCalculator` y no deben utilizarse como diagnóstico actual.
 
-| Área | Estado |
+| Área | Estado actual |
 |---|---|
-| Ocho atributos 1–99 | Implementados |
-| Contratos de estadísticas y modificadores | Implementados; no calculan por sí solos estadísticas derivadas |
-| Curvas ofensivas v1.0 | Implementadas y consumidas por el cálculo ofensivo |
-| Escalado de daño por componente | Implementado con coeficientes explícitos |
-| Bonificación universal de Voluntad | Implementada, con máximo v1.0 de +15 % |
-| Resistencia estadística al daño | Implementada mediante Resistencia y un límite configurado por perfil, máximo 20 % por tipo |
-| Vitalidad máxima desde la matriz de ocho atributos | No se encontró calculador derivado |
-| Aura, Maná y Prana máximos desde la matriz | No se encontró derivación integrada |
-| Defensa y absorciones derivadas desde todos los atributos de la matriz | Parcial; la defensa actual calcula resistencia desde Resistencia y perfiles, no aplica toda la matriz |
-| Crítico y potencia de contraataque derivados | No se encontró cálculo integral |
-| Movilidad, esquiva, salto y velocidades | No se encontró cálculo integral desde la matriz |
-| Postura máxima y Estabilidad postural derivadas | No se encontró cálculo integral; Resonancia recibe valores como entradas |
-| Resistencia a la ruptura de Postura | Sin política derivada diferenciada |
-| Recuperación de Postura | Existe calculadora configurable, pero la tasa se suministra externamente y no se deriva desde Vitalidad/Agilidad |
-| Capacidad de carga total y por categorías | No se encontró calculador derivado |
-| Eficacia de Artes y potencia de efectos especiales | No se encontró cálculo integral desde la matriz |
-| Exploración, descubrimiento y recolección | No se encontró cálculo derivado desde las ocho influencias secundarias |
+| Ocho atributos y curvas | Implementados; el calculador central consume atributos y curva derivada versionada |
+| Cálculo central de estadísticas derivadas | Implementado: 54 salidas tipadas, unidades y trazabilidad Principal/Secundaria |
+| Contratos de consumidores | Implementados y versionados por subsistema |
+| Recursos del jugador | `MaximumVitality`, `MaximumPosture` y `PostureRecoveryRate` consumidos por la fábrica/adaptador de recursos |
+| Defensa | Defensa plana y absorción derivadas integradas en el pipeline central, junto a resistencias de contenido y límite común del 60 % |
+| Ofensiva | Calculador ofensivo y Voluntad integrados; críticos y contraataques solo aplican multiplicadores cuando el sistema upstream confirma el evento |
+| Resonancia | Estabilidad, Ruptura y resistencia a ruptura consumidas por el pipeline de impacto |
+| Recuperación de Postura | Tasa normal derivada disponible; bajo presión se usa 0,5 %/s fijo. La conexión al reloj lógico sigue pendiente |
+| Reservas de Aura, Maná y Prana | Estadísticas derivadas disponibles en contratos; integración de reservas runtime pendiente |
+| Movilidad, esquiva, salto y velocidades | Contratos derivados disponibles; integración con el sistema de acciones/movimiento pendiente |
+| Capacidad de carga y equipamiento | Contratos derivados disponibles; integración con el subsistema de equipamiento pendiente |
+| Artes, efectos y exploración | Contratos derivados disponibles; integración de consumidores por subsistema pendiente |
 
-La matriz de este documento debe ser la entrada normativa para completar los componentes ausentes. No se deben añadir relaciones implícitas por conveniencia de implementación.
+La matriz de este documento sigue siendo la autoridad normativa para las relaciones atributo→estadística. El estado de implementación debe actualizarse en `architecture-audit.md` y en los documentos de integración específicos; no se debe volver a utilizar esta sección como auditoría independiente.
 
 ## 7. Riesgos y decisiones de implementación necesarias
 
