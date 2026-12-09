@@ -29,14 +29,14 @@ El framework multijuegos debe conservar mecanismos genéricos reutilizables. Las
 
 ### Regla
 
-La recuperación bajo presión es el 10 % de la tasa de recuperación normal derivada de los atributos. Por tanto, progresa junto con la recuperación normal y no es una tasa fija independiente.
+La recuperación bajo presión tiene una tasa base fija del 0,5 % de la Postura máxima por segundo. No recibe las bonificaciones de atributos de la recuperación normal. La penalización por Vitalidad aprobada se aplica a ambas tasas.
 
 | Estado | Tasa base |
 |---|---:|
 | Sin presión | 5–8 % de Postura máxima por segundo |
-| Bajo presión | 0,5–0,8 % de Postura máxima por segundo |
+| Bajo presión | 0,5 % de Postura máxima por segundo |
 
-La tasa normal progresa desde el 5 % hasta el 8 % mediante los atributos correspondientes. Bajo presión se conserva el 10 % de esa tasa normal.
+La tasa normal progresa desde el 5 % hasta el 8 % mediante los atributos correspondientes. Bajo presión se utiliza siempre la tasa base fija del 0,5 %, antes de aplicar el multiplicador de Vitalidad.
 
 La penalización por Vitalidad se aplica a ambas tasas:
 
@@ -48,11 +48,11 @@ La penalización por Vitalidad se aplica a ambas tasas:
 
 ### Resolución de la divergencia de auditoría
 
-La auditoría anterior describía como divergencia que la recuperación bajo presión fuese el 10 % de la recuperación normal. Esa observación queda **resuelta y deja de ser una divergencia**: el usuario confirmó que prefiere el modelo actual porque acompaña la progresión del personaje.
+La auditoría anterior y la documentación posterior confundieron la tasa bajo presión con el 10 % de la recuperación normal. La conversación histórica confirma que esa interpretación es incorrecta: bajo presión se mantiene una tasa fija del 0,5 %/s, sin bonificaciones de atributos.
 
-La regla ya está documentada en `docs/integrated-defense-posture-system.md` y el commit `491b7f928d0a66445fe5be9273f3ef87137cd550` actualizó `PostureRecoveryCalculator` y sus pruebas para aplicar tasas continuas del 5–8 % y el factor del 10 % bajo presión.
+La implementación debe aplicar la curva de Vitalidad tanto a la tasa normal derivada (5–8 %/s) como a la tasa fija bajo presión (0,5 %/s). La corrección correspondiente se registra en esta rama y debe validarse con pruebas.
 
-No se requiere revertir ese comportamiento.
+La regla anterior de 10 % de la tasa normal queda obsoleta y no debe conservarse como comportamiento vigente.
 
 ---
 
@@ -627,7 +627,7 @@ La detección de una interacción no implica que deba aplicarse daño automátic
 La caída se trata como un fenómeno ambiental capaz de producir daño, no como un ataque convencional de un combatiente.
 
 - **Umbral:** una caída de hasta **9 metros** no produce daño por altura. El daño comienza cuando la altura de caída supera los 9 metros.
-- **Escalado por altura:** una vez superado el umbral, el daño aumenta proporcionalmente a la diferencia entre la altura de caída y los 9 metros.
+- **Escalado por altura:** una vez superado el umbral, el daño aumenta mediante crecimiento compuesto del 8 % por cada metro adicional. El primer metro sobre el umbral equivale al 1 % de la Vitalidad máxima al peso de referencia.
 - **Modificador por peso:** el peso del personaje es el único modificador que puede alterar el daño por caída. A mayor peso, mayor daño; a menor peso, menor daño.
 - No se aplican modificadores por atributos, armadura, resistencia, tipo de superficie u otras condiciones dentro de esta regla.
 
@@ -636,7 +636,7 @@ La caída se trata como un fenómeno ambiental capaz de producir daño, no como 
 Para convertir la regla proporcional en una fórmula utilizable y fácil de calibrar, se adopta como punto de partida:
 
 \\[
-D_V = V_{\\max} \\cdot 0{,}01 \\cdot \\max(0,H-9) \\cdot \\frac{W}{W_{ref}}
+D_V = V_{\\max} \\cdot 0{,}01 \\cdot \\frac{1{,}08^{\\max(0,H-9)}-1}{0{,}08} \\cdot \\frac{W}{W_{ref}}
 \\]
 
 Donde:
@@ -646,10 +646,10 @@ Donde:
 - \\(H\\): altura vertical de la caída, en metros, medida entre el punto desde el que comienza la caída y el punto de aterrizaje.
 - \\(W\\): peso efectivo del personaje en el momento de la caída.
 - \\(W_{ref}\\): peso de referencia definido por los datos de balance del personaje/arquetipo; representa el factor de peso neutro y evita que la fórmula dependa de una unidad arbitraria.
-- \\(0{,}01\\): coeficiente inicial: por cada metro completo de caída por encima de 9 m, el daño equivale al 1 % de la Vitalidad máxima cuando el peso coincide con el de referencia.
+- \\(0{,}01\\): daño marginal inicial: el primer metro por encima de 9 m equivale al 1 % de la Vitalidad máxima al peso de referencia. Cada metro adicional incrementa el daño marginal anterior en un 8 % compuesto.
 - La fórmula no limita el daño al 100 % de la Vitalidad máxima: superar ese valor activa la regla de muerte permanente por caída.
 
-La fórmula conserva una proporcionalidad lineal respecto al exceso de altura y al peso. Por ejemplo, con peso de referencia, una caída de 10 m causa inicialmente un 1 % de Vitalidad máxima; una de 19 m, un 10 %. Si el peso es un 20 % superior al de referencia, el daño también aumenta un 20 %.
+La fórmula aplica crecimiento compuesto al daño marginal respecto al exceso de altura y conserva una proporcionalidad lineal respecto al peso. Con peso de referencia, una caída de 10 m causa un 1 % de Vitalidad máxima; cada metro adicional aumenta en 8 % el daño marginal del metro anterior. Una caída de 50 m causa aproximadamente un 280,78 % de Vitalidad máxima. Si el peso es un 20 % superior al de referencia, el daño también aumenta un 20 %.
 
 El peso es el único modificador de esta regla. No se aplican ajustes por atributos, armadura, resistencia, tipo de superficie ni otros factores. El daño se resuelve al aterrizar, una sola vez por evento de caída; no se acumula repetidamente durante la caída ni por cada contacto físico intermedio.
 
@@ -669,11 +669,11 @@ Esta condición se evalúa contra la Vitalidad máxima total, no contra una sola
 - No introduce un procedimiento especial de muerte, recuperación, resurrección, guardado o continuidad de partida.
 - La condición se aplica tanto al jugador como a los enemigos.
 
-Con el peso de referencia, el coeficiente inicial del 1 % por metro hace que una caída de 109 m alcance el umbral letal (100 m por encima del umbral de 9 m). Un peso superior alcanza ese umbral desde una altura menor; uno inferior, desde una mayor.
+Con el peso de referencia, el crecimiento compuesto hace que el daño alcance o supere el 100 % de Vitalidad máxima aproximadamente a partir de 38 m de caída. Un peso superior alcanza ese umbral desde una altura menor; uno inferior, desde una mayor.
 
 La altura exacta de letalidad no es un umbral universal independiente del peso: resulta de la fórmula y del peso efectivo de la entidad.
 
-El coeficiente del 1 % por metro y el peso de referencia quedan establecidos como valores iniciales de balance, sujetos a calibración mediante pruebas de juego sin cambiar la estructura proporcional aprobada.
+El daño marginal inicial del 1 %, el crecimiento compuesto del 8 % y el peso de referencia quedan establecidos como valores iniciales de balance, sujetos a calibración mediante pruebas de juego sin cambiar la estructura compuesta aprobada.
 
 
 ### Separación de responsabilidades
