@@ -29,7 +29,8 @@ public sealed class CombatCalculationModuleTests
             "combat.impact.resonance",
             module,
             input,
-            factory);
+            factory,
+            shouldPublish: _ => true);
 
         Assert.InRange(result.CollisionPressure, 99.999999m, 100.000001m);
         Assert.NotNull(consumer.LastCalculation);
