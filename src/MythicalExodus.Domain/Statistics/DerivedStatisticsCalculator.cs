@@ -1,0 +1,424 @@
+namespace MythicalExodus.Domain.Statistics;
+
+using MythicalExodus.Domain.Characters;
+
+/// <summary>Stable identifiers for player statistics derived from the eight primary attributes.</summary>
+public enum DerivedStatisticId
+{
+    MaximumVitality,
+    MaximumAura,
+    MaximumMana,
+    MaximumPrana,
+    MaximumNaturalEnergy,
+    MaximumAstralPower,
+    MaximumAbyssalEnergy,
+    PhysicalDefense,
+    FireDefense,
+    IceDefense,
+    ElectricityDefense,
+    LightDefense,
+    DarknessDefense,
+    PhysicalAbsorption,
+    FireAbsorption,
+    IceAbsorption,
+    ElectricityAbsorption,
+    LightAbsorption,
+    DarknessAbsorption,
+    MaximumPosture,
+    PostureRecoveryRate,
+    PostureStability,
+    PostureBreakResistance,
+    PostureBreakPowerRating,
+    PoisonResistance,
+    BleedResistance,
+    FreezeResistance,
+    PoisonBuildUp,
+    BleedBuildUp,
+    FreezeBuildUp,
+    MovementSpeed,
+    RunningSpeed,
+    DodgeSpeed,
+    DodgeDistance,
+    JumpSpeed,
+    JumpHeight,
+    AttackSpeedMultiplier,
+    ArtCastSpeedMultiplier,
+    ActionRecoverySpeedMultiplier,
+    CriticalDamageMultiplier,
+    CounterAttackMultiplier,
+    AttackPrecisionMultiplier,
+    MaximumCarryCapacity,
+    WeaponCarryCapacity,
+    ArmorCarryCapacity,
+    AccessoryCarryCapacity,
+    ArtPowerMultiplier,
+    ArtEnergyCostMultiplier,
+    SpecialEffectPowerMultiplier,
+    AppliedEffectDurationMultiplier,
+    NegativeStatusDurationMultiplier,
+    ItemDiscoveryMultiplier,
+    MaterialDropChanceMultiplier,
+    GatheringEfficiencyMultiplier
+}
+
+/// <summary>Unit attached to a derived statistic so consumers cannot confuse rates, distances and multipliers.</summary>
+public enum DerivedStatisticUnit
+{
+    VitalityPoints,
+    EnergyUnits,
+    DefensePoints,
+    AbsorptionPercent,
+    PosturePoints,
+    PercentPerSecond,
+    StructuralIndex,
+    RatingPoints,
+    ResistanceRating,
+    BuildUpRating,
+    MetersPerSecond,
+    Meters,
+    Multiplier,
+    CapacityUnits
+}
+
+/// <summary>Semantic role retained from the approved attribute matrix.</summary>
+public enum AttributeInfluenceRole
+{
+    Principal,
+    Secondary
+}
+
+/// <summary>Auditable contribution of one primary attribute to one derived statistic.</summary>
+public sealed record DerivedAttributeContribution(
+    CharacterAttribute Attribute,
+    AttributeInfluenceRole Role,
+    decimal MaximumBudget,
+    decimal NormalizedAttributeValue,
+    decimal AppliedContribution);
+
+/// <summary>One derived value together with its unit and complete contribution trace.</summary>
+public sealed class DerivedStatisticValue
+{
+    private readonly DerivedAttributeContribution[] _contributions;
+    private readonly IReadOnlyList<DerivedAttributeContribution> _readOnlyContributions;
+
+    public DerivedStatisticValue(
+        DerivedStatisticId id,
+        DerivedStatisticUnit unit,
+        decimal baseValue,
+        decimal value,
+        IEnumerable<DerivedAttributeContribution>? contributions = null)
+    {
+        Id = id;
+        Unit = unit;
+        BaseValue = baseValue;
+        Value = value;
+        _contributions = contributions?.ToArray() ?? [];
+        _readOnlyContributions = Array.AsReadOnly(_contributions);
+    }
+
+    public DerivedStatisticId Id { get; }
+    public DerivedStatisticUnit Unit { get; }
+    public decimal BaseValue { get; }
+    public decimal Value { get; }
+    public IReadOnlyList<DerivedAttributeContribution> Contributions => _readOnlyContributions;
+}
+
+/// <summary>Immutable, complete snapshot of the derived-statistics policy for one attribute set.</summary>
+public sealed class DerivedStatisticsSnapshot
+{
+    private readonly IReadOnlyDictionary<DerivedStatisticId, DerivedStatisticValue> _values;
+
+    public DerivedStatisticsSnapshot(IEnumerable<DerivedStatisticValue> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var dictionary = values.ToDictionary(value => value.Id);
+        if (dictionary.Count != Enum.GetValues<DerivedStatisticId>().Length)
+            throw new ArgumentException("A complete derived-statistics snapshot must contain every defined statistic.", nameof(values));
+
+        _values = new System.Collections.ObjectModel.ReadOnlyDictionary<DerivedStatisticId, DerivedStatisticValue>(dictionary);
+    }
+
+    public IReadOnlyDictionary<DerivedStatisticId, DerivedStatisticValue> Values => _values;
+
+    public DerivedStatisticValue this[DerivedStatisticId id] =>
+        _values.TryGetValue(id, out var value)
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(id), id, "Unknown derived statistic.");
+
+    public decimal Get(DerivedStatisticId id) => this[id].Value;
+}
+
+/// <summary>
+/// Five-segment normalized curve for derived statistics. This is deliberately separate
+/// from AttributeScalingCurveSet.Version1, which remains the existing offensive curve.
+/// Domain is 0..99; the player CharacterAttributes contract itself remains 1..99.
+/// </summary>
+public sealed record DerivedAttributeScalingCurve
+{
+    public const decimal NormalizationDenominator = 45.4m;
+
+    public decimal Evaluate(int attributeValue)
+    {
+        if (attributeValue is < 0 or > 99)
+            throw new ArgumentOutOfRangeException(nameof(attributeValue));
+
+        var first = Math.Clamp(attributeValue, 0, 10);
+        var second = Math.Clamp(attributeValue - 10, 0, 20);
+        var third = Math.Clamp(attributeValue - 30, 0, 30);
+        var fourth = Math.Clamp(attributeValue - 60, 0, 20);
+        var fifth = Math.Clamp(attributeValue - 80, 0, 19);
+
+        return (
+            first +
+            (0.75m * second) +
+            (0.45m * third) +
+            (0.25m * fourth) +
+            (0.10m * fifth)) / NormalizationDenominator;
+    }
+}
+
+/// <summary>Versioned curve policy for derived statistics; never reused by offensive v1.0.</summary>
+public static class DerivedAttributeScalingCurveSet
+{
+    public const string Version = "DerivedStatsCurve.V1";
+    public static DerivedAttributeScalingCurve Version1 { get; } = new();
+}
+
+/// <summary>
+/// Pure central calculator for the v1.0 player derived-statistics baseline.
+/// It consumes only the approved eight primary attributes and does not apply equipment,
+/// temporary effects, enemy scaling, damage resolution or resource regeneration.
+/// </summary>
+public sealed class DerivedStatisticsCalculator
+{
+    private const decimal MaximumWillpowerDamageBonus = 0.15m;
+    private const decimal GravityMetersPerSecondSquared = 9.81m;
+
+    private readonly DerivedAttributeScalingCurve _curve;
+
+    public DerivedStatisticsCalculator(DerivedAttributeScalingCurve? curve = null)
+    {
+        _curve = curve ?? DerivedAttributeScalingCurveSet.Version1;
+    }
+
+    public DerivedStatisticsSnapshot Calculate(CharacterAttributes attributes)
+    {
+        ArgumentNullException.ThrowIfNull(attributes);
+
+        var normalized = Enum.GetValues<CharacterAttribute>()
+            .ToDictionary(attribute => attribute, attribute => _curve.Evaluate(attributes[attribute]));
+        var values = new List<DerivedStatisticValue>(Enum.GetValues<DerivedStatisticId>().Length);
+
+        void Add(
+            DerivedStatisticId id,
+            DerivedStatisticUnit unit,
+            decimal baseValue,
+            params (CharacterAttribute Attribute, AttributeInfluenceRole Role, decimal Budget)[] inputs)
+        {
+            var contributions = inputs.Select(input => new DerivedAttributeContribution(
+                input.Attribute,
+                input.Role,
+                input.Budget,
+                normalized[input.Attribute],
+                input.Budget * normalized[input.Attribute])).ToArray();
+
+            values.Add(new DerivedStatisticValue(
+                id,
+                unit,
+                baseValue,
+                baseValue + contributions.Sum(item => item.AppliedContribution),
+                contributions));
+        }
+
+        void AddFixed(DerivedStatisticId id, DerivedStatisticUnit unit, decimal value) =>
+            values.Add(new DerivedStatisticValue(id, unit, value, value));
+
+        decimal F(CharacterAttribute attribute) => normalized[attribute];
+
+        // Vitality: one dominant contribution and seven bounded secondary contributions.
+        Add(DerivedStatisticId.MaximumVitality, DerivedStatisticUnit.VitalityPoints, 500m,
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 3600m),
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 900m / 7m),
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Secondary, 900m / 7m),
+            (CharacterAttribute.Endurance, AttributeInfluenceRole.Secondary, 900m / 7m),
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Secondary, 900m / 7m),
+            (CharacterAttribute.Rupture, AttributeInfluenceRole.Secondary, 900m / 7m),
+            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, 900m / 7m),
+            (CharacterAttribute.Harmony, AttributeInfluenceRole.Secondary, 900m / 7m));
+
+        Add(DerivedStatisticId.MaximumAura, DerivedStatisticUnit.EnergyUnits, 0m,
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 1000m),
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 250m));
+        Add(DerivedStatisticId.MaximumMana, DerivedStatisticUnit.EnergyUnits, 0m,
+            (CharacterAttribute.Harmony, AttributeInfluenceRole.Principal, 1000m),
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Secondary, 250m));
+        Add(DerivedStatisticId.MaximumPrana, DerivedStatisticUnit.EnergyUnits, 0m,
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 1000m),
+            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, 250m));
+
+        AddFixed(DerivedStatisticId.MaximumNaturalEnergy, DerivedStatisticUnit.EnergyUnits,
+            (values.Single(value => value.Id == DerivedStatisticId.MaximumAura).Value +
+             values.Single(value => value.Id == DerivedStatisticId.MaximumMana).Value) / 4m);
+        AddFixed(DerivedStatisticId.MaximumAstralPower, DerivedStatisticUnit.EnergyUnits,
+            (values.Single(value => value.Id == DerivedStatisticId.MaximumMana).Value +
+             values.Single(value => value.Id == DerivedStatisticId.MaximumPrana).Value) / 4m);
+        AddFixed(DerivedStatisticId.MaximumAbyssalEnergy, DerivedStatisticUnit.EnergyUnits,
+            (values.Single(value => value.Id == DerivedStatisticId.MaximumPrana).Value +
+             values.Single(value => value.Id == DerivedStatisticId.MaximumAura).Value) / 4m);
+
+        // Flat defenses and absorptions remain separate outputs for the defensive pipeline.
+        Add(DerivedStatisticId.PhysicalDefense, DerivedStatisticUnit.DefensePoints, 0m,
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 100m),
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 25m),
+            (CharacterAttribute.Endurance, AttributeInfluenceRole.Secondary, 25m));
+
+        foreach (var elementalDefense in new[]
+        {
+            DerivedStatisticId.FireDefense, DerivedStatisticId.IceDefense,
+            DerivedStatisticId.ElectricityDefense, DerivedStatisticId.LightDefense,
+            DerivedStatisticId.DarknessDefense
+        })
+        {
+            Add(elementalDefense, DerivedStatisticUnit.DefensePoints, 0m,
+                (CharacterAttribute.Vitality, AttributeInfluenceRole.Secondary, 20m),
+                (CharacterAttribute.Endurance, AttributeInfluenceRole.Secondary, 20m),
+                (CharacterAttribute.Harmony, AttributeInfluenceRole.Secondary, 20m));
+        }
+
+        Add(DerivedStatisticId.PhysicalAbsorption, DerivedStatisticUnit.AbsorptionPercent, 0m,
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 15m),
+            (CharacterAttribute.Endurance, AttributeInfluenceRole.Principal, 15m));
+
+        foreach (var elementalAbsorption in new[]
+        {
+            DerivedStatisticId.FireAbsorption, DerivedStatisticId.IceAbsorption,
+            DerivedStatisticId.ElectricityAbsorption, DerivedStatisticId.LightAbsorption,
+            DerivedStatisticId.DarknessAbsorption
+        })
+        {
+            Add(elementalAbsorption, DerivedStatisticUnit.AbsorptionPercent, 0m,
+                (CharacterAttribute.Endurance, AttributeInfluenceRole.Principal, 12.5m),
+                (CharacterAttribute.Harmony, AttributeInfluenceRole.Principal, 12.5m),
+                (CharacterAttribute.Vitality, AttributeInfluenceRole.Secondary, 5m));
+        }
+
+        Add(DerivedStatisticId.MaximumPosture, DerivedStatisticUnit.PosturePoints, 100m,
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 140m),
+            (CharacterAttribute.Endurance, AttributeInfluenceRole.Secondary, 35m));
+        Add(DerivedStatisticId.PostureRecoveryRate, DerivedStatisticUnit.PercentPerSecond, 5m,
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 2.4m),
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Secondary, 0.6m));
+        Add(DerivedStatisticId.PostureStability, DerivedStatisticUnit.StructuralIndex, 100m,
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 60m),
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 20m),
+            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, 20m));
+        Add(DerivedStatisticId.PostureBreakResistance, DerivedStatisticUnit.AbsorptionPercent, 0m,
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Secondary, 10m),
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 5m));
+        Add(DerivedStatisticId.PostureBreakPowerRating, DerivedStatisticUnit.RatingPoints, 100m,
+            (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 100m),
+            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Principal, 50m),
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 25m));
+
+        // Altered-state resistance and buildup are distinct ratings.
+        Add(DerivedStatisticId.PoisonResistance, DerivedStatisticUnit.ResistanceRating, 0m,
+            (CharacterAttribute.Endurance, AttributeInfluenceRole.Principal, 100m),
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 50m),
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Secondary, 25m));
+        Add(DerivedStatisticId.BleedResistance, DerivedStatisticUnit.ResistanceRating, 0m,
+            (CharacterAttribute.Endurance, AttributeInfluenceRole.Principal, 75m),
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 50m),
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Secondary, 25m),
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 25m));
+        Add(DerivedStatisticId.FreezeResistance, DerivedStatisticUnit.ResistanceRating, 0m,
+            (CharacterAttribute.Endurance, AttributeInfluenceRole.Principal, 125m),
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Secondary, 50m));
+        Add(DerivedStatisticId.PoisonBuildUp, DerivedStatisticUnit.BuildUpRating, 0m,
+            (CharacterAttribute.Endurance, AttributeInfluenceRole.Principal, 75m),
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 75m),
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Secondary, 25m));
+        Add(DerivedStatisticId.BleedBuildUp, DerivedStatisticUnit.BuildUpRating, 0m,
+            (CharacterAttribute.Endurance, AttributeInfluenceRole.Principal, 60m),
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 60m),
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 30m),
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Secondary, 25m));
+        Add(DerivedStatisticId.FreezeBuildUp, DerivedStatisticUnit.BuildUpRating, 0m,
+            (CharacterAttribute.Endurance, AttributeInfluenceRole.Principal, 125m),
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Secondary, 50m));
+
+        // Mobility values preserve the distinction between execution speed and spatial distance.
+        Add(DerivedStatisticId.MovementSpeed, DerivedStatisticUnit.MetersPerSecond, 4m,
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 1m));
+        Add(DerivedStatisticId.RunningSpeed, DerivedStatisticUnit.MetersPerSecond, 6.5m,
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 1.625m));
+        Add(DerivedStatisticId.DodgeSpeed, DerivedStatisticUnit.MetersPerSecond, 7m,
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 2.1m));
+        Add(DerivedStatisticId.DodgeDistance, DerivedStatisticUnit.Meters, 2.5m,
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 0.6m),
+            (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 0.4m));
+        Add(DerivedStatisticId.JumpSpeed, DerivedStatisticUnit.MetersPerSecond, 4.95m,
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 0.99m));
+        AddFixed(DerivedStatisticId.JumpHeight, DerivedStatisticUnit.Meters,
+            Math.Pow((double)values.Single(value => value.Id == DerivedStatisticId.JumpSpeed).Value, 2d) is var jumpVelocitySquared
+                ? (decimal)(jumpVelocitySquared / (2d * (double)GravityMetersPerSecondSquared))
+                : 0m);
+
+        Add(DerivedStatisticId.AttackSpeedMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 0.25m),
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 0.10m),
+            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, 0.15m));
+        Add(DerivedStatisticId.ArtCastSpeedMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 0.30m),
+            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, 0.20m));
+        Add(DerivedStatisticId.ActionRecoverySpeedMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 0.30m),
+            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, 0.20m));
+
+        Add(DerivedStatisticId.CriticalDamageMultiplier, DerivedStatisticUnit.Multiplier, 1.5m,
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Principal, 0.5m / 3m),
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 0.5m / 3m),
+            (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 0.5m / 3m));
+        Add(DerivedStatisticId.CounterAttackMultiplier, DerivedStatisticUnit.Multiplier, 1.25m,
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Principal, 0.75m / 3m),
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 0.75m / 3m),
+            (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 0.75m / 3m));
+        Add(DerivedStatisticId.AttackPrecisionMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 0.15m),
+            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Principal, 0.15m));
+
+        Add(DerivedStatisticId.MaximumCarryCapacity, DerivedStatisticUnit.CapacityUnits, 60m,
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Principal, 45m),
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 45m));
+        Add(DerivedStatisticId.WeaponCarryCapacity, DerivedStatisticUnit.CapacityUnits, 25m,
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Principal, 40m));
+        Add(DerivedStatisticId.ArmorCarryCapacity, DerivedStatisticUnit.CapacityUnits, 30m,
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Principal, 40m));
+        Add(DerivedStatisticId.AccessoryCarryCapacity, DerivedStatisticUnit.CapacityUnits, 15m,
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Principal, 20m));
+
+        // Willpower's universal damage contribution remains owned by OffensiveDamageCalculator.
+        var universalWillpowerDamage = 1m + (MaximumWillpowerDamageBonus * F(CharacterAttribute.Willpower));
+        AddFixed(DerivedStatisticId.ArtPowerMultiplier,
+            DerivedStatisticUnit.Multiplier,
+            (1m + (0.20m * F(CharacterAttribute.Strength)) + (0.20m * F(CharacterAttribute.Harmony))) *
+            universalWillpowerDamage);
+        Add(DerivedStatisticId.ArtEnergyCostMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Principal, -0.20m));
+        Add(DerivedStatisticId.SpecialEffectPowerMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 0.25m),
+            (CharacterAttribute.Harmony, AttributeInfluenceRole.Principal, 0.25m));
+        Add(DerivedStatisticId.AppliedEffectDurationMultiplier, DerivedStatisticUnit.Multiplier, 1m,
+            (CharacterAttribute.Willpower, AttributeInfluenceRole.Principal, 0.25m),
+            (CharacterAttribute.Harmony, AttributeInfluenceRole.Principal, 0.25m));
+        AddFixed(DerivedStatisticId.NegativeStatusDurationMultiplier,
+            DerivedStatisticUnit.Multiplier,
+            1m - (0.20m * F(CharacterAttribute.Willpower)));
+
+        var explorationMean = normalized.Values.Sum() / normalized.Count;
+        AddFixed(DerivedStatisticId.ItemDiscoveryMultiplier, DerivedStatisticUnit.Multiplier, 1m + (0.20m * explorationMean));
+        AddFixed(DerivedStatisticId.MaterialDropChanceMultiplier, DerivedStatisticUnit.Multiplier, 1m + (0.15m * explorationMean));
+        AddFixed(DerivedStatisticId.GatheringEfficiencyMultiplier, DerivedStatisticUnit.Multiplier, 1m + (0.20m * explorationMean));
+
+        return new DerivedStatisticsSnapshot(values);
+    }
+}
