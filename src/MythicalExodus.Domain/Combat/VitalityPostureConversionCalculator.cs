@@ -2,6 +2,11 @@ using MythicalExodus.Domain.Calculations;
 
 namespace MythicalExodus.Domain.Combat;
 
+public sealed record VitalityPostureConversionInput(
+    decimal EffectiveVitalityDamage,
+    decimal TargetMaximumTotalVitality,
+    decimal TargetMaximumPosture);
+
 /// <summary>
 /// Converts effective direct Vitality damage into proportional Posture pressure.
 /// Damage nature is deliberately absent: all direct damage channels use the same rule.
