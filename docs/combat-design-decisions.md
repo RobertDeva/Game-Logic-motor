@@ -592,3 +592,43 @@ Cada nueva decisión se añadirá como una entrada numerada `COMBAT-NNN`, con:
 - Divergencias resueltas y tareas pendientes.
 
 Una propuesta del asistente nunca se convertirá en decisión aprobada sin confirmación expresa del usuario.
+
+## Principio arquitectónico — separación entre detección física y resolución lógica
+
+**Estado:** Aprobado por el usuario  
+**Fecha:** 2026-12-09
+
+### Regla
+
+El núcleo lógico de combate no debe depender de las API, tipos ni implementaciones físicas particulares de un motor gráfico. La detección física y la resolución de las reglas de combate son responsabilidades separadas.
+
+El flujo de integración será:
+
+1. **Motor anfitrión:** ejecuta la simulación física y detecta contactos, solapamientos o intersecciones entre los volúmenes relevantes.
+2. **Adaptador de integración:** traduce los resultados del motor a eventos o datos de contacto neutrales, independientes de Unity, Unreal u otra tecnología concreta.
+3. **Núcleo lógico:** valida el contacto frente al estado autoritativo del combate y resuelve sus consecuencias.
+
+### Validación dentro del núcleo
+
+Un evento de contacto recibido desde el motor no equivale automáticamente a un impacto válido. El núcleo debe comprobar, según corresponda:
+
+- que existe un atacante y un objetivo válidos;
+- que el atacante mantiene una acción ofensiva pertinente;
+- que el ataque se encuentra dentro de su ventana activa;
+- que la geometría y las condiciones del contacto corresponden al ataque declarado;
+- que el estado actual de ambos combatientes permite resolver el impacto;
+- que el mismo contacto no provoca una aplicación duplicada de sus consecuencias.
+
+La resolución de daño, Postura, bloqueo, esquiva, estados y demás consecuencias permanece bajo la autoridad de las reglas del núcleo lógico. El motor anfitrión informa de hechos físicos; no decide por sí solo el resultado funcional del combate.
+
+### Geometría y representación
+
+El dominio puede definir volúmenes, trayectorias y relaciones geométricas abstractas suficientes para expresar las reglas y validar resultados. Esas representaciones no obligan al motor anfitrión a utilizar una forma física concreta. Una cápsula puede servir como referencia lógica para representar el espacio ocupado por un combatiente, pero no se establece como requisito universal ni como obligación de implementación física.
+
+La técnica concreta de detección —incluida la detección continua necesaria para no omitir contactos entre muestras temporales— corresponde a la integración física. El núcleo recibe información normalizada suficiente para resolver las reglas sin acoplarse a esa técnica.
+
+### Alcance y separación de responsabilidades
+
+Este principio es reutilizable por el framework multijuegos. Las reglas particulares de Mythical Exodus —compatibilidad de respuestas, ventanas de ataque, daño, Postura, bloqueo perfecto y demás mecánicas— permanecen en este repositorio y no se convierten en políticas universales del framework.
+
+Esta aprobación define la frontera arquitectónica deseada. No afirma que el adaptador, los contratos de eventos ni la integración física estén implementados. Su diseño detallado y su implementación quedan pendientes de la fase técnica.
