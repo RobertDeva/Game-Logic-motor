@@ -431,15 +431,11 @@ public sealed class CombatImpactResolutionCoordinatorTests
         var eligibilitySink = new TestEligibilitySink();
         var eventSink = new TestImpactEventSink();
 
-        coordinator.RegisterConsumer(
-            CombatImpactResolutionCoordinator.CombatantStateProducerId,
-            new CombatantCombatStateConsumer(stateSink));
-        coordinator.RegisterConsumer(
-            CombatImpactResolutionCoordinator.CombatantStateProducerId,
-            new MuertebenditaEligibilityConsumer(eligibilitySink));
-        coordinator.RegisterConsumer(
-            CombatImpactResolutionCoordinator.ResolvedImpactProducerId,
-            new CombatImpactEventConsumer(eventSink));
+        CombatImpactConsumerRegistration.Register(
+            coordinator,
+            stateSink,
+            eligibilitySink,
+            eventSink);
 
         var enemy = CreateCombatant("enemy", CombatantRole.Enemy);
         var player = CreateCombatant("player", CombatantRole.Player, postureCurrent: 99m);
