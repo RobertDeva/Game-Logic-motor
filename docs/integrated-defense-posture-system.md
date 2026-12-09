@@ -235,11 +235,10 @@ La tasa entre 5 % y 8 % debe llegar a la calculadora después de aplicar la pol�
 
 Queda pendiente:
 
-1. Mantener la integración de defensa, Resonancia y aplicación de recursos mediante `CombatImpactResolutionCoordinator`; ampliar sus pruebas de integración a las variantes y casos límite que aún no estén cubiertos.
+1. Ampliar las pruebas de integración del coordinador a perfiles y casos límite que todavía no estén cubiertos.
 2. Persistir Deuda de Impacto en el estado temporal de cada combatiente y descargarla con el reloj lógico.
-3. Conectar la recuperación a los ticks/subticks del reloj lógico, usando Vitalidad total y tasa derivada por atributos.
+3. Conectar la recuperación a los ticks/subticks del reloj lógico, usando Vitalidad total y la tasa normal derivada por atributos; bajo presión debe mantenerse la tasa fija de 0,5 %/s.
 4. Garantizar que el indicador de presión represente el intervalo temporal correcto y no detenga la recuperación.
-5. Añadir pruebas de integración de ataques físicos, elementales y mixtos, bloqueos perfectos de ambos bandos, varios receptores y recuperación durante intervalos parciales.
-6. Calibrar perfiles de jugador, enemigos, élites, jefes y colosos.
+5. Calibrar perfiles de jugador, enemigos, élites, jefes y colosos mediante simulaciones y pruebas jugables.
 
 **Criterio de cierre:** la integración de impactos se considera cubierta por el coordinador central cuando cada componente se resuelve una sola vez y se aplica al estado correcto. El subsistema temporal se cerrará cuando el reloj lógico ejecute recuperación normal (5–8 %/s), recuperación bajo presión (0,5 %/s fija), la curva continua de Vitalidad y descarga de Deuda de Impacto, sin duplicaciones ni contradicciones.
