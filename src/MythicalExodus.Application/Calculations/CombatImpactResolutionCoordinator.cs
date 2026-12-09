@@ -241,7 +241,8 @@ public sealed class CombatImpactResolutionCoordinator
             request.Attacker.EntityId);
 
         CombatImpactResult? attackerImpact = null;
-        if (attackerBlockedPosturePressure > 0m)
+        if (attackerBlockedPosturePressure > 0m ||
+            attackerImpactDebt != request.Attacker.ImpactDebt)
         {
             var attackerPostureApplication = _impactApplier.Apply(
                 request.Attacker.Resources,
