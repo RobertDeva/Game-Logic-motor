@@ -68,7 +68,7 @@ public enum DerivedStatisticUnit
     EnergyUnits,
     DefensePoints,
     AbsorptionPercent,
-    ResistancePercent,
+    ResistanceFraction,
     PosturePoints,
     PercentPerSecond,
     StructuralIndex,
@@ -246,17 +246,40 @@ public sealed class DerivedStatisticsCalculator
         decimal F(CharacterAttribute attribute) => normalized[attribute];
 
         // Vitality: one dominant contribution and seven bounded secondary contributions.
+        var secondaryVitalityAttributes = new[]
+        {
+            CharacterAttribute.Strength, CharacterAttribute.Agility, CharacterAttribute.Endurance,
+            CharacterAttribute.Willpower, CharacterAttribute.Rupture, CharacterAttribute.Dexterity,
+            CharacterAttribute.Harmony
+        };
         var secondaryVitalityShare = 900m / 7m;
         var finalSecondaryVitalityShare = 900m - (secondaryVitalityShare * 6m);
-        Add(DerivedStatisticId.MaximumVitality, DerivedStatisticUnit.VitalityPoints, 500m,
-            (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 3600m),
-            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
-            (CharacterAttribute.Agility, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
-            (CharacterAttribute.Endurance, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
-            (CharacterAttribute.Willpower, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
-            (CharacterAttribute.Rupture, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
-            (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, secondaryVitalityShare),
-            (CharacterAttribute.Harmony, AttributeInfluenceRole.Secondary, finalSecondaryVitalityShare));
+        var secondaryVitalityTotal = 900m * (secondaryVitalityAttributes.Sum(attribute => F(attribute)) / 7m);
+        var vitalityContributions = new List<DerivedAttributeContribution>
+        {
+            new(CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 3600m,
+                F(CharacterAttribute.Vitality), 3600m * F(CharacterAttribute.Vitality))
+        };
+        var appliedSecondaryTotal = 0m;
+        for (var index = 0; index < secondaryVitalityAttributes.Length; index++)
+        {
+            var attribute = secondaryVitalityAttributes[index];
+            var budget = index == secondaryVitalityAttributes.Length - 1
+                ? finalSecondaryVitalityShare
+                : secondaryVitalityShare;
+            var applied = index == secondaryVitalityAttributes.Length - 1
+                ? secondaryVitalityTotal - appliedSecondaryTotal
+                : budget * F(attribute);
+            vitalityContributions.Add(new DerivedAttributeContribution(
+                attribute, AttributeInfluenceRole.Secondary, budget, F(attribute), applied));
+            appliedSecondaryTotal += applied;
+        }
+        values.Add(new DerivedStatisticValue(
+            DerivedStatisticId.MaximumVitality,
+            DerivedStatisticUnit.VitalityPoints,
+            500m,
+            500m + (3600m * F(CharacterAttribute.Vitality)) + secondaryVitalityTotal,
+            vitalityContributions));
 
         Add(DerivedStatisticId.MaximumAura, DerivedStatisticUnit.EnergyUnits, 0m,
             (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 1000m),
@@ -324,9 +347,9 @@ public sealed class DerivedStatisticsCalculator
             (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 60m),
             (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 20m),
             (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, 20m));
-        Add(DerivedStatisticId.PostureBreakResistance, DerivedStatisticUnit.ResistancePercent, 0m,
-            (CharacterAttribute.Vitality, AttributeInfluenceRole.Secondary, 10m),
-            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 5m));
+        Add(DerivedStatisticId.PostureBreakResistance, DerivedStatisticUnit.ResistanceFraction, 0m,
+            (CharacterAttribute.Vitality, AttributeInfluenceRole.Secondary, 0.10m),
+            (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 0.05m));
         Add(DerivedStatisticId.PostureBreakPowerRating, DerivedStatisticUnit.RatingPoints, 100m,
             (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 100m),
             (CharacterAttribute.Dexterity, AttributeInfluenceRole.Principal, 50m),
