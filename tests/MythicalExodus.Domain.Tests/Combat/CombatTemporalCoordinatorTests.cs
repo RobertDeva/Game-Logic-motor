@@ -1,4 +1,5 @@
 using MythicalExodus.Application.Combat;
+using MythicalExodus.Application.Calculations;
 using MythicalExodus.Application.Time;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
@@ -114,6 +115,52 @@ public sealed class CombatTemporalCoordinatorTests
         Assert.True(second.IsSuccess);
         Assert.Equal(1, second.Value.ProcessedCombatants);
         Assert.Equal(78m, Assert.Single(store.GetActiveCombatants()).Resources.Posture.Current);
+    }
+
+    [Fact]
+    public void Combat_impact_state_consumer_records_pressure_in_the_temporal_store()
+    {
+        var clock = new ManualGameClock();
+        var store = new InMemoryCombatTemporalStateStore();
+        var state = CreateState(clock.Now, postureCurrent: 100m, impactDebt: 0m);
+        store.Register(state);
+        var impact = new CombatImpactResult(
+            state.Resources,
+            vitalityDamageApplied: 0m,
+            vitalityDamageOverflow: 0m,
+            posturePressureApplied: 12m,
+            vitalityBarsDepleted: 0);
+        var contract = new CombatantStateUpdatedConsumerContract(
+            state.EntityId,
+            CombatantRole.Player,
+            state.Resources,
+            impactDebt: 0.25m,
+            MuertebenditaEligible: false,
+            impact);
+
+        new CombatantCombatStateConsumer(store).Consume(contract);
+
+        var updated = Assert.Single(store.GetActiveCombatants());
+        Assert.Equal(0.25m, updated.ImpactDebt);
+        Assert.True(updated.PressureReceivedSinceLastUpdate);
+    }
+
+    [Fact]
+    public void Rejects_a_logical_clock_that_moves_backwards()
+    {
+        var clock = new ManualGameClock();
+        var store = new InMemoryCombatTemporalStateStore();
+        store.Register(CreateState(clock.Now, postureCurrent: 100m, impactDebt: 0m));
+        var coordinator = new CombatTemporalCoordinator(clock, store, new CombatTemporalSettings(60m));
+
+        clock.Advance(SimulationDuration.FromTicks(60));
+        Assert.True(coordinator.ProcessElapsedTime().IsSuccess);
+        clock.Reset();
+
+        var result = coordinator.ProcessElapsedTime();
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("combat.temporal.clock_moved_backwards", result.Error!.Code);
     }
 
     private static CombatTemporalState CreateState(
