@@ -49,12 +49,12 @@ Las tasas son porcentajes de la Postura máxima por segundo:
 | Estado | Base | Con mejora máxima de atributos |
 |---|---:|---:|
 | Sin presión | 5 %/s | 8 %/s |
-| Bajo presión | 0,5 %/s | 0,5 %/s |
+| Bajo presión | 10 % de la tasa normal | 0,5–0,8 %/s |
 
 - Vitalidad es la influencia principal en Recuperación de Postura.
 - Agilidad es la influencia secundaria.
 - El valor base puede mejorar progresivamente desde 5 % hasta 8 % por segundo.
-- Mientras se recibe presión, se utiliza una tasa fija del 0,5 %/s, sin bonificaciones de atributos. La penalización por Vitalidad también se aplica a esta tasa.
+- Mientras se recibe presión, se utiliza el 10 % de la tasa normal individual del combatiente. Por tanto, la tasa bajo presión varía proporcionalmente entre 0,5 %/s y 0,8 %/s según su tasa normal derivada.
 - Se aplica a jugador y enemigos.
 - La derivación exacta del valor entre 5 % y 8 % pertenece a la política central de estadísticas derivadas; no se fijan coeficientes no aprobados.
 
@@ -77,10 +77,10 @@ En entidades con varias barras, se utiliza la Vitalidad total restante de todas 
 ### 3.3 Recuperación continua
 
 \[
-\boxed{\Delta P_{rec}=P_{max}\cdot M(V)\cdot\Delta t\cdot\begin{cases}r_b & \text{sin presión}\\0.005 & \text{bajo presión}\end{cases}}
+\boxed{\Delta P_{rec}=P_{max}\cdot M(V)\cdot\Delta t\cdot\begin{cases}r_b & \text{sin presión}\\0.10r_b & \text{bajo presión}\end{cases}}
 \]
 
-Donde (r_b) está entre 0,05 y 0,08 para recuperación normal; bajo presión se utiliza 0,005 fijo; ambas tasas se multiplican por (M(V)) y por (Delta t), el tiempo transcurrido en segundos.
+Donde (r_b) está entre 0,05 y 0,08 para recuperación normal; bajo presión se utiliza el 10 % de ese mismo valor. Ambas tasas se multiplican por (M(V)) y por (Delta t), el tiempo transcurrido en segundos.
 
 La recuperación se calcula proporcionalmente a intervalos fraccionarios. No se aplican saltos discretos una vez por segundo.
 
@@ -88,7 +88,7 @@ La recuperación se calcula proporcionalmente a intervalos fraccionarios. No se 
 
 - La presión de un impacto se resuelve y aplica antes de cualquier recuperación correspondiente al mismo instante lógico.
 - La recuperación utiliza el estado de Vitalidad resultante del impacto.
-- Recibir presión sustituye la tasa normal por la tasa fija del 0,5 %/s; no la anula.
+- Recibir presión sustituye la tasa normal por el 10 % de esa misma tasa; no la anula.
 - La Deuda de Impacto se actualiza después de aplicar la presión efectiva al receptor.
 - La descarga de Deuda de Impacto se procesa mediante un reloj temporal separado y determinista.
 - La recuperación de Postura y la descarga de Deuda de Impacto son procesos distintos.
@@ -102,13 +102,13 @@ Servicios de dominio existentes:
 - `CombatImpactResolutionCoordinator`: invoca el compositor dentro del flujo único de impacto y aplica el resultado una sola vez.
 - `ImpactResonanceCalculator`: calcula potencial de colisión, absorción estructural, distribución de bloqueos y actualización matemática de Deuda de Impacto.
 - `CombatResourceImpactApplier`: aplica Vitalidad y Postura como una transición inmutable de recursos.
-- `PostureRecoveryCalculator`: calcula recuperación continua con tasa normal derivada de 5–8 %/s o tasa fija de 0,5 %/s bajo presión, aplicando la curva aprobada de Vitalidad a ambas.
+- `PostureRecoveryCalculator`: calcula recuperación continua con tasa normal derivada de 5–8 %/s o el 10 % de esa tasa bajo presión, aplicando la curva aprobada de Vitalidad a ambas.
 - `PostureRecoveryApplier`: aplica la recuperación al recurso de Postura respetando sus límites.
 
 ## 6. Trabajo pendiente para cerrar la integración temporal y ampliar la validación
 
 1. Incorporar Deuda de Impacto al estado temporal autoritativo del combatiente y coordinar su descarga mediante el reloj lógico.
-2. Conectar la recuperación derivada (Vitalidad principal y Agilidad secundaria) al reloj lógico, sin inventar coeficientes ni alterar la tasa fija de 0,5 %/s bajo presión.
+2. Conectar la recuperación derivada (Vitalidad principal y Agilidad secundaria) al reloj lógico, sin inventar coeficientes y conservando bajo presión el 10 % de la tasa normal individual.
 3. Ejecutar la recuperación continua después de resolver la presión del intervalo y asegurar que el indicador de presión corresponda al intervalo temporal correcto.
 4. Ampliar las pruebas de integración a perfiles de jugador, enemigos, élites, jefes y colosos, incluidas secuencias de impactos y cambios de Vitalidad.
 5. Calibrar referencias y perfiles mediante simulaciones y pruebas jugables.

@@ -69,7 +69,7 @@ public sealed class DerivedPostureRecoveryCalculatorTests
     }
 
     [Fact]
-    public void Adapter_uses_fixed_half_percent_rate_while_under_pressure_even_at_maximum_attributes()
+    public void Adapter_uses_ten_percent_of_derived_rate_while_under_pressure()
     {
         var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
         var statistics = new DerivedStatisticsCalculator().Calculate(attributes);
@@ -83,6 +83,7 @@ public sealed class DerivedPostureRecoveryCalculatorTests
             state, resourceContract, 1m, true);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(0.005m, result.Value.EffectiveRecoveryPercentPerSecond);
+        Assert.Equal(0.008m, result.Value.EffectiveRecoveryPercentPerSecond);
+        Assert.Equal(2.2m, result.Value.RecoveryAmount);
     }
 }
