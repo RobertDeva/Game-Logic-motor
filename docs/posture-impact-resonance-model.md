@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Versión:** 1.0 — propuesta matemática de referencia para simulación  
-**Estado:** el cálculo de Resonancia está integrado en `CombatImpactResolutionCoordinator`. La coordinación temporal de recuperación de Postura y descarga de Deuda está implementada mediante `CombatTemporalCoordinator` y `ICombatTemporalStateStore`, con pruebas automatizadas. La persistencia durable del adaptador de runtime y la calibración jugable siguen pendientes.  
+**Estado:** el cálculo de Resonancia está integrado en `CombatImpactResolutionCoordinator`. La coordinación temporal de recuperación de Postura y descarga de Deuda está implementada mediante `CombatTemporalCoordinator` y `ICombatTemporalStateStore`, con pruebas automatizadas. `JsonCombatTemporalStateStore` aporta persistencia durable por archivo con reemplazo atómico dentro de una instancia; la composición del host, la validación amplia y la calibración jugable siguen pendientes.  
 **Autoría matemática:** modelo diseñado para el proyecto a partir de sus reglas funcionales.  
 **Autoridad:** este documento sustituye las fórmulas genéricas anteriores de presión por bloqueo de `combat-mathematical-model.md` (§§ 8–9) y `posture-pressure-and-recovery.md`. Las reglas funcionales confirmadas prevalecen sobre cualquier parámetro de esta propuesta.
 
@@ -282,7 +282,7 @@ Pruebas unitarias añadidas para las propiedades marcadas con ✓. La validació
 3. Equipamiento ligero, arma de bloqueo, escudo y configuraciones defensivas mixtas (pendiente de perfiles de contenido).
 4. ✓ Bloqueo normal, bloqueo perfecto del jugador y bloqueo perfecto enemigo.
 5. ✓ Conversión directa 1:1 por daño efectivo y composición matemática de un impacto mixto; el pipeline de ataques físicos, elementales y mixtos está implementado en `CombatImpactResolutionCoordinator`, aunque requiere ampliar cobertura de casos límite.
-6. ✓ Acumulación y descarga matemática de Deuda; ✓ coordinación temporal lógica y persistencia del estado durante la sesión mediante `ICombatTemporalStateStore`. La persistencia durable del adaptador de runtime y secuencias extensas de simulación siguen pendientes.
+6. ✓ Acumulación y descarga matemática de Deuda; ✓ coordinación temporal lógica y persistencia durable por archivo mediante `JsonCombatTemporalStateStore`. La composición del host y las secuencias extensas de simulación siguen pendientes.
 7. ✓ Integración temporal con recursos de Postura reales; barridos de perfiles con Postura máxima pequeña y grande, incluidos jefes y colosos, pendientes.
 8. Ataques cuyo daño físico potencial sea cero, para verificar que la presión por bloqueo también sea cero.
 9. Casos extremos de Ruptura/Estabilidad para detectar explosiones numéricas, pérdida de precisión o resultados inválidos.
@@ -301,7 +301,7 @@ Registrar por impacto: daño físico potencial, firma del movimiento, Ruptura, E
 - No concede a los enemigos inmunidad al bloqueo perfecto del jugador.
 - No introduce multiplicadores de jefe ocultos: los jefes usan perfiles y estadísticas de su escala.
 - No declara calibrado el balance final sin la batería de pruebas jugables.
-- `ImpactResonanceCalculator` y `VitalityPostureConversionCalculator` están conectadas al flujo de impactos mediante `CombatImpactResolutionCoordinator`. La integración con el almacenamiento temporal del combatiente y el reloj de simulación para descargar Deuda sigue pendiente.
+- `ImpactResonanceCalculator` y `VitalityPostureConversionCalculator` están conectadas al flujo de impactos mediante `CombatImpactResolutionCoordinator`. La recuperación y descarga temporal ya están conectadas al reloj lógico mediante `CombatTemporalCoordinator`; el adaptador JSON durable existe. Falta componer el ciclo de combate del host para registrar combatientes, conectar los consumidores y ejecutar el pase temporal después de todos los impactos del instante.
 
 ## 13. Decisión de diseño recomendada
 
