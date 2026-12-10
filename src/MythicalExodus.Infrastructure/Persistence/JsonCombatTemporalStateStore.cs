@@ -187,7 +187,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
                 FileAccess.Write,
                 FileShare.None))
             {
-                using (var writer = new StreamWriter(stream, Utf8WithoutBom, leaveOpen: true))
+                using (var writer = new StreamWriter(stream, Utf8WithoutBom, 1024, leaveOpen: true))
                 {
                     writer.Write(json);
                     writer.Flush();
