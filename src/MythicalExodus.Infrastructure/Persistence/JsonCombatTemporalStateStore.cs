@@ -9,9 +9,9 @@ using MythicalExodus.Domain.Statistics;
 namespace MythicalExodus.Infrastructure.Persistence;
 
 /// <summary>
-/// File-backed authoritative combat temporal store. Each state mutation is serialized
-/// within this process and committed through a same-directory atomic file replacement.
-/// This adapter does not provide cross-process locking.
+/// File-backed authoritative combat temporal store. Mutations through one store instance
+/// are serialized and committed through a same-directory atomic file replacement.
+/// Separate instances and processes are not coordinated by this adapter.
 /// </summary>
 public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
 {
