@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Versión:** 1.0 — propuesta matemática de referencia para simulación  
-**Estado:** el cálculo de Resonancia está integrado en el flujo central de impactos mediante `CombatImpactResolutionCoordinator`, con pruebas de integración. La persistencia/descarga temporal de Deuda de Impacto y la calibración jugable siguen pendientes.  
+**Estado:** el cálculo de Resonancia está integrado en `CombatImpactResolutionCoordinator`. La coordinación temporal de recuperación de Postura y descarga de Deuda está implementada mediante `CombatTemporalCoordinator` y `ICombatTemporalStateStore`, con pruebas automatizadas. La persistencia durable del adaptador de runtime y la calibración jugable siguen pendientes.  
 **Autoría matemática:** modelo diseñado para el proyecto a partir de sus reglas funcionales.  
 **Autoridad:** este documento sustituye las fórmulas genéricas anteriores de presión por bloqueo de `combat-mathematical-model.md` (§§ 8–9) y `posture-pressure-and-recovery.md`. Las reglas funcionales confirmadas prevalecen sobre cualquier parámetro de esta propuesta.
 
@@ -282,8 +282,8 @@ Pruebas unitarias añadidas para las propiedades marcadas con ✓. La validació
 3. Equipamiento ligero, arma de bloqueo, escudo y configuraciones defensivas mixtas (pendiente de perfiles de contenido).
 4. ✓ Bloqueo normal, bloqueo perfecto del jugador y bloqueo perfecto enemigo.
 5. ✓ Conversión directa 1:1 por daño efectivo y composición matemática de un impacto mixto; el pipeline de ataques físicos, elementales y mixtos está implementado en `CombatImpactResolutionCoordinator`, aunque requiere ampliar cobertura de casos límite.
-6. ✓ Acumulación y descarga matemática de Deuda; secuencias temporales integradas pendientes.
-7. Objetivos con Postura máxima pequeña y grande, incluidos los perfiles de jefes y colosos (pendiente de integración con recursos reales).
+6. ✓ Acumulación y descarga matemática de Deuda; ✓ coordinación temporal lógica y persistencia del estado durante la sesión mediante `ICombatTemporalStateStore`. La persistencia durable del adaptador de runtime y secuencias extensas de simulación siguen pendientes.
+7. ✓ Integración temporal con recursos de Postura reales; barridos de perfiles con Postura máxima pequeña y grande, incluidos jefes y colosos, pendientes.
 8. Ataques cuyo daño físico potencial sea cero, para verificar que la presión por bloqueo también sea cero.
 9. Casos extremos de Ruptura/Estabilidad para detectar explosiones numéricas, pérdida de precisión o resultados inválidos.
 10. ✓ Verificación de que el 90 % descartado por un bloqueo perfecto enemigo nunca afecte al atacante ni genere Deuda.
