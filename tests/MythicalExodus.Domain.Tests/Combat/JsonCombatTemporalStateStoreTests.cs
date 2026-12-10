@@ -31,7 +31,7 @@ public sealed class JsonCombatTemporalStateStoreTests
             var restored = Assert.Single(reloaded.GetActiveCombatants());
 
             Assert.Equal(initial.EntityId, restored.EntityId);
-            Assert.Equal(initial.Resources.Vitality.Bars, restored.Resources.Vitality.Bars);
+            Assert.Equal(initial.Resources.Vitality.Bars.ToArray(), restored.Resources.Vitality.Bars.ToArray());
             Assert.Equal(initial.Resources.Posture, restored.Resources.Posture);
             Assert.Equal(initial.ResourceStatistics, restored.ResourceStatistics);
             Assert.Equal(initial.ImpactDebt, restored.ImpactDebt);
