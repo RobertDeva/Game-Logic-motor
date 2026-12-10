@@ -1,7 +1,7 @@
 # Sistema integrado de defensa, presión y recuperación de Postura
 
 **Proyecto:** Mythical Exodus  
-**Estado:** el flujo central de impactos de ataques normales, Artes de Combate y ataques enemigos está integrado en `CombatImpactResolutionCoordinator`. La coordinación temporal de recuperación de Postura y descarga de Deuda está implementada en `CombatTemporalCoordinator` con estado por combatiente y commits por revisión. El adaptador durable del runtime y la validación/calibración amplia siguen pendientes; las interacciones físicas ambientales de COMBAT-008 también quedan fuera de ese flujo.  
+**Estado:** el flujo central de impactos de ataques normales, Artes de Combate y ataques enemigos está integrado en `CombatImpactResolutionCoordinator`. La coordinación temporal de recuperación de Postura y descarga de Deuda está implementada en `CombatTemporalCoordinator`; `JsonCombatTemporalStateStore` aporta persistencia durable y `CombatSimulationStepCoordinator` establece el orden del paso lógico. La composición del host ejecutable, el ciclo de vida de estados temporales y la validación/calibración amplia siguen pendientes; las interacciones físicas ambientales de COMBAT-008 también quedan fuera de ese flujo.  
 **Autoridad:** las reglas de recuperación recuperadas del ZIP prevalecen sobre la antigua curva configurable del código. El modelo defensivo posterior se conserva como una capa separada que alimenta la presión postural.
 
 ## 1. Separación de responsabilidades
@@ -236,8 +236,9 @@ La tasa entre 5 % y 8 % debe llegar a la calculadora después de aplicar la pol�
 Queda pendiente:
 
 1. Componer `JsonCombatTemporalStateStore` en el host, registrar cada combatiente activo y pasar la misma instancia como `stateSink` a `CombatImpactConsumerRegistration.Register`.
-2. Conectar el ciclo de combate para resolver todos los impactos del instante lógico antes de ejecutar `ProcessElapsedTime()` una sola vez por avance del reloj.
-3. Ampliar las pruebas de integración a perfiles y casos límite: jugador, enemigos, élites, jefes y colosos, secuencias de impactos y cambios de Vitalidad.
-4. Calibrar perfiles mediante simulaciones y pruebas jugables.
+2. Conectar el ciclo de combate a `CombatSimulationStepCoordinator.ProcessCurrentInstant`, resolviendo el lote completo antes del pase temporal y usando `RetryTemporalPhase` sin repetir impactos cuando haya conflictos.
+3. Definir la gestión del ciclo de vida de estados al terminar encuentros, retirar combatientes o descargar zonas.
+4. Ampliar las pruebas de integración a perfiles y casos límite: jugador, enemigos, élites, jefes y colosos, secuencias de impactos y cambios de Vitalidad.
+5. Calibrar perfiles mediante simulaciones y pruebas jugables.
 
 **Criterio de cierre:** la integración de impactos se considera cubierta por el coordinador central cuando cada componente se resuelve una sola vez y se aplica al estado correcto. El subsistema temporal se cerrará cuando el reloj lógico ejecute recuperación normal (5–8 %/s), recuperación bajo presión (10 % de la tasa normal individual), la curva continua de Vitalidad y descarga de Deuda de Impacto, sin duplicaciones ni contradicciones.
