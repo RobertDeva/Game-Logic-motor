@@ -80,6 +80,36 @@ public sealed class CombatSimulationStepCoordinatorTests
         Assert.Throws<ArgumentNullException>(() => step.ProcessCurrentInstant<string>(null!));
     }
 
+    [Fact]
+    public void Temporal_retry_does_not_replay_the_impact_batch()
+    {
+        var clock = new ManualGameClock();
+        var store = new ConflictOnceStore();
+        var state = CreateState(clock.Now);
+        store.Register(state);
+        var temporal = new CombatTemporalCoordinator(clock, store, new CombatTemporalSettings(60m));
+        var step = new CombatSimulationStepCoordinator(temporal);
+        clock.Advance(SimulationDuration.FromTicks(60));
+        var batchCalls = 0;
+
+        var first = step.ProcessCurrentInstant(() =>
+        {
+            batchCalls++;
+            return Result<string>.Success("impact-batch");
+        });
+
+        Assert.True(first.IsSuccess);
+        Assert.Contains(state.EntityId, first.Value.TemporalProcessing.RevisionConflicts);
+        Assert.Equal(0, first.Value.TemporalProcessing.ProcessedCombatants);
+
+        var retry = step.RetryTemporalPhase();
+
+        Assert.True(retry.IsSuccess);
+        Assert.Equal(1, retry.Value.ProcessedCombatants);
+        Assert.Equal(1, batchCalls);
+        Assert.Equal(78m, Assert.Single(store.GetActiveCombatants()).Resources.Posture.Current);
+    }
+
     private static CombatTemporalState CreateState(SimulationInstant now)
     {
         var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
@@ -99,5 +129,29 @@ public sealed class CombatSimulationStepCoordinatorTests
             debtCapacity: 100m,
             debtDecayTimeSeconds: 2m,
             lastProcessedAt: now);
+    }
+
+    private sealed class ConflictOnceStore : ICombatTemporalStateStore
+    {
+        private readonly InMemoryCombatTemporalStateStore _inner = new();
+        private bool _conflict = true;
+
+        public IReadOnlyList<CombatTemporalState> GetActiveCombatants() => _inner.GetActiveCombatants();
+        public void Register(CombatTemporalState state) => _inner.Register(state);
+        public void Update(EntityId entityId, CombatantResourceState resources, decimal impactDebt) =>
+            _inner.Update(entityId, resources, impactDebt);
+        public void RecordImpact(EntityId entityId, CombatantResourceState resources, decimal impactDebt, decimal posturePressureApplied) =>
+            _inner.RecordImpact(entityId, resources, impactDebt, posturePressureApplied);
+
+        public bool TryCommit(CombatTemporalState expectedState, CombatTemporalState updatedState)
+        {
+            if (_conflict)
+            {
+                _conflict = false;
+                return false;
+            }
+
+            return _inner.TryCommit(expectedState, updatedState);
+        }
     }
 }
