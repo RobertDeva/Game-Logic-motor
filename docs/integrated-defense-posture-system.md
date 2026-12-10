@@ -235,9 +235,9 @@ La tasa entre 5 % y 8 % debe llegar a la calculadora después de aplicar la pol�
 
 Queda pendiente:
 
-1. Conectar el adaptador durable del runtime/guardado a `ICombatTemporalStateStore`; `InMemoryCombatTemporalStateStore` es una implementación de referencia, no persistencia entre sesiones.
-2. Ampliar las pruebas de integración a perfiles y casos límite: jugador, enemigos, élites, jefes y colosos, secuencias de impactos y cambios de Vitalidad.
-3. Validar en el host el orden de llamada: registrar todos los impactos del instante lógico y ejecutar `ProcessElapsedTime()` una sola vez por avance del reloj.
+1. Componer `JsonCombatTemporalStateStore` en el host, registrar cada combatiente activo y pasar la misma instancia como `stateSink` a `CombatImpactConsumerRegistration.Register`.
+2. Conectar el ciclo de combate para resolver todos los impactos del instante lógico antes de ejecutar `ProcessElapsedTime()` una sola vez por avance del reloj.
+3. Ampliar las pruebas de integración a perfiles y casos límite: jugador, enemigos, élites, jefes y colosos, secuencias de impactos y cambios de Vitalidad.
 4. Calibrar perfiles mediante simulaciones y pruebas jugables.
 
 **Criterio de cierre:** la integración de impactos se considera cubierta por el coordinador central cuando cada componente se resuelve una sola vez y se aplica al estado correcto. El subsistema temporal se cerrará cuando el reloj lógico ejecute recuperación normal (5–8 %/s), recuperación bajo presión (10 % de la tasa normal individual), la curva continua de Vitalidad y descarga de Deuda de Impacto, sin duplicaciones ni contradicciones.
