@@ -24,7 +24,7 @@ El framework multijuegos debe conservar mecanismos genéricos reutilizables. Las
 
 ## Decisión COMBAT-001 — Recuperación de Postura bajo presión
 
-**Estado:** Aprobada; implementación y documentación corregidas en esta fase  
+**Estado:** Aprobada; corrección implementada en la rama de fase uno, pendiente de CI y revisión  
 **Fecha de confirmación en esta revisión:** 2026-12-07
 
 ### Regla
@@ -50,7 +50,7 @@ La penalización por Vitalidad se aplica a ambas tasas:
 
 La auditoría anterior y la implementación posterior sustituyeron incorrectamente la relación del 10 % por una tasa fija del 0,5 %/s. La regla aprobada es proporcional: la recuperación bajo presión equivale al 10 % de la tasa normal derivada de ese combatiente.
 
-La implementación debe aplicar la curva de Vitalidad tanto a la tasa normal derivada (5–8 %/s) como a su 10 % bajo presión (0,5–0,8 %/s). Las pruebas deben verificar varios valores de tasa normal y su correspondencia proporcional.
+La implementación aplica la curva de Vitalidad tanto a la tasa normal derivada (5–8 %/s) como a su 10 % bajo presión (0,5–0,8 %/s). Las pruebas verifican varios valores de tasa normal y su correspondencia proporcional.
 
 La interpretación de una tasa fija independiente de los atributos queda obsoleta y no debe conservarse como comportamiento vigente.
 
