@@ -1,3 +1,4 @@
+using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Calculations;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
@@ -27,6 +28,16 @@ public sealed class CombatantCombatStateConsumer
     public void Consume(CombatantStateUpdatedConsumerContract contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
+        if (_sink is ICombatTemporalStateStore temporalStore)
+        {
+            temporalStore.RecordImpact(
+                contract.EntityId,
+                contract.Resources,
+                contract.ImpactDebt,
+                contract.Impact.PosturePressureApplied);
+            return;
+        }
+
         _sink.Update(contract.EntityId, contract.Resources, contract.ImpactDebt);
     }
 }
