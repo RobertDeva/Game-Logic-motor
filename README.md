@@ -63,6 +63,7 @@ dotnet test --no-build
 - [Cálculo defensivo](docs/defensive-damage-calculation.md): defensa plana, resistencia por tipo derivada de Resistencia, límites configurables, vulnerabilidades e inmunidades.
 - [Afinidades energéticas](docs/energy-affinity-system.md): matriz dirigida de seis energías, relaciones recíprocas y multiplicadores confirmados.
 - [Presión y recuperación de Postura](docs/posture-pressure-and-recovery.md): conversión directa Vitalidad→Postura, resonancia de bloqueos, recuperación temporal y descarga de Deuda mediante reloj lógico; la composición del host y la validación amplia siguen pendientes.
+- [Integración temporal del combate](docs/combat-temporal-runtime-integration.md): contrato del host para resolver primero el lote de impactos y ejecutar después recuperación de Postura y descarga de Deuda.
 - [Resolución integral de impactos](docs/combat-impact-resolution-v1.md): flujo central para ataques normales, Artes de Combate y ataques enemigos, con ofensiva, afinidad, defensa, bloqueos, resonancia, Vitalidad, Postura y consumidores.
 - [Arquitectura de coordinación y contratos](docs/calculation-coordination-architecture-v1.md): separación de calculadores, coordinadores de caso de uso, contratos tipados y consumidores.
 - [Decisiones funcionales de combate](docs/combat-design-decisions.md): registro autoritativo de reglas aprobadas y pendientes.
