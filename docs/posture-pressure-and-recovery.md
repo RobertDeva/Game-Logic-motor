@@ -108,7 +108,7 @@ Servicios de dominio existentes:
 ## 6. Trabajo pendiente para cerrar la integración temporal y ampliar la validación
 
 1. Incorporar Deuda de Impacto al estado temporal autoritativo del combatiente y coordinar su descarga mediante el reloj lógico.
-2. Conectar la recuperación derivada (Vitalidad principal y Agilidad secundaria) al reloj lógico, sin inventar coeficientes ni alterar la tasa fija de 0,5 %/s bajo presión.
+2. Conectar la recuperación derivada (Vitalidad principal y Agilidad secundaria) al reloj lógico, sin inventar coeficientes y conservando bajo presión el 10 % de la tasa normal individual.
 3. Ejecutar la recuperación continua después de resolver la presión del intervalo y asegurar que el indicador de presión corresponda al intervalo temporal correcto.
 4. Ampliar las pruebas de integración a perfiles de jugador, enemigos, élites, jefes y colosos, incluidas secuencias de impactos y cambios de Vitalidad.
 5. Calibrar referencias y perfiles mediante simulaciones y pruebas jugables.
