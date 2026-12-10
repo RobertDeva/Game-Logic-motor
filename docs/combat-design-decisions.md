@@ -1,7 +1,7 @@
 # Mythical Exodus — registro de decisiones del sistema de combate
 
 **Estado:** registro vivo de decisiones funcionales aprobadas  
-**Última actualización:** 2026-12-09  
+**Última actualización:** 2026-12-10  
 **Repositorio de referencia del juego:** `RobertDeva/Game-Logic-motor`  
 **Rama:** `main`
 
@@ -24,7 +24,7 @@ El framework multijuegos debe conservar mecanismos genéricos reutilizables. Las
 
 ## Decisión COMBAT-001 — Recuperación de Postura bajo presión
 
-**Estado:** Aprobada; corrección implementada en la rama de fase uno, pendiente de CI y revisión  
+**Estado:** Aprobada e integrada en `main` mediante PR #8; CI de compilación y pruebas completado correctamente  
 **Fecha de confirmación en esta revisión:** 2026-12-07
 
 ### Regla
