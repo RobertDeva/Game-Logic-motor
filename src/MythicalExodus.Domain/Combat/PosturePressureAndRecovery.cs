@@ -110,13 +110,14 @@ public sealed record PostureRecoveryCalculationResult(
 /// <summary>
 /// Calculates continuous Posture recovery for both player and enemies.
 /// The base rate is supplied after attribute derivation and must be between 5% and 8%
-/// of maximum Posture per second. While under pressure, the fixed rate is 0.5% per second.
+/// of maximum Posture per second. While under pressure, recovery runs at 10% of that
+/// combatant's normal derived rate. The Vitality penalty applies to both rates.
 /// </summary>
 public sealed class PostureRecoveryCalculator : ICalculationModule<PostureRecoveryCalculationInput, Result<PostureRecoveryCalculationResult>>
 {
     public const decimal MinimumBaseRecoveryPercentPerSecond = 0.05m;
     public const decimal MaximumBaseRecoveryPercentPerSecond = 0.08m;
-    public const decimal UnderPressureRecoveryPercentPerSecond = 0.005m;
+    public const decimal UnderPressureRecoveryRateMultiplier = 0.10m;
 
     public Result<PostureRecoveryCalculationResult> Calculate(PostureRecoveryCalculationInput input)
     {
@@ -157,7 +158,7 @@ public sealed class PostureRecoveryCalculator : ICalculationModule<PostureRecove
         var vitalityRatio = currentTotalVitality / maximumTotalVitality;
         var vitalityMultiplier = PostureRecoveryVitalityCurve.Evaluate(vitalityRatio);
         var baseRate = pressureReceivedDuringInterval
-            ? UnderPressureRecoveryPercentPerSecond
+            ? baseRecoveryPercentPerSecond * UnderPressureRecoveryRateMultiplier
             : baseRecoveryPercentPerSecond;
         var effectiveRate = baseRate * vitalityMultiplier;
         var recoveryAmount = maximumPosture * effectiveRate * elapsedSeconds;
