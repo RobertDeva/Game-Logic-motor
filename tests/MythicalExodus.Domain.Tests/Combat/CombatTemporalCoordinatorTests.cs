@@ -134,7 +134,7 @@ public sealed class CombatTemporalCoordinatorTests
             state.EntityId,
             CombatantRole.Player,
             state.Resources,
-            impactDebt: 0.25m,
+            ImpactDebt: 0.25m,
             MuertebenditaEligible: false,
             impact);
 
