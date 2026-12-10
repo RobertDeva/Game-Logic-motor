@@ -102,8 +102,8 @@ public sealed class PosturePressureAndRecoveryTests
             pressureReceivedDuringInterval: true);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(1.6m, result.Value.RecoveryAmount);
-        Assert.Equal(0.008m, result.Value.EffectiveRecoveryPercentPerSecond);
+        Assert.Equal(1m, result.Value.RecoveryAmount);
+        Assert.Equal(0.005m, result.Value.EffectiveRecoveryPercentPerSecond);
     }
 
     [Fact]
@@ -118,8 +118,8 @@ public sealed class PosturePressureAndRecoveryTests
             pressureReceivedDuringInterval: true);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(1m, result.Value.RecoveryAmount);
-        Assert.Equal(0.005m, result.Value.EffectiveRecoveryPercentPerSecond);
+        Assert.Equal(1.6m, result.Value.RecoveryAmount);
+        Assert.Equal(0.008m, result.Value.EffectiveRecoveryPercentPerSecond);
     }
 
     [Fact]
