@@ -53,4 +53,11 @@ public sealed class CombatSimulationStepCoordinator
         return Result<CombatSimulationStepResult<TImpactBatch>>.Success(
             new CombatSimulationStepResult<TImpactBatch>(impactBatch.Value, temporal.Value));
     }
+
+    /// <summary>
+    /// Retries only the temporal phase after a successful impact batch reported
+    /// revision conflicts. This method never replays or republishes impacts.
+    /// </summary>
+    public Result<CombatTemporalProcessingSummary> RetryTemporalPhase() =>
+        _temporalCoordinator.ProcessElapsedTime();
 }
