@@ -91,7 +91,7 @@ public sealed class PosturePressureAndRecoveryTests
     }
 
     [Fact]
-    public void Recovery_continues_under_pressure_at_fixed_half_percent_rate()
+    public void Recovery_under_pressure_is_ten_percent_of_the_normal_rate()
     {
         var result = new PostureRecoveryCalculator().Calculate(
             currentTotalVitality: 100m,
@@ -102,12 +102,12 @@ public sealed class PosturePressureAndRecoveryTests
             pressureReceivedDuringInterval: true);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(1m, result.Value.RecoveryAmount);
-        Assert.Equal(0.005m, result.Value.EffectiveRecoveryPercentPerSecond);
+        Assert.Equal(1.6m, result.Value.RecoveryAmount);
+        Assert.Equal(0.008m, result.Value.EffectiveRecoveryPercentPerSecond);
     }
 
     [Fact]
-    public void Improved_normal_recovery_does_not_increase_fixed_under_pressure_rate()
+    public void Improved_normal_recovery_proportionally_increases_under_pressure_rate()
     {
         var result = new PostureRecoveryCalculator().Calculate(
             currentTotalVitality: 100m,
@@ -123,7 +123,7 @@ public sealed class PosturePressureAndRecoveryTests
     }
 
     [Fact]
-    public void Under_pressure_rate_uses_the_same_vitality_penalty_but_remains_independent_of_attributes()
+    public void Under_pressure_rate_uses_ten_percent_of_normal_rate_and_same_vitality_penalty()
     {
         var result = new PostureRecoveryCalculator().Calculate(
             currentTotalVitality: 75m,
@@ -135,8 +135,29 @@ public sealed class PosturePressureAndRecoveryTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(0.90m, result.Value.VitalityRecoveryMultiplier);
-        Assert.Equal(0.0045m, result.Value.EffectiveRecoveryPercentPerSecond);
-        Assert.Equal(0.9m, result.Value.RecoveryAmount);
+        Assert.Equal(0.0072m, result.Value.EffectiveRecoveryPercentPerSecond);
+        Assert.Equal(1.44m, result.Value.RecoveryAmount);
+    }
+
+    [Theory]
+    [InlineData(0.05, 0.005)]
+    [InlineData(0.06, 0.006)]
+    [InlineData(0.07, 0.007)]
+    [InlineData(0.08, 0.008)]
+    public void Under_pressure_rate_is_ten_percent_of_each_normal_rate(
+        double normalRate,
+        double expectedPressureRate)
+    {
+        var result = new PostureRecoveryCalculator().Calculate(
+            currentTotalVitality: 100m,
+            maximumTotalVitality: 100m,
+            maximumPosture: 100m,
+            baseRecoveryPercentPerSecond: (decimal)normalRate,
+            elapsedSeconds: 1m,
+            pressureReceivedDuringInterval: true);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal((decimal)expectedPressureRate, result.Value.EffectiveRecoveryPercentPerSecond);
     }
 
     [Fact]
