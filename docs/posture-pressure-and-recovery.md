@@ -1,6 +1,6 @@
 # Presión y recuperación de Postura — Mythical Exodus
 
-**Estado:** el flujo de impactos está integrado en `CombatImpactResolutionCoordinator`. La recuperación de Postura y descarga de Deuda están conectadas al reloj lógico mediante `CombatTemporalCoordinator` y `ICombatTemporalStateStore`. `JsonCombatTemporalStateStore` implementa persistencia durable por archivo; falta su composición en el host y la validación/calibración amplia.  
+**Estado:** el flujo de impactos está integrado en `CombatImpactResolutionCoordinator`. La recuperación de Postura y descarga de Deuda están conectadas al reloj lógico mediante `CombatTemporalCoordinator` y `ICombatTemporalStateStore`. `JsonCombatTemporalStateStore` implementa persistencia durable y `CombatSimulationStepCoordinator` establece el orden impactos→tiempo. Falta la composición en el host ejecutable, la gestión del ciclo de vida y la validación/calibración amplia.  
 **Documento de integración:** [Sistema integrado de defensa, presión y recuperación de Postura](integrated-defense-posture-system.md).
 
 ## 1. Autoridad del cálculo de presión
@@ -105,14 +105,16 @@ Servicios de dominio existentes:
 - `PostureRecoveryCalculator`: calcula recuperación continua con tasa normal derivada de 5–8 %/s o el 10 % de esa tasa bajo presión, aplicando la curva aprobada de Vitalidad a ambas.
 - `PostureRecoveryApplier`: aplica la recuperación al recurso de Postura respetando sus límites.
 - `CombatTemporalCoordinator`: convierte los ticks del reloj lógico a segundos usando la frecuencia suministrada por el host y ejecuta recuperación y descarga de Deuda después de que los impactos del instante se hayan registrado.
+- `CombatSimulationStepCoordinator`: ofrece el punto de ordenación del paso; ejecuta el lote completo de impactos y solo después el pase temporal. Permite reintentar únicamente la fase temporal si hay conflictos de revisión.
 - `CombatTemporalState`: mantiene juntos recursos, estadísticas de recuperación, Deuda, instante procesado, indicador de presión del intervalo y revisión del estado.
 - `ICombatTemporalStateStore`: contrato de estado autoritativo con commits por revisión; `InMemoryCombatTemporalStateStore` es una implementación de referencia en memoria y `JsonCombatTemporalStateStore` conserva el estado mediante persistencia JSON durable por archivo.
 
 ## 6. Trabajo pendiente para cerrar la integración temporal y ampliar la validación
 
 1. Componer `JsonCombatTemporalStateStore` en el host de Mythical Exodus, registrar cada combatiente activo y suministrar esa misma instancia como `stateSink` a `CombatImpactConsumerRegistration.Register`.
-2. Conectar el ciclo de combate del host para que registre todos los impactos de un instante lógico y ejecute `ProcessElapsedTime()` una sola vez después de resolverlos.
-3. Ampliar las pruebas de integración a perfiles de jugador, enemigos, élites, jefes y colosos, incluidas secuencias de impactos, cambios de Vitalidad, presión concurrente y reinicio/carga de estado.
-4. Calibrar referencias y perfiles mediante simulaciones y pruebas jugables.
+2. Conectar el ciclo de combate al `CombatSimulationStepCoordinator`: avanzar el reloj, resolver el lote completo del instante mediante `ProcessCurrentInstant` y reintentar solo la fase temporal con `RetryTemporalPhase` si aparecen conflictos.
+3. Definir la gestión del ciclo de vida de los estados temporales al terminar encuentros, retirar combatientes o descargar zonas.
+4. Ampliar las pruebas de integración a perfiles de jugador, enemigos, élites, jefes y colosos, incluidas secuencias de impactos, cambios de Vitalidad, presión concurrente y reinicio/carga de estado.
+5. Calibrar referencias y perfiles mediante simulaciones y pruebas jugables.
 
-La especificación completa de flujo, distribución, ecuaciones y separación de responsabilidades se encuentra en [integrated-defense-posture-system.md](integrated-defense-posture-system.md).
+La especificación completa de flujo, distribución, ecuaciones y separación de responsabilidades se encuentra en [integrated-defense-posture-system.md](integrated-defense-posture-system.md). El contrato de llamada desde el host está en [combat-temporal-runtime-integration.md](combat-temporal-runtime-integration.md).
