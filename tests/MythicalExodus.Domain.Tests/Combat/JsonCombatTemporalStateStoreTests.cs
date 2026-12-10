@@ -1,0 +1,166 @@
+using MythicalExodus.Application.Combat;
+using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Resources;
+using MythicalExodus.Domain.Statistics;
+using MythicalExodus.Infrastructure.Persistence;
+
+namespace MythicalExodus.Domain.Tests.Combat;
+
+public sealed class JsonCombatTemporalStateStoreTests
+{
+    [Fact]
+    public void Registered_combatant_state_survives_repository_reconstruction()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var initial = CreateState(
+                entityId: EntityId.New(),
+                lastProcessedAt: new SimulationInstant(42),
+                postureCurrent: 150m,
+                impactDebt: 0.42m,
+                pressureReceived: true,
+                revision: 7);
+            var store = new JsonCombatTemporalStateStore(path);
+
+            store.Register(initial);
+
+            var reloaded = new JsonCombatTemporalStateStore(path);
+            var restored = Assert.Single(reloaded.GetActiveCombatants());
+
+            Assert.Equal(initial.EntityId, restored.EntityId);
+            Assert.Equal(initial.Resources.Vitality.Bars, restored.Resources.Vitality.Bars);
+            Assert.Equal(initial.Resources.Posture, restored.Resources.Posture);
+            Assert.Equal(initial.ResourceStatistics, restored.ResourceStatistics);
+            Assert.Equal(initial.ImpactDebt, restored.ImpactDebt);
+            Assert.Equal(initial.DebtCapacity, restored.DebtCapacity);
+            Assert.Equal(initial.DebtDecayTimeSeconds, restored.DebtDecayTimeSeconds);
+            Assert.Equal(initial.LastProcessedAt, restored.LastProcessedAt);
+            Assert.Equal(initial.PressureReceivedSinceLastUpdate, restored.PressureReceivedSinceLastUpdate);
+            Assert.Equal(initial.Revision, restored.Revision);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Impact_and_temporal_commits_are_persisted_with_revision_checks()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var initial = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0.8m);
+            var store = new JsonCombatTemporalStateStore(path);
+            store.Register(initial);
+
+            var pressuredResources = initial.Resources.TrySetPostureValue(120m);
+            Assert.True(pressuredResources.IsSuccess);
+            store.RecordImpact(initial.EntityId, pressuredResources.Value, 0.65m, posturePressureApplied: 20m);
+
+            var afterImpact = Assert.Single(store.GetActiveCombatants());
+            Assert.Equal(1, afterImpact.Revision);
+            Assert.Equal(0.65m, afterImpact.ImpactDebt);
+            Assert.True(afterImpact.PressureReceivedSinceLastUpdate);
+
+            var staleCandidate = CreateTemporalUpdate(afterImpact, new SimulationInstant(60));
+            store.RecordImpact(
+                initial.EntityId,
+                afterImpact.Resources,
+                afterImpact.ImpactDebt,
+                posturePressureApplied: 0m);
+            Assert.False(store.TryCommit(afterImpact, staleCandidate));
+
+            var current = Assert.Single(store.GetActiveCombatants());
+            var validCandidate = CreateTemporalUpdate(current, new SimulationInstant(60));
+            Assert.True(store.TryCommit(current, validCandidate));
+
+            var reloaded = new JsonCombatTemporalStateStore(path);
+            var restored = Assert.Single(reloaded.GetActiveCombatants());
+            Assert.Equal(new SimulationInstant(60), restored.LastProcessedAt);
+            Assert.Equal(validCandidate.Resources, restored.Resources);
+            Assert.Equal(validCandidate.ImpactDebt, restored.ImpactDebt);
+            Assert.False(restored.PressureReceivedSinceLastUpdate);
+            Assert.Equal(validCandidate.Revision, restored.Revision);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Duplicate_combatant_registration_is_rejected()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var state = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0m);
+            var store = new JsonCombatTemporalStateStore(path);
+            store.Register(state);
+
+            Assert.Throws<InvalidOperationException>(() => store.Register(state));
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    private static CombatTemporalState CreateTemporalUpdate(
+        CombatTemporalState current,
+        SimulationInstant processedAt) =>
+        new(
+            current.EntityId,
+            current.Resources,
+            current.ResourceStatistics,
+            impactDebt: current.ImpactDebt * 0.5m,
+            current.DebtCapacity,
+            current.DebtDecayTimeSeconds,
+            processedAt,
+            pressureReceivedSinceLastUpdate: false,
+            revision: checked(current.Revision + 1));
+
+    private static CombatTemporalState CreateState(
+        EntityId entityId,
+        SimulationInstant lastProcessedAt,
+        decimal postureCurrent,
+        decimal impactDebt,
+        bool pressureReceived = false,
+        long revision = 0)
+    {
+        var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
+        var snapshot = new DerivedStatisticsCalculator().Calculate(attributes);
+        var statistics = new DerivedStatisticsContractFactory().Create(snapshot).Resources;
+        var resources = new CombatantResourceState(
+            new VitalityTrack([
+                new ResourcePool(new ResourceId("vitality-active"), 4m, 10m),
+                new ResourcePool(new ResourceId("vitality-next"), 10m, 10m)
+            ]),
+            new ResourcePool(new ResourceId("posture"), postureCurrent, 275m));
+
+        return new CombatTemporalState(
+            entityId,
+            resources,
+            statistics,
+            impactDebt,
+            debtCapacity: 100m,
+            debtDecayTimeSeconds: 2m,
+            lastProcessedAt,
+            pressureReceived,
+            revision);
+    }
+
+    private static string CreateTemporaryPath() =>
+        Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "combat-temporal.json");
+
+    private static void DeleteTemporaryDirectory(string path)
+    {
+        var directory = Path.GetDirectoryName(path)!;
+        if (Directory.Exists(directory))
+            Directory.Delete(directory, recursive: true);
+    }
+}
