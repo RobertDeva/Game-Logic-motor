@@ -1,6 +1,6 @@
 # Presión y recuperación de Postura — Mythical Exodus
 
-**Estado:** el flujo de impactos está integrado en `CombatImpactResolutionCoordinator`. La recuperación de Postura y descarga de Deuda están conectadas al reloj lógico mediante `CombatTemporalCoordinator` y `ICombatTemporalStateStore`. El runtime debe proporcionar un adaptador durable del contrato de estado; la calibración y validación amplia siguen pendientes.  
+**Estado:** el flujo de impactos está integrado en `CombatImpactResolutionCoordinator`. La recuperación de Postura y descarga de Deuda están conectadas al reloj lógico mediante `CombatTemporalCoordinator` y `ICombatTemporalStateStore`. `JsonCombatTemporalStateStore` implementa persistencia durable por archivo; falta su composición en el host y la validación/calibración amplia.  
 **Documento de integración:** [Sistema integrado de defensa, presión y recuperación de Postura](integrated-defense-posture-system.md).
 
 ## 1. Autoridad del cálculo de presión
@@ -106,13 +106,13 @@ Servicios de dominio existentes:
 - `PostureRecoveryApplier`: aplica la recuperación al recurso de Postura respetando sus límites.
 - `CombatTemporalCoordinator`: convierte los ticks del reloj lógico a segundos usando la frecuencia suministrada por el host y ejecuta recuperación y descarga de Deuda después de que los impactos del instante se hayan registrado.
 - `CombatTemporalState`: mantiene juntos recursos, estadísticas de recuperación, Deuda, instante procesado, indicador de presión del intervalo y revisión del estado.
-- `ICombatTemporalStateStore`: contrato de estado autoritativo con commits por revisión; `InMemoryCombatTemporalStateStore` es una implementación de referencia para pruebas y sesiones en memoria.
+- `ICombatTemporalStateStore`: contrato de estado autoritativo con commits por revisión; `InMemoryCombatTemporalStateStore` es una implementación de referencia en memoria y `JsonCombatTemporalStateStore` conserva el estado mediante persistencia JSON durable por archivo.
 
 ## 6. Trabajo pendiente para cerrar la integración temporal y ampliar la validación
 
-1. Conectar el adaptador durable del runtime/guardado a `ICombatTemporalStateStore`; la implementación en memoria sirve como referencia, no como persistencia entre sesiones.
-2. Ampliar las pruebas de integración a perfiles de jugador, enemigos, élites, jefes y colosos, incluidas secuencias de impactos, cambios de Vitalidad, presión concurrente y reinicio/carga de estado.
-3. Calibrar referencias y perfiles mediante simulaciones y pruebas jugables.
-4. Validar el orden de llamada del host: registrar todos los impactos del instante lógico y después ejecutar `ProcessElapsedTime()` una sola vez para ese avance del reloj.
+1. Componer `JsonCombatTemporalStateStore` en el host de Mythical Exodus, registrar cada combatiente activo y suministrar esa misma instancia como `stateSink` a `CombatImpactConsumerRegistration.Register`.
+2. Conectar el ciclo de combate del host para que registre todos los impactos de un instante lógico y ejecute `ProcessElapsedTime()` una sola vez después de resolverlos.
+3. Ampliar las pruebas de integración a perfiles de jugador, enemigos, élites, jefes y colosos, incluidas secuencias de impactos, cambios de Vitalidad, presión concurrente y reinicio/carga de estado.
+4. Calibrar referencias y perfiles mediante simulaciones y pruebas jugables.
 
 La especificación completa de flujo, distribución, ecuaciones y separación de responsabilidades se encuentra en [integrated-defense-posture-system.md](integrated-defense-posture-system.md).
