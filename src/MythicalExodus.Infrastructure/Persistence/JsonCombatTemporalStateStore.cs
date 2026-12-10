@@ -1,0 +1,298 @@
+using System.Text;
+using System.Text.Json;
+using MythicalExodus.Application.Combat;
+using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Resources;
+using MythicalExodus.Domain.Statistics;
+
+namespace MythicalExodus.Infrastructure.Persistence;
+
+/// <summary>
+/// File-backed authoritative combat temporal store. Each state mutation is serialized
+/// within this process and committed through a same-directory atomic file replacement.
+/// This adapter does not provide cross-process locking.
+/// </summary>
+public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
+{
+    private const int CurrentSchemaVersion = 1;
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly UTF8Encoding Utf8WithoutBom = new(false);
+
+    private readonly object _gate = new();
+    private readonly string _filePath;
+    private readonly Dictionary<EntityId, CombatTemporalState> _states;
+
+    public JsonCombatTemporalStateStore(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        _filePath = Path.GetFullPath(filePath);
+        _states = Load(_filePath);
+    }
+
+    public IReadOnlyList<CombatTemporalState> GetActiveCombatants()
+    {
+        lock (_gate)
+        {
+            return Array.AsReadOnly(_states.Values
+                .OrderBy(state => state.EntityId.Value)
+                .ToArray());
+        }
+    }
+
+    public void Register(CombatTemporalState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        lock (_gate)
+        {
+            if (_states.ContainsKey(state.EntityId))
+                throw new InvalidOperationException($"Combatant '{state.EntityId}' is already registered.");
+
+            var updated = new Dictionary<EntityId, CombatTemporalState>(_states)
+            {
+                [state.EntityId] = state
+            };
+            Persist(updated);
+            _states.Add(state.EntityId, state);
+        }
+    }
+
+    public void Update(EntityId entityId, CombatantResourceState resources, decimal impactDebt) =>
+        RecordImpact(entityId, resources, impactDebt, 0m);
+
+    public void RecordImpact(
+        EntityId entityId,
+        CombatantResourceState resources,
+        decimal impactDebt,
+        decimal posturePressureApplied)
+    {
+        ArgumentNullException.ThrowIfNull(resources);
+        ArgumentOutOfRangeException.ThrowIfNegative(impactDebt);
+        if (impactDebt > 1m)
+            throw new ArgumentOutOfRangeException(nameof(impactDebt));
+        ArgumentOutOfRangeException.ThrowIfNegative(posturePressureApplied);
+
+        lock (_gate)
+        {
+            if (!_states.TryGetValue(entityId, out var current))
+                throw new KeyNotFoundException(
+                    $"Combatant '{entityId}' is not registered in the temporal state store.");
+
+            var updatedState = new CombatTemporalState(
+                current.EntityId,
+                resources,
+                current.ResourceStatistics,
+                impactDebt,
+                current.DebtCapacity,
+                current.DebtDecayTimeSeconds,
+                current.LastProcessedAt,
+                current.PressureReceivedSinceLastUpdate || posturePressureApplied > 0m,
+                checked(current.Revision + 1));
+
+            var updated = new Dictionary<EntityId, CombatTemporalState>(_states)
+            {
+                [entityId] = updatedState
+            };
+            Persist(updated);
+            _states[entityId] = updatedState;
+        }
+    }
+
+    public bool TryCommit(CombatTemporalState expectedState, CombatTemporalState updatedState)
+    {
+        ArgumentNullException.ThrowIfNull(expectedState);
+        ArgumentNullException.ThrowIfNull(updatedState);
+        if (expectedState.EntityId != updatedState.EntityId)
+            throw new ArgumentException("A temporal update cannot change combatant identity.", nameof(updatedState));
+        if (updatedState.Revision != checked(expectedState.Revision + 1))
+            throw new ArgumentException("A temporal update must advance the revision exactly once.", nameof(updatedState));
+
+        lock (_gate)
+        {
+            if (!_states.TryGetValue(expectedState.EntityId, out var current) ||
+                current.Revision != expectedState.Revision)
+                return false;
+
+            var updated = new Dictionary<EntityId, CombatTemporalState>(_states)
+            {
+                [updatedState.EntityId] = updatedState
+            };
+            Persist(updated);
+            _states[updatedState.EntityId] = updatedState;
+            return true;
+        }
+    }
+
+    private static Dictionary<EntityId, CombatTemporalState> Load(string path)
+    {
+        if (!File.Exists(path))
+            return new Dictionary<EntityId, CombatTemporalState>();
+
+        var json = File.ReadAllText(path);
+        var document = JsonSerializer.Deserialize<PersistedDocument>(json, JsonOptions)
+            ?? throw new InvalidDataException("The combat temporal persistence document is empty or invalid.");
+
+        if (document.SchemaVersion != CurrentSchemaVersion)
+            throw new InvalidDataException(
+                $"Unsupported combat temporal persistence schema version '{document.SchemaVersion}'.");
+        if (document.Combatants is null)
+            throw new InvalidDataException("The combat temporal persistence document has no combatant collection.");
+
+        var states = new Dictionary<EntityId, CombatTemporalState>();
+        foreach (var item in document.Combatants)
+        {
+            if (item is null)
+                throw new InvalidDataException("The combat temporal persistence document contains a null combatant.");
+
+            var id = new EntityId(item.EntityId);
+            var resources = RestoreResources(item.Resources);
+            var statistics = RestoreStatistics(item.ResourceStatistics);
+            var state = new CombatTemporalState(
+                id,
+                resources,
+                statistics,
+                item.ImpactDebt,
+                item.DebtCapacity,
+                item.DebtDecayTimeSeconds,
+                new SimulationInstant(item.LastProcessedTick),
+                item.PressureReceivedSinceLastUpdate,
+                item.Revision);
+
+            if (!states.TryAdd(id, state))
+                throw new InvalidDataException($"Duplicate combatant identifier '{id}' in persistence document.");
+        }
+
+        return states;
+    }
+
+    private void Persist(Dictionary<EntityId, CombatTemporalState> states)
+    {
+        var directory = Path.GetDirectoryName(_filePath)!;
+        Directory.CreateDirectory(directory);
+
+        var document = new PersistedDocument(
+            CurrentSchemaVersion,
+            states.Values
+                .OrderBy(state => state.EntityId.Value)
+                .Select(ToPersistedCombatant)
+                .ToArray());
+
+        var temporaryPath = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            var json = JsonSerializer.Serialize(document, JsonOptions);
+            using (var stream = new FileStream(
+                temporaryPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None))
+            {
+                using (var writer = new StreamWriter(stream, Utf8WithoutBom, leaveOpen: true))
+                {
+                    writer.Write(json);
+                    writer.Flush();
+                }
+
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(temporaryPath, _filePath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+                File.Delete(temporaryPath);
+        }
+    }
+
+    private static PersistedCombatant ToPersistedCombatant(CombatTemporalState state) =>
+        new(
+            state.EntityId.Value,
+            new PersistedCombatantResources(
+                state.Resources.Vitality.Bars.Select(ToPersistedResource).ToArray(),
+                ToPersistedResource(state.Resources.Posture)),
+            ToPersistedStatistics(state.ResourceStatistics),
+            state.ImpactDebt,
+            state.DebtCapacity,
+            state.DebtDecayTimeSeconds,
+            state.LastProcessedAt.Tick,
+            state.PressureReceivedSinceLastUpdate,
+            state.Revision);
+
+    private static PersistedResource ToPersistedResource(ResourcePool resource) =>
+        new(resource.Id.Value, resource.Current, resource.Maximum);
+
+    private static CombatantResourceState RestoreResources(PersistedCombatantResources persisted)
+    {
+        ArgumentNullException.ThrowIfNull(persisted);
+        if (persisted.VitalityBars is null)
+            throw new InvalidDataException("A persisted combatant must contain its Vitality bar collection.");
+
+        var vitality = new VitalityTrack(persisted.VitalityBars.Select(RestoreResource));
+        var posture = RestoreResource(persisted.Posture);
+        return new CombatantResourceState(vitality, posture);
+    }
+
+    private static ResourcePool RestoreResource(PersistedResource persisted)
+    {
+        ArgumentNullException.ThrowIfNull(persisted);
+        return new ResourcePool(new ResourceId(persisted.Id), persisted.Current, persisted.Maximum);
+    }
+
+    private static PersistedResourceStatistics ToPersistedStatistics(ResourceStatisticsContract statistics) =>
+        new(
+            statistics.MaximumVitality.Value,
+            statistics.MaximumPosture.Value,
+            statistics.PostureRecoveryRate.Value,
+            statistics.MaximumAura.Value,
+            statistics.MaximumMana.Value,
+            statistics.MaximumPrana.Value,
+            statistics.MaximumNaturalEnergy.Value,
+            statistics.MaximumAstralPower.Value,
+            statistics.MaximumAbyssalEnergy.Value);
+
+    private static ResourceStatisticsContract RestoreStatistics(PersistedResourceStatistics statistics)
+    {
+        ArgumentNullException.ThrowIfNull(statistics);
+        return new ResourceStatisticsContract(
+            new DerivedValue<VitalityPointsUnit>(statistics.MaximumVitality),
+            new DerivedValue<PosturePointsUnit>(statistics.MaximumPosture),
+            new DerivedValue<PercentPerSecondUnit>(statistics.PostureRecoveryRate),
+            new DerivedValue<EnergyUnitsUnit>(statistics.MaximumAura),
+            new DerivedValue<EnergyUnitsUnit>(statistics.MaximumMana),
+            new DerivedValue<EnergyUnitsUnit>(statistics.MaximumPrana),
+            new DerivedValue<EnergyUnitsUnit>(statistics.MaximumNaturalEnergy),
+            new DerivedValue<EnergyUnitsUnit>(statistics.MaximumAstralPower),
+            new DerivedValue<EnergyUnitsUnit>(statistics.MaximumAbyssalEnergy));
+    }
+
+    private sealed record PersistedDocument(int SchemaVersion, PersistedCombatant[] Combatants);
+
+    private sealed record PersistedCombatant(
+        Guid EntityId,
+        PersistedCombatantResources Resources,
+        PersistedResourceStatistics ResourceStatistics,
+        decimal ImpactDebt,
+        decimal DebtCapacity,
+        decimal DebtDecayTimeSeconds,
+        long LastProcessedTick,
+        bool PressureReceivedSinceLastUpdate,
+        long Revision);
+
+    private sealed record PersistedCombatantResources(
+        PersistedResource[] VitalityBars,
+        PersistedResource Posture);
+
+    private sealed record PersistedResource(string Id, decimal Current, decimal Maximum);
+
+    private sealed record PersistedResourceStatistics(
+        decimal MaximumVitality,
+        decimal MaximumPosture,
+        decimal PostureRecoveryRate,
+        decimal MaximumAura,
+        decimal MaximumMana,
+        decimal MaximumPrana,
+        decimal MaximumNaturalEnergy,
+        decimal MaximumAstralPower,
+        decimal MaximumAbyssalEnergy);
+}
