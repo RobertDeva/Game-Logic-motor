@@ -1,7 +1,7 @@
 # Sistema integrado de defensa, presión y recuperación de Postura
 
 **Proyecto:** Mythical Exodus  
-**Estado:** el flujo central de impactos de ataques normales, Artes de Combate y ataques enemigos está integrado en `CombatImpactResolutionCoordinator`. La recuperación temporal de Postura y la descarga de Deuda de Impacto todavía requieren conexión al reloj lógico; las interacciones físicas ambientales de COMBAT-008 también quedan fuera de ese flujo.  
+**Estado:** el flujo central de impactos de ataques normales, Artes de Combate y ataques enemigos está integrado en `CombatImpactResolutionCoordinator`. La coordinación temporal de recuperación de Postura y descarga de Deuda está implementada en `CombatTemporalCoordinator` con estado por combatiente y commits por revisión. El adaptador durable del runtime y la validación/calibración amplia siguen pendientes; las interacciones físicas ambientales de COMBAT-008 también quedan fuera de ese flujo.  
 **Autoridad:** las reglas de recuperación recuperadas del ZIP prevalecen sobre la antigua curva configurable del código. El modelo defensivo posterior se conserva como una capa separada que alimenta la presión postural.
 
 ## 1. Separación de responsabilidades
@@ -235,10 +235,9 @@ La tasa entre 5 % y 8 % debe llegar a la calculadora después de aplicar la pol�
 
 Queda pendiente:
 
-1. Ampliar las pruebas de integración del coordinador a perfiles y casos límite que todavía no estén cubiertos.
-2. Persistir Deuda de Impacto en el estado temporal de cada combatiente y descargarla con el reloj lógico.
-3. Conectar la recuperación a los ticks/subticks del reloj lógico, usando Vitalidad total y la tasa normal derivada por atributos; bajo presión debe utilizarse el 10 % de esa tasa normal individual.
-4. Garantizar que el indicador de presión represente el intervalo temporal correcto y no detenga la recuperación.
-5. Calibrar perfiles de jugador, enemigos, élites, jefes y colosos mediante simulaciones y pruebas jugables.
+1. Conectar el adaptador durable del runtime/guardado a `ICombatTemporalStateStore`; `InMemoryCombatTemporalStateStore` es una implementación de referencia, no persistencia entre sesiones.
+2. Ampliar las pruebas de integración a perfiles y casos límite: jugador, enemigos, élites, jefes y colosos, secuencias de impactos y cambios de Vitalidad.
+3. Validar en el host el orden de llamada: registrar todos los impactos del instante lógico y ejecutar `ProcessElapsedTime()` una sola vez por avance del reloj.
+4. Calibrar perfiles mediante simulaciones y pruebas jugables.
 
 **Criterio de cierre:** la integración de impactos se considera cubierta por el coordinador central cuando cada componente se resuelve una sola vez y se aplica al estado correcto. El subsistema temporal se cerrará cuando el reloj lógico ejecute recuperación normal (5–8 %/s), recuperación bajo presión (10 % de la tasa normal individual), la curva continua de Vitalidad y descarga de Deuda de Impacto, sin duplicaciones ni contradicciones.
