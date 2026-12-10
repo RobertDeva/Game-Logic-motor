@@ -24,19 +24,19 @@ El framework multijuegos debe conservar mecanismos genéricos reutilizables. Las
 
 ## Decisión COMBAT-001 — Recuperación de Postura bajo presión
 
-**Estado:** Aprobada y ya reflejada en el código/documentación vigente  
+**Estado:** Aprobada; implementación y documentación corregidas en esta fase  
 **Fecha de confirmación en esta revisión:** 2026-12-07
 
 ### Regla
 
-La recuperación bajo presión tiene una tasa base fija del 0,5 % de la Postura máxima por segundo. No recibe las bonificaciones de atributos de la recuperación normal. La penalización por Vitalidad aprobada se aplica a ambas tasas.
+La recuperación bajo presión equivale al 10 % de la tasa normal individual del combatiente. Conserva proporcionalmente las mejoras derivadas de atributos de la recuperación normal. La penalización por Vitalidad aprobada se aplica a ambas tasas.
 
 | Estado | Tasa base |
 |---|---:|
 | Sin presión | 5–8 % de Postura máxima por segundo |
-| Bajo presión | 0,5 % de Postura máxima por segundo |
+| Bajo presión | 10 % de la tasa normal (0,5–0,8 %/s) |
 
-La tasa normal progresa desde el 5 % hasta el 8 % mediante los atributos correspondientes. Bajo presión se utiliza siempre la tasa base fija del 0,5 %, antes de aplicar el multiplicador de Vitalidad.
+La tasa normal progresa desde el 5 % hasta el 8 % mediante los atributos correspondientes. Bajo presión se utiliza siempre el 10 % de la tasa normal individual, antes de aplicar el multiplicador de Vitalidad.
 
 La penalización por Vitalidad se aplica a ambas tasas:
 
@@ -48,11 +48,11 @@ La penalización por Vitalidad se aplica a ambas tasas:
 
 ### Resolución de la divergencia de auditoría
 
-La auditoría anterior y la documentación posterior confundieron la tasa bajo presión con el 10 % de la recuperación normal. La conversación histórica confirma que esa interpretación es incorrecta: bajo presión se mantiene una tasa fija del 0,5 %/s, sin bonificaciones de atributos.
+La auditoría anterior y la implementación posterior sustituyeron incorrectamente la relación del 10 % por una tasa fija del 0,5 %/s. La regla aprobada es proporcional: la recuperación bajo presión equivale al 10 % de la tasa normal derivada de ese combatiente.
 
-La implementación debe aplicar la curva de Vitalidad tanto a la tasa normal derivada (5–8 %/s) como a la tasa fija bajo presión (0,5 %/s). La corrección correspondiente se registra en esta rama y debe validarse con pruebas.
+La implementación debe aplicar la curva de Vitalidad tanto a la tasa normal derivada (5–8 %/s) como a su 10 % bajo presión (0,5–0,8 %/s). Las pruebas deben verificar varios valores de tasa normal y su correspondencia proporcional.
 
-La regla anterior de 10 % de la tasa normal queda obsoleta y no debe conservarse como comportamiento vigente.
+La interpretación de una tasa fija independiente de los atributos queda obsoleta y no debe conservarse como comportamiento vigente.
 
 ---
 
@@ -565,7 +565,7 @@ La regla define el comportamiento funcional deseado y no afirma por sí sola que
 | Daño directo a Vitalidad reflejado porcentualmente en Postura, salvo ejecución | Definido en COMBAT-007; documentación matemática y validación alineadas |
 | Detección/resolución de fuentes de daño e interacciones físicas sin daño | Definido en COMBAT-008; contrato neutral e integración pendientes |
 | Daño por caída | Definido en COMBAT-008: umbral de 9 m; daño marginal inicial del 1 % de Vitalidad máxima por metro excedente, con crecimiento compuesto del 8 % por metro adicional y peso como único modificador; el daño no se limita al 100 % y alcanza letalidad aproximadamente desde 38 m al peso de referencia |
-| Recuperación bajo presión calculada como 10 % de la normal | Resuelta: tasa fija de 0,5 %/s, sin bonificaciones de atributos; se aplica la curva de Vitalidad aprobada |
+| Recuperación bajo presión calculada como 10 % de la normal | Resuelta: 10 % de la tasa normal individual (0,5–0,8 %/s); se aplica la curva de Vitalidad aprobada |
 | Bloqueo perfecto duplicado en dos resolutores | Resuelto en la arquitectura de coordinación: `CombatImpactResolutionCoordinator` es el punto único; `PerfectDeflectResolver` fue retirado y las pruebas cubren ambas direcciones |
 | Bloqueo perfecto aplicable a cualquier ataque | Resuelto: tajos (verticales, horizontales y diagonales) y estocadas; todas las armas |
 | Capacidad técnica del defensor altera la redirección | Resuelto: no influye |
