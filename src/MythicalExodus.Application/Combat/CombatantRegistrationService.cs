@@ -18,6 +18,7 @@ public sealed class CombatantRegistrationService
     private readonly DerivedStatisticsContractFactory _contractFactory;
     private readonly CombatantResourceFactory _resourceFactory;
     private readonly Dictionary<EntityId, CombatantComposition> _definitions = [];
+    private readonly HashSet<EntityId> _activeDefinitions = [];
 
     public CombatantRegistrationService(
         ICombatTemporalStateStore stateStore,
@@ -56,6 +57,7 @@ public sealed class CombatantRegistrationService
 
             _stateStore.Register(state);
             _definitions.Add(definition.EntityId, composition);
+            _activeDefinitions.Add(definition.EntityId);
         }
     }
 
@@ -88,6 +90,8 @@ public sealed class CombatantRegistrationService
                     $"The restored Vitality/Posture profile for '{definition.EntityId}' does not match its authoritative encounter definition.");
 
             _definitions.Add(definition.EntityId, composition);
+            if (_stateStore.GetActiveCombatants().Any(active => active.EntityId == definition.EntityId))
+                _activeDefinitions.Add(definition.EntityId);
         }
     }
 
@@ -103,6 +107,13 @@ public sealed class CombatantRegistrationService
                     "combatant.definition_not_attached",
                     "The combatant has no authoritative character or encounter definition attached."));
             }
+
+            if (!_activeDefinitions.Contains(entityId))
+            {
+                return Result<CombatantImpactContext>.Failure(new GameError(
+                    "combatant.not_active",
+                    "The combatant is persisted but is not active in the current encounter."));
+            }
         }
 
         if (!_stateStore.TryGet(entityId, out var state) || state is null)
@@ -110,13 +121,6 @@ public sealed class CombatantRegistrationService
             return Result<CombatantImpactContext>.Failure(new GameError(
                 "combatant.temporal_state_missing",
                 "The combatant has no registered temporal state."));
-        }
-
-        if (!_stateStore.GetActiveCombatants().Any(active => active.EntityId == entityId))
-        {
-            return Result<CombatantImpactContext>.Failure(new GameError(
-                "combatant.not_active",
-                "The combatant is persisted but is not active in the current encounter."));
         }
 
         return Result<CombatantImpactContext>.Success(new CombatantImpactContext(
@@ -134,6 +138,22 @@ public sealed class CombatantRegistrationService
             state.DebtCapacity,
             state.DebtDecayTimeSeconds,
             state.Revision));
+    }
+
+    /// <summary>Changes encounter participation while keeping the profile cache coherent.</summary>
+    public void SetActive(EntityId entityId, bool isActive, SimulationInstant currentInstant)
+    {
+        lock (_gate)
+        {
+            _stateStore.SetActive(entityId, isActive, currentInstant);
+            if (!_definitions.ContainsKey(entityId))
+                return;
+
+            if (isActive)
+                _activeDefinitions.Add(entityId);
+            else
+                _activeDefinitions.Remove(entityId);
+        }
     }
 
     public bool IsDefinitionAttached(EntityId entityId)
