@@ -92,8 +92,9 @@ public sealed class HeadlessCombatRuntime
 
     /// <summary>
     /// Advances logical time, resolves the supplied impact batch in caller-provided
-    /// deterministic order, then performs one temporal pass. Every participant
-    /// must already be registered and active in this encounter.
+    /// deterministic order, refreshing each request from the latest authoritative
+    /// participant state before resolution, then performs one temporal pass. Every
+    /// participant must already be registered and active in this encounter.
     /// </summary>
     public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcess(
         SimulationDuration elapsed,
@@ -137,7 +138,10 @@ public sealed class HeadlessCombatRuntime
             var resolved = new List<CombatImpactResolutionResult>(requests.Length);
             foreach (var request in requests)
             {
-                var result = _impactResolver.Resolve(request);
+                var currentRequest = request.WithCombatants(
+                    RefreshContext(request.Attacker),
+                    RefreshContext(request.Defender));
+                var result = _impactResolver.Resolve(currentRequest);
                 if (result.IsFailure)
                     return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(result.Error!);
 
@@ -154,6 +158,20 @@ public sealed class HeadlessCombatRuntime
     /// </summary>
     public Result<CombatTemporalProcessingSummary> RetryTemporalPhase() =>
         _stepCoordinator.RetryTemporalPhase();
+
+    private CombatantImpactContext RefreshContext(CombatantImpactContext context)
+    {
+        if (!_stateStore.TryGet(context.EntityId, out var state) || state is null)
+            throw new InvalidOperationException(
+                $"Combatant '{context.EntityId}' disappeared before its impact could be resolved.");
+
+        return context.WithTemporalState(
+            state.Resources,
+            state.ImpactDebt,
+            state.DebtCapacity,
+            state.DebtDecayTimeSeconds,
+            state.Revision);
+    }
 
     private sealed class HeadlessMuertebenditaEligibilitySink : IMuertebenditaEligibilitySink
     {
