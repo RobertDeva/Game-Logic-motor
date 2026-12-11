@@ -27,7 +27,7 @@ La operación valida:
 6. que, cuando existe estado de energía, ambos snapshots pertenezcan al mismo jugador, la revisión avance exactamente una vez y los seis máximos coincidan con el contrato de recursos actualizado;
 7. que los snapshots esperados de todos los participantes sigan siendo los almacenados.
 
-Si cualquiera de los tres snapshots está obsoleto, devuelve `false` y no persiste ninguno de los cambios.
+Si cualquiera de los snapshots participantes está obsoleto, devuelve `false` y no persiste ninguno de los cambios.
 
 ## 3. Coordinación de aplicación
 

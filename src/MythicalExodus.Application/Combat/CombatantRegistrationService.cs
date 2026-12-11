@@ -128,10 +128,6 @@ public sealed class CombatantRegistrationService
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(updatedResources);
-        if ((expectedEnergyState is null) != (updatedEnergyState is null))
-            return Result<long>.Failure(new GameError(
-                "character.progression.energy_snapshot_pair_required",
-                "Expected and updated player energy snapshots must be supplied together."));
         EnsureCombatStateOwnership();
 
         lock (_gate)
@@ -216,6 +212,10 @@ public sealed class CombatantRegistrationService
         ArgumentNullException.ThrowIfNull(expectedWallet);
         ArgumentNullException.ThrowIfNull(updatedDefinition);
         ArgumentNullException.ThrowIfNull(updatedResources);
+        if ((expectedEnergyState is null) != (updatedEnergyState is null))
+            return Result<long>.Failure(new GameError(
+                "character.progression.energy_snapshot_pair_required",
+                "Expected and updated player energy snapshots must be supplied together."));
         EnsureCombatStateOwnership();
         EnsurePlayerStateOwnership();
         EnsureSoulWalletOwnership();

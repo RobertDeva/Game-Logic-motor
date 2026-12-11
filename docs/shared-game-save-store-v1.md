@@ -37,7 +37,7 @@ No se descartan los campos anteriores de reloj, estado, IDs comprometidos, outbo
 
 Cada mutación escribe el documento completo a un archivo temporal del mismo directorio, fuerza el contenido al disco y reemplaza atómicamente el destino. Por tanto, una escritura de personaje no deja el archivo con el estado de combate truncado, y una escritura de combate conserva los personajes ya guardados.
 
-La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerProgression` compromete personaje, débito de wallet y estado temporal de combate; si existe PlayerEnergyState, exige y confirma también su snapshot actualizado en la misma escritura. PlayerEnergyState ya se persiste en el mismo documento, pero todavía debe incorporarse al compare-and-swap de progresión.
+La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerProgression` compromete personaje, débito de wallet y estado temporal de combate; si existe PlayerEnergyState, exige y confirma también su snapshot actualizado en la misma escritura. PlayerEnergyState participa en el compare-and-swap cuando existe un estado de energía para ese jugador.
 
 ## 5. Límites
 
