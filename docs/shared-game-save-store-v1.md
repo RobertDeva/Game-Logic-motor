@@ -41,7 +41,7 @@ La sincronización y compare-and-swap se limitan a una instancia del repositorio
 
 ## 5. Límites
 
-El documento compartido ya incluye saldo y revisión de Almas, pero todavía no incluye equipo, inventario, habilidades, energías runtime, heridas, efectos, compañeros, misiones, reputación, Nemesis ni mundo. `IGameSaveTransactionStore` compromete en una operación el punto de atributo comprado, el débito de Almas y el nuevo estado de recursos/combate; los demás participantes de progresión siguen pendientes.
+El documento compartido ya incluye personaje, saldo y revisión de Almas, seis pools de energía y estado temporal de combate. Todavía no incluye equipo, inventario, habilidades, heridas, efectos, compañeros, misiones, reputación, Nemesis ni mundo. La transacción de progresión confirma en una operación el punto de atributo comprado, el débito de Almas, los recursos de combate y, cuando existe, los seis pools de energía y sus desbloqueos.
 
 El adaptador `JsonPlayerCharacterRepository` sigue disponible para contextos que quieran persistencia independiente por personaje. El host headless usa el almacén compartido.
 
