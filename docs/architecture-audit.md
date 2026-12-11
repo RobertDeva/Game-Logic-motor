@@ -2,101 +2,86 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Alcance:** estado comprobado del código en la rama de integración de combatientes autoritativos. Esta auditoría distingue infraestructura implementada de sistemas jugables que todavía no existen.
+**Revisión:** rama main en commit 301f3aea239b0645e02edf85c2765e452f534bda (11 de diciembre de 2026).  
+**Alcance:** estado de código y documentación comprobados. Esta auditoría distingue capacidades implementadas de dominios y mecánicas todavía ausentes.
 
 ## 1. Resultado ejecutivo
 
-La solución mantiene cuatro proyectos principales: Domain, Application, Infrastructure y Headless, además del proyecto de pruebas.
+La solución conserva cuatro ensamblados de producto: Domain, Application, Infrastructure y Headless, además del proyecto de pruebas. Las dependencias de proyecto siguen la dirección prevista y ahora están protegidas por pruebas automatizadas de referencias entre ensamblados.
 
-El núcleo puede crear perfiles de combate de jugador, enemigos y jefes; derivar estadísticas; inicializar recursos segmentados; registrar y rehidratar estado temporal; crear contextos de impacto; resolver impactos de forma centralizada; persistir el estado temporal; y procesar recuperación/Deuda mediante tiempo lógico.
+La arquitectura ya dispone de catálogo de propiedad, grafo de dependencias derivadas, cálculo selectivo, caché por entidad, persistencia de personaje, documento de guardado compartido, commit atómico de personaje+combate, catálogo JSON versionado de perfiles de combatientes y modelo independiente de modificadores. Las PR #15–#23 incorporaron estas capacidades por incrementos; la PR #23 dejó los modificadores como datos declarativos sin evaluador, respetando decisiones de stacking y redondeo todavía no aprobadas.
 
-Esto no equivale todavía a un juego completo ni a una máquina de estados de acciones. Siguen pendientes el scheduler, el ciclo de acciones, cancelaciones, hitboxes y geometría, movimiento, efectos periódicos, eventos de mundo y persistencia completa del mundo/personajes.
+El último commit de main tiene un workflow .NET completado con resultado success. El estado de pruebas vigente debe verificarse en cada nuevo commit mediante CI; no se infiere a partir de cifras históricas de PR.
 
-## 2. Estado comprobado
+## 2. Estado de capacidades
 
-| Área | Estado |
+| Área | Estado comprobado |
 |---|---|
-| Solución .NET 8 / C# 12 y CI | Configuradas; CI valida la rama antes de fusionar |
-| Identidad, errores y resultados tipados | Implementados |
-| Ciclo de vida técnico de entidades | Implementado |
-| Atributos primarios 1–99 y clases permanentes del jugador | Implementados |
-| Estadísticas derivadas | Implementadas; 54 salidas tipadas y contratos de consumidor |
-| Recursos acotados | Implementados |
-| Vitalidad segmentada y Postura independiente | Implementadas |
-| Creación autoritativa de combatientes | Integrada en la rama: jugador desde PlayerCharacter, enemigos/jefes desde CombatantDefinition |
-| Perfiles multi-barra | Soportados mediante máximos de Vitalidad declarados por perfil |
-| Contextos de impacto autoritativos | Generados desde definición adjunta y estado temporal actual |
-| Rehidratación de perfiles | Adjunta definiciones reconstruidas al estado temporal persistido sin reinicializar recursos |
-| Cálculo ofensivo y defensivo | Integrados en CombatImpactResolutionCoordinator |
-| Afinidades energéticas | Integradas por componente cuando se declaran ambas energías |
-| Resonancia, presión y aplicación de impactos | Integradas en el pipeline central |
-| Recuperación temporal de Postura y descarga de Deuda | Coordinadas por reloj lógico y estado persistente |
-| Persistencia temporal JSON | Implementada con esquema v5, checkpoint global y compatibilidad anterior |
-| Atomicidad por impacto y outbox | Implementadas; entrega al menos una vez |
-| Host headless | Compuesto con reloj, store, consumidores y coordinadores |
-| Scheduler de acciones | Pendiente |
-| Máquina de estados/cancelaciones de acciones | Pendiente |
-| Lote global atómico de impactos por paso | Pendiente; atomicidad actual por impacto |
+| .NET 8 / C# 12, solución y CI | Configurados |
+| Domain / Application / Infrastructure / Headless | Implementados; dependencias internas verificadas por pruebas |
+| Identidad y ciclo de vida de entidades | Implementados |
+| Ocho atributos permanentes y clases | Implementados |
+| Estadísticas derivadas | 54 salidas tipadas, contribuciones trazables y calculador central |
+| Dependencias derivadas | Grafo explícito, transitividad e invalidación selectiva |
+| Caché de proyecciones | Por entidad; recalcula solo salidas afectadas |
+| Recursos de combate | Vitalidad segmentada y Postura independientes |
+| Registro de combatientes | Jugador, enemigos y jefes; perfiles multi-barra |
+| Resolución de impactos | Coordinador central con ofensiva, afinidad, defensa, resonancia y consumidores |
+| Tiempo de combate | Reloj lógico, recuperación de Postura y descarga de Deuda |
+| Persistencia de combate | JSON compartido, esquema v6, migraciones de combate v1–v5 |
+| Persistencia de personaje | Identidad, clase, baseline, atributos actuales y ciclo de vida |
+| Transacción jugador+combate | Commit conjunto con compare-and-swap de ambos snapshots |
+| Catálogo de perfiles de combate | JSON versionado y validado; sin valores de balance codificados en la infraestructura |
+| Propiedad de datos | Catálogo único, guard runtime y pruebas de encapsulación/rutas actuales |
+| Modificadores | Descripciones inmutables y colección independiente; evaluación deliberadamente pendiente |
+| Scheduler y máquina de estados de acciones | Pendientes |
 | Hitboxes, colisiones y consultas geométricas | Pendientes |
-| Movimiento, esquiva y salto espaciales | Pendientes |
-| Efectos periódicos y postacciones | Pendientes |
-| Event Bus de producción | Pendiente; sinks headless son de observación |
-| Guardado completo de personajes, inventario, equipo y mundo | Pendiente; el store actual es temporal de combate |
-| Cargador validado de perfiles de enemigos/jefes | Pendiente |
+| Movimiento y evasión espaciales | Pendientes |
 | Reservas runtime de Aura, Maná, Prana y energías superiores | Pendientes |
+| Guardado integral de todos los dominios y del mundo | Pendiente |
+| Economía/wallet de Almas y transacción de coste de progresión | No implementadas como dominio integrado |
+| Event Bus de producción y persistencia mundial | Pendientes |
 
-## 3. Integración autoritativa de combatientes
+## 3. Propiedad de datos y consistencia
 
-CombatantDefinition representa la información de entrada de un combatiente. Para el jugador puede crearse desde PlayerCharacter; para enemigos y jefes la definición llega desde contenido/encuentros. CombatantRegistrationService:
+El catálogo actual declara propietarios solo para datos que ya tienen dueño concreto:
 
-1. Calcula las estadísticas derivadas una vez por perfil.
-2. Proyecta contratos tipados.
-3. Inicializa barras de Vitalidad y Postura mediante CombatantResourceFactory.
-4. Registra CombatTemporalState en el almacén con el instante lógico actual.
-5. Conserva la composición inmutable usada para crear contextos de impacto.
-6. Adjunta perfiles reconstruidos al estado temporal cargado y valida que estadísticas, máximos y política de Deuda coincidan.
+- PlayerCharacter: identidad, clase, baseline, atributos permanentes y ciclo de vida.
+- ICombatTemporalStateStore: participación, Vitalidad, Postura, Deuda de Impacto y checkpoint de tiempo lógico.
 
-El store temporal no es propietario de atributos permanentes ni de la definición de contenido. Al cargar una partida, el guardado de personajes/mundo debe reconstruir las definiciones y el host debe adjuntarlas mediante AttachRestoredCombatant.
+El guard valida estas declaraciones en las rutas actuales del registro de combatientes, la actualización de perfil, la participación y la operación conjunta de personaje+combate. La operación de progresión conjunta solo debe cambiar atributos: clase, identidad, baseline inicial y ciclo de vida deben permanecer invariantes. Los nuevos dominios deben declarar su propietario cuando existan; no se asignan propietarios ficticios a inventario, equipo, habilidades, economía o mundo.
 
-## 4. Arquitectura y dependencias
+La atomicidad actual de personaje+combate usa una sola escritura durable y revisiones esperadas. No incluye saldo/coste de Almas ni otros dominios que todavía no están implementados. La atomicidad de impactos sigue siendo por impacto individual, no por lote global de paso.
 
-- **Domain:** entidades, objetos de valor, invariantes, estadísticas y reglas puras.
-- **Application:** definiciones de combatientes, composición autoritativa, casos de uso y coordinación.
-- **Infrastructure:** adaptadores de persistencia.
-- **Headless:** composición y ejecución reproducible.
+## 4. Estadísticas y composición
 
-~~~~text
-Headless ─────► Application ─────► Domain
-    │                ▲
-    └────► Infrastructure ───────► Domain
-~~~~
+DerivedStatisticsCalculator continúa siendo la autoridad matemática para las 54 estadísticas base. El grafo obtiene las dependencias de las trazas reales de contribución y añade dependencias derivadas explícitas para energías fusionadas y altura de salto. La caché conserva valores no afectados y reconstruye proyecciones desde atributos autoritativos.
 
-No introducir ECS, event sourcing, un Event Bus global, framework DI complejo ni scripting hasta que las pruebas y necesidades reales lo justifiquen.
+El modelo StatModifier/StatModifierSet transporta descripciones inmutables fuera de los atributos permanentes. No se debe añadir un evaluador hasta aprobar orden de operaciones, acumulación, exclusiones, overrides, límites y redondeo. Tampoco se deben alterar fórmulas o balance como parte de una refactorización arquitectónica.
 
-## 5. Estado de la arquitectura de datos
+## 5. Persistencia y restauración
 
-La PR #15 incorpora el catálogo de propiedad y el grafo de dependencias; la PR #16 añade cálculo selectivo y caché por entidad (CI 345/345). La PR #17 incorpora actualización revisionada de definiciones adjuntas (CI 347/347). Las PR #18 y #19 añaden persistencia del personaje y un documento compartido v6 para personaje+combate (CI 353/353 y 356/356). La PR #20 incorpora la transacción atómica de atributos permanentes y estado de combate (CI 357/357). La PR #21 añade el catálogo versionado de perfiles de combatientes (CI 363/363), sin incorporar valores de balance. La PR #22 incorpora guard runtime y pruebas de encapsulación para los propietarios actuales (CI 366/366).
+El documento JSON compartido v6 conserva personajes jugadores y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj.
 
-`CombatantRegistrationService.UpdatePlayerAndCombatant` valida el perfil y el estado de recursos explícito, y `IGameSaveTransactionStore` confirma ambos dominios en una única escritura. Si cualquiera de los snapshots esperados está obsoleto, no se compromete ninguno. El coste de Almas aún no forma parte de la transacción porque no existe todavía un dominio de wallet/progresión económica implementado.
+Límites vigentes: el store es de una instancia/proceso; cada mutación reescribe el documento completo; la outbox ofrece entrega al menos una vez y los sinks externos necesitan idempotencia durable. El documento no representa todavía una partida completa del mundo.
 
-El catálogo de propiedad sigue siendo un manifiesto arquitectónico, pero `DataOwnershipGuard` ya valida los propietarios usados por `CombatantRegistrationService` y las pruebas comprueban la ausencia de setters públicos en los objetos autoritativos actuales. Todavía no intercepta todas las escrituras ni cubre dominios futuros. El guardado compartido conserva personaje y combate, pero no el resto del mundo.
+## 6. Orden de trabajo restante
 
-## 6. Próximas fases recomendadas
+1. Completar las rutas de propiedad y pruebas de encapsulación cuando se incorporen nuevos dominios.
+2. Diseñar e integrar economía de Almas y su participación en la transacción de progresión, sin modificar la curva aprobada.
+3. Añadir snapshots, persistencia y restauración de los dominios de personaje conforme existan (energías runtime, equipo, inventario, habilidades y efectos).
+4. Extender transacciones a operaciones compuestas concretas con participantes explícitos; no introducir una transacción global para todo el juego.
+5. Ampliar el catálogo versionado a los nuevos tipos de contenido cuando sus modelos estén definidos.
+6. Implementar scheduler determinista y máquina de estados de acciones sobre contratos ya existentes.
+7. Integrar resolución espacial, movimiento y sistemas de mundo por subsistemas, con pruebas headless.
 
-1. Conectar propiedad a límites de escritura y repositorios de los dominios existentes.
-2. Incorporar saldo/coste de Almas al caso de progresión y a la transacción atómica, respetando la curva aprobada sin recalibrarla.
-3. Aprobar política de composición de modificadores. El modelo de descripciones y su colección independiente existen (PR #23); no hay evaluador ni reglas de stacking hasta que se definan funcionalmente.
-4. Extender snapshots y persistencia a los dominios de personaje que ya existan: energías, habilidades, inventario, equipo y efectos.
-5. Extender el coordinador transaccional a todos los participantes de una operación compuesta, sin imponer una transacción global a todo el juego.
-6. Extender el catálogo versionado de contenido, que ya valida perfiles de entrada al combate (PR #21), a armas, equipo, habilidades, efectos y demás tipos de contenido cuando sus modelos existan.
-7. Después, continuar con scheduler determinista, máquina de estados de acciones, efectos temporizados, resolución espacial y ciclo de mundo.
+Cada fase debe conservar las reglas aprobadas y demostrar sus invariantes mediante pruebas automatizadas y CI antes de integrarse.
 
-Cada fase debe preservar las reglas de combate aprobadas y añadir pruebas unitarias e integración headless antes de depender de ella.
+## 7. Límites arquitectónicos
 
-## 6. Límites de la infraestructura actual
-
-- Atomicidad por impacto, no por lote completo de un paso.
-- Outbox con entrega al menos una vez; los sinks de producción necesitan idempotencia duradera.
-- Store JSON de una instancia/proceso; cada mutación reescribe el documento.
-- Las definiciones de combatiente se conservan en memoria en CombatantRegistrationService; después de reiniciar deben reconstruirse desde el guardado propietario y adjuntarse.
-- Los máximos configurados de enemigos/jefes son datos de perfil; aún no existe pipeline de contenido versionado/validado para cargarlos.
+- La outbox es al menos una vez, no exactamente una vez.
+- El store JSON no ofrece coordinación entre procesos o instancias independientes.
+- La caché de estadísticas es una proyección reconstruible, no un repositorio autoritativo.
+- El catálogo de propiedad y las pruebas de ensamblados son controles explícitos, no interceptación universal de toda escritura.
+- Los sinks headless no constituyen por sí solos un Event Bus de producción.
+- No existe todavía guardado integral de mundo/personajes ni ciclo completo de acciones.

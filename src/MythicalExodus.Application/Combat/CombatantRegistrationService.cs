@@ -202,9 +202,17 @@ public sealed class CombatantRegistrationService
         ArgumentNullException.ThrowIfNull(updatedDefinition);
         ArgumentNullException.ThrowIfNull(updatedResources);
         EnsureCombatStateOwnership();
-        _ownershipGuard.EnsureOwner(
-            new AuthoritativeDataKey("character.attributes"),
-            new DataOwnerId("PlayerCharacter"));
+        EnsurePlayerStateOwnership();
+
+        if (expectedPlayer.Id != updatedPlayer.Id ||
+            expectedPlayer.Class != updatedPlayer.Class ||
+            expectedPlayer.InitialAttributes != updatedPlayer.InitialAttributes ||
+            expectedPlayer.IsActive != updatedPlayer.IsActive)
+        {
+            return Result<long>.Failure(new GameError(
+                "character.progression.immutable_state_changed",
+                "A progression transaction may change permanent attributes only; identity, class, starting baseline and lifecycle must remain unchanged."));
+        }
 
         if (_saveTransactionStore is null)
         {
@@ -332,6 +340,7 @@ public sealed class CombatantRegistrationService
     /// <summary>Changes encounter participation while keeping the profile cache coherent.</summary>
     public void SetActive(EntityId entityId, bool isActive, SimulationInstant currentInstant)
     {
+        EnsureCombatStateOwnership();
         lock (_gate)
         {
             _stateStore.SetActive(entityId, isActive, currentInstant);
@@ -368,6 +377,15 @@ public sealed class CombatantRegistrationService
         var configuredSuffix = configuredBars.Skip(configuredBars.Count - actualBars.Count).ToArray();
         return configuredSuffix.Select(bar => bar.Id).SequenceEqual(actualBars.Select(bar => bar.Id)) &&
                configuredSuffix.Select(bar => bar.Maximum).SequenceEqual(actualBars.Select(bar => bar.Maximum));
+    }
+
+    private void EnsurePlayerStateOwnership()
+    {
+        var owner = new DataOwnerId("PlayerCharacter");
+        _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("character.identity"), owner);
+        _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("character.class"), owner);
+        _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("character.attributes"), owner);
+        _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("character.lifecycle"), owner);
     }
 
     private void EnsureCombatStateOwnership()
