@@ -205,6 +205,42 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         }
     }
 
+    public bool TryUpdateEnergyState(PlayerEnergyState expectedState, PlayerEnergyState updatedState)
+    {
+        ArgumentNullException.ThrowIfNull(expectedState);
+        ArgumentNullException.ThrowIfNull(updatedState);
+
+        if (expectedState.PlayerId != updatedState.PlayerId)
+            throw new ArgumentException("An energy-state update must preserve player identity.");
+        if (updatedState.Revision != checked(expectedState.Revision + 1))
+            throw new ArgumentException("An energy-state update must advance its revision exactly once.", nameof(updatedState));
+        if (!HasSameEnergyProfile(expectedState, updatedState))
+            throw new ArgumentException("An ordinary energy-state update cannot change pool identifiers or maxima; attribute progression owns reconfiguration.", nameof(updatedState));
+
+        lock (_gate)
+        {
+            if (!_playerEnergyStates.TryGetValue(expectedState.PlayerId, out var current) ||
+                current != expectedState)
+                return false;
+
+            var updated = new Dictionary<EntityId, PlayerEnergyState>(_playerEnergyStates)
+            {
+                [updatedState.PlayerId] = updatedState
+            };
+            Persist(_states, _activeCombatants, _currentInstant, _ticksPerSecond, playerEnergyStates: updated);
+            _playerEnergyStates[updatedState.PlayerId] = updatedState;
+            return true;
+        }
+    }
+
+    private static bool HasSameEnergyProfile(PlayerEnergyState expected, PlayerEnergyState updated) =>
+        expected.Aura.Id == updated.Aura.Id && expected.Aura.Maximum == updated.Aura.Maximum &&
+        expected.Mana.Id == updated.Mana.Id && expected.Mana.Maximum == updated.Mana.Maximum &&
+        expected.Prana.Id == updated.Prana.Id && expected.Prana.Maximum == updated.Prana.Maximum &&
+        expected.NaturalEnergy.Id == updated.NaturalEnergy.Id && expected.NaturalEnergy.Maximum == updated.NaturalEnergy.Maximum &&
+        expected.AstralPower.Id == updated.AstralPower.Id && expected.AstralPower.Maximum == updated.AstralPower.Maximum &&
+        expected.AbyssalEnergy.Id == updated.AbyssalEnergy.Id && expected.AbyssalEnergy.Maximum == updated.AbyssalEnergy.Maximum;
+
     public PlayerEnergyState? LoadEnergyState(EntityId playerId)
     {
         if (playerId.IsEmpty)
