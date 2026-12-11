@@ -380,6 +380,12 @@ public sealed class HeadlessCombatRuntimeTests
             };
             var updatedEnergy = expectedEnergy.TryReconfigure(updatedContracts.Resources, currents).Value;
 
+            var omittedEnergy = runtime.PurchaseAttributePoint(
+                expectedPlayer, updatedPlayer, expectedWallet, updatedDefinition, updatedResources);
+            Assert.True(omittedEnergy.IsFailure);
+            Assert.Equal("character.progression.energy_state_required", omittedEnergy.Error!.Code);
+            Assert.Equal(expectedEnergy, runtime.PlayerEnergies.LoadEnergyState(player.Id));
+
             var result = runtime.PurchaseAttributePoint(
                 expectedPlayer, updatedPlayer, expectedWallet, updatedDefinition,
                 updatedResources, expectedEnergy, updatedEnergy);
