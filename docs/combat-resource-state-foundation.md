@@ -1,52 +1,62 @@
 # Fundamentos del estado de recursos de combate
 
-**Estado:** estructura de recursos y aplicación inmutable de impactos implementadas. Calculadoras puras de presión directa y presión por bloqueo añadidas; orquestación de combate, recuperación coordinada, persistencia de Deuda y transiciones de fase siguen en desarrollo.
+**Estado:** recursos inmutables, aplicación de impactos, coordinación temporal, persistencia JSON y registro autoritativo de combatientes implementados. La máquina de estados de acciones y el scheduler siguen pendientes.
 
 ## 1. Vitalidad y Postura son recursos distintos
 
-El GDD establece dos canales de combate independientes:
-
 - Vitalidad representa la capacidad de supervivencia.
-- Postura representa el equilibrio/guardia y participa en las reglas de ruptura y ejecución.
+- Postura representa equilibrio/guardia y participa en ruptura y ejecución.
 
-CombatantResourceState conserva ambos por separado. No se calcula daño ni se decide cómo una acción modifica estos valores.
+CombatantResourceState conserva ambos canales por separado. No calcula daño ni decide qué acción modifica los valores; recibe transiciones validadas desde las reglas de combate.
 
 ## 2. Vitalidad segmentada
 
-VitalityTrack representa una secuencia ordenada de barras. Esto permite modelar combatientes con una sola barra y enemigos o jefes con varias, sin convertirlas en un único depósito agregado.
+VitalityTrack representa una secuencia ordenada de barras. Permite una barra para el jugador o enemigo normal y varias barras para enemigos resistentes y jefes, sin convertirlas en un único depósito agregado.
 
-Invariantes implementados:
+Invariantes:
 
 - Cada barra tiene un identificador propio y un máximo positivo.
 - Los identificadores de las barras son únicos.
 - Solo la barra activa (la primera) puede estar parcialmente consumida.
 - Las barras posteriores permanecen completas hasta que pasan a ser la barra activa.
-- La barra activa puede actualizarse mediante una transición inmutable que valida su rango.
-- Una barra solo puede retirarse de la secuencia cuando su valor actual es cero.
-- Retirar la última barra produce una pista vacía, que representa Vitalidad agotada.
+- La barra activa se actualiza mediante una transición inmutable que valida su rango.
+- Una barra solo puede retirarse cuando su valor actual es cero.
+- Retirar la última barra produce una pista vacía que representa Vitalidad agotada.
 
-No se fija un máximo universal de barras. Las cantidades concretas dependen del tipo de enemigo y del diseño del encuentro.
+No existe un máximo universal de barras. Los máximos y el número de barras se suministran por perfil de jugador o contenido del encuentro.
 
-## 3. Postura
+## 3. Creación autoritativa de recursos
 
-Postura se representa mediante un ResourcePool independiente y debe tener un identificador distinto al de cualquier barra de Vitalidad. Su valor puede actualizarse mediante una transición inmutable validada.
+CombatantResourceFactory recibe identidad y ResourceStatisticsContract. Si no se proporciona un perfil explícito, crea una barra de Vitalidad con el máximo derivado y Postura con su máximo derivado.
 
-Todavía no se implementan:
-- daño y presión de Postura;
-- recuperación automática ni su relación con la Vitalidad;
-- reglas de desvío y ruptura;
-- reinicio de Postura tras ejecuciones;
-- conservación del 40 % de Postura acumulada al perder una barra de jefe;
-- ventanas de vulnerabilidad y transición invulnerable.
+Los perfiles de enemigos y jefes pueden suministrar máximos de Vitalidad por barra y máximo de Postura sin aplicarles automáticamente el máximo de Vitalidad del jugador. Los identificadores de recurso se derivan de la identidad estable del combatiente y del índice de barra.
 
-Estas reglas se implementarán en la resolución de combate, no dentro del contenedor de recursos.
+CombatantDefinition es la entrada de Application para el perfil de combate. CombatantRegistrationService reúne definición, estadísticas derivadas, recursos y almacén temporal. El detalle de integración se encuentra en player-combat-resource-integration-v1.md.
 
-## 4. Decisiones preservadas
+## 4. Postura
 
-El contrato no presupone fórmulas de daño, defensa, mitigación, presión ni recuperación. Tampoco convierte la cantidad de barras descrita para categorías de enemigos en una restricción global del dominio.
+Postura se representa mediante un ResourcePool independiente y debe tener un identificador distinto al de cualquier barra de Vitalidad. Su valor se actualiza mediante transiciones inmutables validadas.
 
-La eliminación de una barra es una transición explícita y comprobable; no se confunde con retirar al combatiente de la simulación ni con registrar su derrota definitiva.
+La recuperación temporal se coordina a través de CombatTemporalCoordinator y el reloj lógico. La presión recibida reduce la recuperación conforme a COMBAT-001. La Deuda de Impacto se mantiene junto a los recursos temporales y se descarga durante el pase temporal.
 
-## 5. Pruebas
+Las reglas de ruptura, desvío, ejecución y fases se aplican en sus respectivos coordinadores; no se esconden dentro del contenedor de recursos.
 
-Las pruebas cubren secuencia de barras, unicidad de identificadores, máximos positivos, activación ordenada, actualización inmutable de Vitalidad y Postura, retirada de barras agotadas, agotamiento total y separación entre ambos recursos.
+## 5. Estado temporal y persistencia
+
+CombatTemporalState reúne identidad, Vitalidad segmentada, Postura actual, contrato de estadísticas de recursos, Deuda de Impacto, capacidad, tiempo de descarga, último instante lógico procesado, indicador de presión y revisión para commits condicionales.
+
+ICombatTemporalStateStore ofrece registro, activación/desactivación, consulta, commit temporal y commit atómico de impactos. JsonCombatTemporalStateStore persiste el estado, checkpoint del reloj, IDs de impactos comprometidos y outbox.
+
+La persistencia temporal no sustituye al guardado completo del personaje/mundo. Al cargar una partida, el sistema propietario debe reconstruir la definición de cada combatiente y adjuntarla al estado temporal restaurado.
+
+## 6. Decisiones preservadas
+
+- Vitalidad y Postura no se agregan en un único recurso.
+- La cantidad de barras es específica del perfil.
+- Retirar una barra agotada no equivale por sí mismo a retirar la entidad del mundo ni a registrar su derrota narrativa.
+- El almacén temporal no es propietario de atributos permanentes, clase, progresión, equipo ni inventario.
+- No se introduce regeneración pasiva de Vitalidad ni de energías.
+
+## 7. Pruebas
+
+Las pruebas cubren secuencia de barras, unicidad de identificadores, máximos positivos, actualización inmutable, retirada de barras agotadas, agotamiento total, separación Vitalidad/Postura, registro de perfiles y persistencia temporal.
