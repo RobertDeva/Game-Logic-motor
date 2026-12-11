@@ -147,6 +147,102 @@ public sealed class JsonCombatTemporalStateStoreTests
         }
     }
 
+
+    [Fact]
+    public void Impact_batch_rejects_stale_participant_without_mutating_either_combatant()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var attacker = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0.2m);
+            var defender = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0.3m);
+            var store = new JsonCombatTemporalStateStore(path);
+            store.Register(attacker);
+            store.Register(defender);
+
+            var attackerResources = attacker.Resources.TrySetPostureValue(80m);
+            var defenderResources = defender.Resources.TrySetPostureValue(60m);
+            Assert.True(attackerResources.IsSuccess);
+            Assert.True(defenderResources.IsSuccess);
+
+            store.RecordImpact(attacker.EntityId, attacker.Resources, attacker.ImpactDebt, 0m);
+            var staleBatch = new[]
+            {
+                new CombatantImpactStateMutation(
+                    attacker.EntityId, CombatantRole.Player, 0,
+                    attackerResources.Value, 0.1m, 20m, false),
+                new CombatantImpactStateMutation(
+                    defender.EntityId, CombatantRole.Enemy, 0,
+                    defenderResources.Value, 0.1m, 40m, false)
+            };
+
+            Assert.False(store.CommitImpactBatch(Guid.NewGuid(), staleBatch));
+            var currentAttacker = Assert.Single(store.GetAllCombatants().Where(x => x.EntityId == attacker.EntityId));
+            var currentDefender = Assert.Single(store.GetAllCombatants().Where(x => x.EntityId == defender.EntityId));
+            Assert.Equal(attacker.Resources.Posture, currentAttacker.Resources.Posture);
+            Assert.Equal(defender.Resources.Posture, currentDefender.Resources.Posture);
+            Assert.Equal(0.2m, currentAttacker.ImpactDebt);
+            Assert.Equal(0.3m, currentDefender.ImpactDebt);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Impact_batch_commits_all_participants_once_and_survives_restart()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var attacker = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0.2m);
+            var defender = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0.3m);
+            var store = new JsonCombatTemporalStateStore(path);
+            store.Register(attacker);
+            store.Register(defender);
+
+            var attackerResources = attacker.Resources.TrySetPostureValue(80m);
+            var defenderResources = defender.Resources.TrySetPostureValue(60m);
+            Assert.True(attackerResources.IsSuccess);
+            Assert.True(defenderResources.IsSuccess);
+            var impactId = Guid.NewGuid();
+            var batch = new[]
+            {
+                new CombatantImpactStateMutation(
+                    attacker.EntityId, CombatantRole.Player, 0,
+                    attackerResources.Value, 0.1m, 20m, false),
+                new CombatantImpactStateMutation(
+                    defender.EntityId, CombatantRole.Enemy, 0,
+                    defenderResources.Value, 0.1m, 40m, true)
+            };
+
+            Assert.True(store.CommitImpactBatch(impactId, batch));
+            Assert.True(store.CommitImpactBatch(impactId, new[]
+            {
+                new CombatantImpactStateMutation(
+                    attacker.EntityId, CombatantRole.Player, 1,
+                    attacker.Resources, 0.9m, 0m, false)
+            }));
+
+            var reloaded = new JsonCombatTemporalStateStore(path);
+            var restoredAttacker = Assert.Single(reloaded.GetAllCombatants().Where(x => x.EntityId == attacker.EntityId));
+            var restoredDefender = Assert.Single(reloaded.GetAllCombatants().Where(x => x.EntityId == defender.EntityId));
+            Assert.Equal(1, restoredAttacker.Revision);
+            Assert.Equal(1, restoredDefender.Revision);
+            Assert.Equal(80m, restoredAttacker.Resources.Posture.Current);
+            Assert.Equal(60m, restoredDefender.Resources.Posture.Current);
+            Assert.Equal(0.1m, restoredAttacker.ImpactDebt);
+            Assert.Equal(0.1m, restoredDefender.ImpactDebt);
+            Assert.False(restoredAttacker.PressureReceivedSinceLastUpdate);
+            Assert.True(restoredDefender.PressureReceivedSinceLastUpdate);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     [Fact]
     public void Duplicate_combatant_registration_is_rejected()
     {
