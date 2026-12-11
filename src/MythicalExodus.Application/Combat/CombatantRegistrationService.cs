@@ -1,6 +1,7 @@
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Statistics;
+using MythicalExodus.Application.Statistics;
 
 namespace MythicalExodus.Application.Combat;
 
@@ -14,7 +15,7 @@ public sealed class CombatantRegistrationService
     private readonly object _gate = new();
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly Func<SimulationInstant> _currentInstant;
-    private readonly DerivedStatisticsCalculator _statisticsCalculator;
+    private readonly DerivedStatisticsProjectionCache _statisticsProjectionCache;
     private readonly DerivedStatisticsContractFactory _contractFactory;
     private readonly CombatantResourceFactory _resourceFactory;
     private readonly Dictionary<EntityId, CombatantComposition> _definitions = [];
@@ -25,11 +26,12 @@ public sealed class CombatantRegistrationService
         Func<SimulationInstant> currentInstant,
         DerivedStatisticsCalculator? statisticsCalculator = null,
         DerivedStatisticsContractFactory? contractFactory = null,
-        CombatantResourceFactory? resourceFactory = null)
+        CombatantResourceFactory? resourceFactory = null,
+        DerivedStatisticsProjectionCache? statisticsProjectionCache = null)
     {
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
         _currentInstant = currentInstant ?? throw new ArgumentNullException(nameof(currentInstant));
-        _statisticsCalculator = statisticsCalculator ?? new DerivedStatisticsCalculator();
+        _statisticsProjectionCache = statisticsProjectionCache ?? new DerivedStatisticsProjectionCache(statisticsCalculator);
         _contractFactory = contractFactory ?? new DerivedStatisticsContractFactory();
         _resourceFactory = resourceFactory ?? new CombatantResourceFactory();
     }
@@ -38,22 +40,21 @@ public sealed class CombatantRegistrationService
     public void Register(CombatantDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        var composition = Compose(definition);
-        var now = _currentInstant();
-
-        var state = new CombatTemporalState(
-            definition.EntityId,
-            composition.Resources,
-            composition.Contracts.Resources,
-            impactDebt: 0m,
-            debtCapacity: definition.ImpactDebtCapacity,
-            debtDecayTimeSeconds: definition.ImpactDebtDecayTimeSeconds,
-            lastProcessedAt: now);
 
         lock (_gate)
         {
             if (_definitions.ContainsKey(definition.EntityId))
                 throw new InvalidOperationException($"Combatant '{definition.EntityId}' already has an attached authoritative definition.");
+
+            var composition = Compose(definition);
+            var state = new CombatTemporalState(
+                definition.EntityId,
+                composition.Resources,
+                composition.Contracts.Resources,
+                impactDebt: 0m,
+                debtCapacity: definition.ImpactDebtCapacity,
+                debtDecayTimeSeconds: definition.ImpactDebtDecayTimeSeconds,
+                lastProcessedAt: _currentInstant());
 
             _stateStore.Register(state);
             _definitions.Add(definition.EntityId, composition);
@@ -68,12 +69,13 @@ public sealed class CombatantRegistrationService
     public void AttachRestored(CombatantDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        var composition = Compose(definition);
 
         lock (_gate)
         {
             if (_definitions.ContainsKey(definition.EntityId))
                 throw new InvalidOperationException($"Combatant '{definition.EntityId}' already has an attached authoritative definition.");
+
+            var composition = Compose(definition);
             if (!_stateStore.TryGet(definition.EntityId, out var restored) || restored is null)
                 throw new KeyNotFoundException($"No persisted combat state exists for '{definition.EntityId}'.");
             if (restored.ResourceStatistics != composition.Contracts.Resources)
@@ -184,7 +186,8 @@ public sealed class CombatantRegistrationService
 
     private CombatantComposition Compose(CombatantDefinition definition)
     {
-        var contracts = _contractFactory.Create(_statisticsCalculator.Calculate(definition.Attributes));
+        var snapshot = _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes).Snapshot;
+        var contracts = _contractFactory.Create(snapshot);
         var resources = _resourceFactory.Create(
             definition.EntityId,
             contracts.Resources,

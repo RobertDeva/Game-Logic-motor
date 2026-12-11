@@ -203,11 +203,52 @@ public sealed class DerivedStatisticsCalculator
 
     public DerivedStatisticsSnapshot Calculate(CharacterAttributes attributes)
     {
+        var selected = Enum.GetValues<DerivedStatisticId>().ToHashSet();
+        return new DerivedStatisticsSnapshot(CalculateValues(attributes, selected));
+    }
+
+    /// <summary>
+    /// Calculates only the requested outputs and the prerequisite outputs required by
+    /// their formulas. Unrequested independent formulas are not evaluated.
+    /// </summary>
+    public IReadOnlyDictionary<DerivedStatisticId, DerivedStatisticValue> CalculateSelected(
+        CharacterAttributes attributes,
+        IEnumerable<DerivedStatisticId> requestedStatistics)
+    {
+        ArgumentNullException.ThrowIfNull(requestedStatistics);
+        var requested = requestedStatistics.ToHashSet();
+        foreach (var statistic in requested)
+        {
+            if (!Enum.IsDefined(statistic))
+                throw new ArgumentOutOfRangeException(nameof(requestedStatistics), statistic, "Unknown derived statistic.");
+        }
+
+        var required = new HashSet<DerivedStatisticId>(requested);
+        var pending = new Queue<DerivedStatisticId>(requested);
+        while (pending.TryDequeue(out var statistic))
+        {
+            foreach (var prerequisite in DerivedStatisticsDependencyGraph.CalculationPrerequisites(statistic))
+            {
+                if (required.Add(prerequisite))
+                    pending.Enqueue(prerequisite);
+            }
+        }
+
+        var selectedValues = CalculateValues(attributes, required)
+            .Where(value => requested.Contains(value.Id))
+            .ToDictionary(value => value.Id);
+        return new System.Collections.ObjectModel.ReadOnlyDictionary<DerivedStatisticId, DerivedStatisticValue>(selectedValues);
+    }
+
+    private List<DerivedStatisticValue> CalculateValues(
+        CharacterAttributes attributes,
+        HashSet<DerivedStatisticId> selected)
+    {
         ArgumentNullException.ThrowIfNull(attributes);
 
         var normalized = Enum.GetValues<CharacterAttribute>()
             .ToDictionary(attribute => attribute, attribute => _curve.Evaluate(attributes[attribute]));
-        var values = new List<DerivedStatisticValue>(Enum.GetValues<DerivedStatisticId>().Length);
+        var values = new List<DerivedStatisticValue>(selected.Count);
 
         void Add(
             DerivedStatisticId id,
@@ -215,6 +256,9 @@ public sealed class DerivedStatisticsCalculator
             decimal baseValue,
             params (CharacterAttribute Attribute, AttributeInfluenceRole Role, decimal Budget)[] inputs)
         {
+            if (!selected.Contains(id))
+                return;
+
             var contributions = inputs.Select(input => new DerivedAttributeContribution(
                 input.Attribute,
                 input.Role,
@@ -230,12 +274,18 @@ public sealed class DerivedStatisticsCalculator
                 contributions));
         }
 
-        void AddFixed(DerivedStatisticId id, DerivedStatisticUnit unit, decimal value) =>
-            values.Add(new DerivedStatisticValue(id, unit, value, value));
+        void AddFixed(DerivedStatisticId id, DerivedStatisticUnit unit, decimal value)
+        {
+            if (selected.Contains(id))
+                values.Add(new DerivedStatisticValue(id, unit, value, value));
+        }
 
         void AddEqualWeighted(DerivedStatisticId id, DerivedStatisticUnit unit, decimal baseValue,
             decimal totalBudget, AttributeInfluenceRole role, params CharacterAttribute[] attributes)
         {
+            if (!selected.Contains(id))
+                return;
+
             var share = totalBudget / attributes.Length;
             var finalBudget = totalBudget - (share * (attributes.Length - 1));
             var targetContribution = totalBudget * (attributes.Sum(attribute => F(attribute)) / attributes.Length);
@@ -257,6 +307,9 @@ public sealed class DerivedStatisticsCalculator
         void AddReduction(DerivedStatisticId id, DerivedStatisticUnit unit, decimal baseValue,
             CharacterAttribute attribute, AttributeInfluenceRole role, decimal maximumReduction)
         {
+            if (!selected.Contains(id))
+                return;
+
             var normalizedValue = normalized[attribute];
             var appliedReduction = maximumReduction * normalizedValue;
             var contribution = new DerivedAttributeContribution(
@@ -266,6 +319,8 @@ public sealed class DerivedStatisticsCalculator
 
         decimal F(CharacterAttribute attribute) => normalized[attribute];
 
+        if (selected.Contains(DerivedStatisticId.MaximumVitality))
+        {
         // Vitality: one dominant contribution and seven bounded secondary contributions.
         var secondaryVitalityAttributes = new[]
         {
@@ -302,6 +357,8 @@ public sealed class DerivedStatisticsCalculator
             500m + (3600m * F(CharacterAttribute.Vitality)) + secondaryVitalityTotal,
             vitalityContributions));
 
+        }
+
         Add(DerivedStatisticId.MaximumAura, DerivedStatisticUnit.EnergyUnits, 0m,
             (CharacterAttribute.Vitality, AttributeInfluenceRole.Principal, 1000m),
             (CharacterAttribute.Strength, AttributeInfluenceRole.Secondary, 250m));
@@ -312,15 +369,18 @@ public sealed class DerivedStatisticsCalculator
             (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 1000m),
             (CharacterAttribute.Dexterity, AttributeInfluenceRole.Secondary, 250m));
 
-        AddFixed(DerivedStatisticId.MaximumNaturalEnergy, DerivedStatisticUnit.EnergyUnits,
-            (values.Single(value => value.Id == DerivedStatisticId.MaximumAura).Value +
-             values.Single(value => value.Id == DerivedStatisticId.MaximumMana).Value) / 4m);
-        AddFixed(DerivedStatisticId.MaximumAstralPower, DerivedStatisticUnit.EnergyUnits,
-            (values.Single(value => value.Id == DerivedStatisticId.MaximumMana).Value +
-             values.Single(value => value.Id == DerivedStatisticId.MaximumPrana).Value) / 4m);
-        AddFixed(DerivedStatisticId.MaximumAbyssalEnergy, DerivedStatisticUnit.EnergyUnits,
-            (values.Single(value => value.Id == DerivedStatisticId.MaximumPrana).Value +
-             values.Single(value => value.Id == DerivedStatisticId.MaximumAura).Value) / 4m);
+        if (selected.Contains(DerivedStatisticId.MaximumNaturalEnergy))
+            AddFixed(DerivedStatisticId.MaximumNaturalEnergy, DerivedStatisticUnit.EnergyUnits,
+                (values.Single(value => value.Id == DerivedStatisticId.MaximumAura).Value +
+                 values.Single(value => value.Id == DerivedStatisticId.MaximumMana).Value) / 4m);
+        if (selected.Contains(DerivedStatisticId.MaximumAstralPower))
+            AddFixed(DerivedStatisticId.MaximumAstralPower, DerivedStatisticUnit.EnergyUnits,
+                (values.Single(value => value.Id == DerivedStatisticId.MaximumMana).Value +
+                 values.Single(value => value.Id == DerivedStatisticId.MaximumPrana).Value) / 4m);
+        if (selected.Contains(DerivedStatisticId.MaximumAbyssalEnergy))
+            AddFixed(DerivedStatisticId.MaximumAbyssalEnergy, DerivedStatisticUnit.EnergyUnits,
+                (values.Single(value => value.Id == DerivedStatisticId.MaximumPrana).Value +
+                 values.Single(value => value.Id == DerivedStatisticId.MaximumAura).Value) / 4m);
 
         // Flat defenses and absorptions remain separate outputs for the defensive pipeline.
         Add(DerivedStatisticId.PhysicalDefense, DerivedStatisticUnit.DefensePoints, 0m,
@@ -415,9 +475,12 @@ public sealed class DerivedStatisticsCalculator
             (CharacterAttribute.Rupture, AttributeInfluenceRole.Principal, 0.4m));
         Add(DerivedStatisticId.JumpSpeed, DerivedStatisticUnit.MetersPerSecond, 4.95m,
             (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 0.99m));
-        var jumpSpeed = values.Single(value => value.Id == DerivedStatisticId.JumpSpeed).Value;
-        AddFixed(DerivedStatisticId.JumpHeight, DerivedStatisticUnit.Meters,
-            (jumpSpeed * jumpSpeed) / (2m * GravityMetersPerSecondSquared));
+        if (selected.Contains(DerivedStatisticId.JumpHeight))
+        {
+            var jumpSpeed = values.Single(value => value.Id == DerivedStatisticId.JumpSpeed).Value;
+            AddFixed(DerivedStatisticId.JumpHeight, DerivedStatisticUnit.Meters,
+                (jumpSpeed * jumpSpeed) / (2m * GravityMetersPerSecondSquared));
+        }
 
         Add(DerivedStatisticId.AttackSpeedMultiplier, DerivedStatisticUnit.Multiplier, 1m,
             (CharacterAttribute.Agility, AttributeInfluenceRole.Principal, 0.25m),
@@ -477,6 +540,6 @@ public sealed class DerivedStatisticsCalculator
         Add(DerivedStatisticId.GatheringEfficiencyMultiplier, DerivedStatisticUnit.Multiplier, 1m,
             explorationAttributes.Select(attribute => (attribute, AttributeInfluenceRole.Secondary, gatheringBudgetPerAttribute)).ToArray());
 
-        return new DerivedStatisticsSnapshot(values);
+        return values;
     }
 }

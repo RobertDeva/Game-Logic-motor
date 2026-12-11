@@ -1,6 +1,6 @@
 # Implementación del calculador central de estadísticas derivadas v1.0
 
-**Estado:** calculador puro implementado; sus contratos están integrados con recursos de combate, defensa y Resonancia. La validación post-merge de PR #14 en .NET 8 completó Restore, Build y Tests (328/328 pruebas en esa validación). La integración de movilidad, carga, Artes, estados alterados y exploración sigue pendiente.
+**Estado:** calculador puro implementado; sus contratos están integrados con recursos de combate, defensa y Resonancia. La caché de proyecciones por entidad y el cálculo selectivo por dependencia están integrados en la composición de perfiles de combate. La CI de PR #16 completó Restore, Build y Tests correctamente (345/345 pruebas, 0 warnings y 0 errors).
 **Baseline de diseño:** [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md).
 **Matriz funcional:** [derived-statistics-authoritative-matrix.md](derived-statistics-authoritative-matrix.md).
 
@@ -80,6 +80,8 @@ La suite cubre:
 5. Cambio de una sola estadística primaria: solo cambian salidas que declaran esa influencia.
 6. Distribuciones iniciales de las tres clases.
 7. Barrido determinista de 2.000 combinaciones para rangos, valores finitos y límites.
+8. Cálculo selectivo individual de las 54 estadísticas, incluyendo prerrequisitos de energías fusionadas y altura de salto.
+9. Caché por entidad: invalidación directa/transitiva, preservación de resultados no afectados, revisiones y ausencia de recálculo cuando los atributos no cambian.
 
 Validación ejecutada mediante el pipeline .NET 8 del repositorio: Restore, Build y Test completados correctamente; 270 pruebas aprobadas, 0 fallidas. Ejecución: [GitHub Actions](https://github.com/RobertDeva/Game-Logic-motor/actions/runs/48279368130).
 
@@ -97,7 +99,7 @@ Validación ejecutada mediante el pipeline .NET 8 del repositorio: Restore, Buil
 | Artes, efectos y exploración | Contratos disponibles; integración de sus consumidores pendiente |
 
 Siguientes tareas:
-1. Añadir revisiones de fuentes y caché de proyecciones con invalidación selectiva; el grafo de dependencias está implementado en la arquitectura v1.
+1. Conectar la actualización de atributos de un personaje ya adjunto con la caché y definir el cambio de máximos/valores actuales de recursos.
 2. Integrar reservas runtime de Aura, Maná, Prana y energías superiores sin regeneración pasiva.
 3. Conectar movilidad, carga, Artes, estados alterados y exploración a sus consumidores autorizados.
 4. Añadir pruebas de integración ampliadas para jugador, enemigos, élites y jefes con perfiles independientes.

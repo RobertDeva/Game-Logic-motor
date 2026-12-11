@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Estado:** primera base ejecutable integrada en la rama de arquitectura. El catálogo de propiedad y el grafo de invalidación están implementados; la persistencia integral y la coordinación transaccional multicomponente siguen siendo fases posteriores.
+**Estado:** catálogo de propiedad e invalidación fusionados en `main` mediante PR #15; caché de proyecciones y cálculo selectivo implementados en PR #16, con CI .NET 8 satisfactoria (345/345 pruebas). La persistencia integral y la coordinación transaccional multicomponente siguen siendo fases posteriores.
 
 ## 1. Objetivo
 
@@ -59,17 +59,23 @@ Cuando cambia una entrada:
 3. Cada salida afectada se trata como una entrada modificada para encontrar dependencias transitivas.
 4. Se devuelve un conjunto único y ordenado de salidas afectadas.
 
-El grafo no ejecuta fórmulas, no modifica snapshots y no altera el balance. Su responsabilidad es describir el alcance de la invalidación.
+El grafo no ejecuta fórmulas, no modifica snapshots y no altera el balance. Su responsabilidad es describir el alcance de la invalidación. `DerivedStatisticsCalculator.CalculateSelected` consume los prerrequisitos declarados y evalúa únicamente las salidas solicitadas más las salidas intermedias necesarias para sus fórmulas. `DerivedStatisticsProjectionCache` mantiene los valores no afectados y sustituye solo las proyecciones invalidadas.
 
 ### Integración con las 54 estadísticas
 
 `DerivedStatisticsDependencyGraph.Create(snapshot)` obtiene las dependencias directas de las trazas reales de contribución de `DerivedStatisticsCalculator`. Así, la matriz de atributos no se duplica en una segunda tabla manual.
 
-Hay una dependencia derivada adicional explícita: `JumpHeight` depende de `JumpSpeed`, porque el calculador obtiene la altura a partir de la velocidad de salto. Por ello, invalidar `JumpSpeed` invalida también `JumpHeight`.
+Las dependencias derivadas también se declaran para las fusiones de energía: `MaximumNaturalEnergy` depende de Aura y Maná; `MaximumAstralPower` depende de Maná y Prana; `MaximumAbyssalEnergy` depende de Prana y Aura. `JumpHeight` depende de `JumpSpeed`, porque el calculador obtiene la altura a partir de la velocidad de salto. Por ello, invalidar una entrada básica propaga la invalidación solo a las salidas que dependen de ella.
 
 Los valores fijos sin contribuciones ni dependencias declaradas no se marcan como afectados por cambios de atributos.
 
-## 5. Reglas de composición preservadas
+## 5. Integración runtime de proyecciones
+
+`DerivedStatisticsProjectionCache` mantiene un snapshot por entidad, sus atributos fuente, revisión y grafo de dependencias. Al cambiar uno o varios atributos, calcula el conjunto afectado, ejecuta `CalculateSelected` para ese conjunto y conserva los objetos de valor no afectados. Si los atributos no cambian, no recalcula ninguna salida ni avanza la revisión. `CombatantRegistrationService` utiliza el cache al componer perfiles nuevos y al rehidratar perfiles.
+
+La caché es una proyección reconstruible, no una fuente autoritativa ni persistente. La API de actualización está implementada y probada; la integración de cambios de atributos de un personaje ya adjunto con la transición de máximos de recursos queda pendiente, porque esa transición debe preservar una política de Vitalidad/Postura explícita y no puede inventarse aquí.
+
+## 6. Reglas de composición preservadas
 
 - `DerivedStatisticsCalculator` sigue siendo la autoridad matemática de base.
 - Las contribuciones Principal/Secundaria y su trazabilidad se conservan.
@@ -78,13 +84,13 @@ Los valores fijos sin contribuciones ni dependencias declaradas no se marcan com
 - Equipo y efectos temporales no se suman todavía a la composición de las 54 estadísticas.
 - Los valores derivados no se convierten en datos autoritativos ni se guardan como sustituto de sus fuentes.
 
-## 6. Consistencia y límites
+## 7. Consistencia y límites
 
 La invalidación selectiva es una capacidad de planificación, no una transacción. No cambia la garantía actual de atomicidad por impacto ni convierte el outbox en entrega exactamente una vez.
 
 Las operaciones que modifiquen varios dominios deberán tener un coordinador de caso de uso con participantes y límites de commit explícitos. No se debe introducir una transacción global para toda la simulación ni publicar eventos como sustituto de una escritura autoritativa.
 
-## 7. Persistencia y restauración
+## 8. Persistencia y restauración
 
 El almacén JSON de combate conserva exclusivamente estado temporal de combate y su checkpoint. Sigue sin ser el guardado completo del personaje o del mundo.
 
@@ -92,10 +98,10 @@ La arquitectura objetivo debe persistir las fuentes autoritativas y el estado di
 
 No se cambia el formato JSON actual en esta fase.
 
-## 8. Secuencia de implementación pendiente
+## 9. Secuencia de implementación pendiente
 
 1. **Propiedad y límites de escritura:** conectar el catálogo con comandos/repositorios de los dominios que ya existen; identificar y eliminar rutas de mutación cruzada.
-2. **Composición e invalidación runtime:** mantener revisiones de fuentes, cachear proyecciones por entidad y recalcular únicamente salidas afectadas.
+2. **Actualización autoritativa de personajes:** conectar el cambio de atributos del personaje adjunto con la caché y definir la transición explícita de máximos/valores actuales de recursos.
 3. **Modificadores:** componer equipo y efectos solo después de aprobar orden, acumulación, sustitución, exclusiones, duración y redondeo.
 4. **Modelo integral del personaje:** coordinar atributos, progresión, recursos, equipo, inventario y habilidades sin transferir propiedad entre dominios.
 5. **Persistencia integral:** contratos de guardado, esquemas versionados, migraciones, restauración y validación de integridad.
@@ -103,7 +109,7 @@ No se cambia el formato JSON actual en esta fase.
 7. **Contenido versionado:** cargar perfiles con validación explícita sin hardcodear balance.
 8. **Integración general:** consumidores, host headless y documentación reconciliados.
 
-## 9. Pruebas incorporadas
+## 10. Pruebas incorporadas
 
 - Rechazo de dos reglas para una misma salida.
 - Invalidación directa y transitiva, con resultado determinista.
@@ -112,6 +118,6 @@ No se cambia el formato JSON actual en esta fase.
 - Invalidación transitiva de altura al cambiar la velocidad de salto.
 - Unicidad del catálogo de propiedad y ausencia de dueño implícito para claves desconocidas.
 
-## 10. Criterio de cierre de esta primera entrega
+## 11. Criterio de cierre de esta primera entrega
 
 Esta entrega establece las primitivas verificables de propiedad e invalidación. **No cierra por sí sola la arquitectura completa.** La aceptación global requiere completar las fases de escritura, composición runtime, persistencia, consistencia e integración descritas arriba y verificar que los criterios generales se cumplen con pruebas de extremo a extremo.
