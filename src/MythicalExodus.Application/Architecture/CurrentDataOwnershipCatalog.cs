@@ -6,6 +6,8 @@ namespace MythicalExodus.Application.Architecture;
 /// </summary>
 public static class CurrentDataOwnershipCatalog
 {
+    public static DataOwnershipGuard CreateGuard() => new(Create());
+
     public static DataOwnershipRegistry Create() =>
         new([
             new(
