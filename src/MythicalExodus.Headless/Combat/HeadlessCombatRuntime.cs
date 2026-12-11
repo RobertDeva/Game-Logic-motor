@@ -111,7 +111,7 @@ public sealed class HeadlessCombatRuntime
     /// active encounter temporal processing.
     /// </summary>
     public void SetCombatantActive(EntityId entityId, bool isActive) =>
-        _stateStore.SetActive(entityId, isActive, Now);
+        _combatantRegistration.SetActive(entityId, isActive, Now);
 
     /// <summary>
     /// Advances logical time, resolves the supplied impact batch in caller-provided
