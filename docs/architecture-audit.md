@@ -29,7 +29,8 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Resolución de impactos | Coordinador central con ofensiva, afinidad, defensa, resonancia y consumidores |
 | Tiempo de combate | Reloj lógico, recuperación de Postura y descarga de Deuda |
 | Persistencia de combate | JSON compartido, esquema v7, migraciones v1–v6 |
-| Persistencia de personaje | Identidad, clase, baseline, atributos actuales y ciclo de vida |\n| Wallet de Almas | Saldo inmutable, revisión y persistencia compartida v7; débito transaccional pendiente |
+| Persistencia de personaje | Identidad, clase, baseline, atributos actuales y ciclo de vida |
+| Wallet de Almas | Saldo inmutable, revisión y persistencia compartida v7; débito transaccional pendiente |
 | Transacción jugador+combate | Commit conjunto con compare-and-swap de ambos snapshots |
 | Catálogo de perfiles de combate | JSON versionado y validado; sin valores de balance codificados en la infraestructura |
 | Propiedad de datos | Catálogo único, guard runtime y pruebas de encapsulación/rutas actuales |
@@ -39,7 +40,7 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Movimiento y evasión espaciales | Pendientes |
 | Reservas runtime de Aura, Maná, Prana y energías superiores | Pendientes |
 | Guardado integral de todos los dominios y del mundo | Pendiente |
-| Economía/wallet de Almas | Wallet persistida; integración del débito en la transacción de progresión pendiente |
+| Débito de progresión | Integración de la wallet en la transacción de personaje+combate pendiente |
 | Event Bus de producción y persistencia mundial | Pendientes |
 
 ## 3. Propiedad de datos y consistencia
@@ -47,7 +48,8 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 El catálogo actual declara propietarios solo para datos que ya tienen dueño concreto:
 
 - PlayerCharacter: identidad, clase, baseline, atributos permanentes y ciclo de vida.
-- ICombatTemporalStateStore: participación, Vitalidad, Postura, Deuda de Impacto y checkpoint de tiempo lógico.\n- SoulWallet: saldo de Almas y revisión.
+- ICombatTemporalStateStore: participación, Vitalidad, Postura, Deuda de Impacto y checkpoint de tiempo lógico.
+- SoulWallet: saldo de Almas y revisión.
 
 El guard valida estas declaraciones en las rutas actuales del registro de combatientes, la actualización de perfil, la participación y la operación conjunta de personaje+combate. La operación de progresión conjunta solo debe cambiar atributos: clase, identidad, baseline inicial y ciclo de vida deben permanecer invariantes. Los nuevos dominios deben declarar su propietario cuando existan; no se asignan propietarios ficticios a inventario, equipo, habilidades, economía o mundo.
 
