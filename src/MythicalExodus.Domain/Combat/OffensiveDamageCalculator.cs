@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 namespace MythicalExodus.Domain.Combat;
 
 using MythicalExodus.Domain.Calculations;
@@ -88,6 +89,12 @@ public sealed class OffensiveDamageCalculationResult
 {
     private readonly OffensiveDamageComponentResult[] _components;
     private readonly IReadOnlyList<OffensiveDamageComponentResult> _readOnlyComponents;
+
+    [JsonConstructor]
+    public OffensiveDamageCalculationResult(IReadOnlyList<OffensiveDamageComponentResult> components)
+        : this((IEnumerable<OffensiveDamageComponentResult>)components)
+    {
+    }
 
     public OffensiveDamageCalculationResult(IEnumerable<OffensiveDamageComponentResult> components)
     {
