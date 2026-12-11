@@ -8,6 +8,7 @@ using MythicalExodus.Application.Time;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
+using MythicalExodus.Domain.Resources;
 using MythicalExodus.Domain.Progression;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Infrastructure.Persistence;
@@ -141,11 +142,20 @@ public sealed class HeadlessCombatRuntime
         CombatantDefinition updatedDefinition,
         CombatantResourceState updatedResources) =>
         _combatantRegistration.PurchaseAttributePoint(
-            expectedPlayer,
-            updatedPlayer,
-            expectedWallet,
-            updatedDefinition,
-            updatedResources);
+            expectedPlayer, updatedPlayer, expectedWallet, updatedDefinition, updatedResources);
+
+    /// <summary>Includes explicitly reconfigured player energy pools in the atomic progression commit.</summary>
+    public Result<long> PurchaseAttributePoint(
+        PlayerCharacter expectedPlayer,
+        PlayerCharacter updatedPlayer,
+        SoulWallet expectedWallet,
+        CombatantDefinition updatedDefinition,
+        CombatantResourceState updatedResources,
+        PlayerEnergyState expectedEnergyState,
+        PlayerEnergyState updatedEnergyState) =>
+        _combatantRegistration.PurchaseAttributePoint(
+            expectedPlayer, updatedPlayer, expectedWallet, updatedDefinition, updatedResources,
+            expectedEnergyState, updatedEnergyState);
 
     /// <summary>
     /// Creates a fresh combat context using the latest persisted resources,

@@ -1,6 +1,6 @@
 # Transacción atómica de progresión, wallet y combate — v1.0
 
-**Estado:** la transacción de progresión confirma personaje, wallet de Almas y estado de combate en una única escritura del documento compartido v7.
+**Estado:** la transacción de progresión confirma personaje, wallet de Almas, estado de energías y estado de combate en una única escritura del documento compartido v8.
 
 ## 1. Propósito
 
@@ -15,7 +15,7 @@ No debe persistirse primero el personaje, después la wallet y finalmente el com
 
 ## 2. Contrato de transacción
 
-`IGameSaveTransactionStore.TryCommitPlayerProgression` recibe snapshots esperados y actualizados de personaje, wallet y combatiente. `JsonCombatTemporalStateStore` implementa la operación con una única escritura atómica del documento v7.
+`IGameSaveTransactionStore.TryCommitPlayerProgression` recibe snapshots esperados y actualizados de personaje, wallet y combatiente, además de snapshots de energía cuando el jugador ya posee ese estado. `JsonCombatTemporalStateStore` implementa la operación con una única escritura atómica del documento v8. Si existe un estado de energía persistido, omitirlo impide confirmar la progresión.
 
 La operación valida:
 
@@ -24,9 +24,10 @@ La operación valida:
 3. que el personaje aumente exactamente un nivel mediante un único punto de atributo;
 4. que la wallet pertenezca al mismo jugador, reduzca el saldo y avance su revisión exactamente una vez;
 5. que la revisión del estado de combate avance exactamente una vez;
-6. que los tres snapshots esperados sigan siendo los almacenados.
+6. que, cuando existe estado de energía, ambos snapshots pertenezcan al mismo jugador, la revisión avance exactamente una vez y los seis máximos coincidan con el contrato de recursos actualizado;
+7. que los snapshots esperados de todos los participantes sigan siendo los almacenados.
 
-Si cualquiera de los tres snapshots está obsoleto, devuelve `false` y no persiste ninguno de los cambios.
+Si cualquiera de los snapshots participantes está obsoleto, devuelve `false` y no persiste ninguno de los cambios.
 
 ## 3. Coordinación de aplicación
 
@@ -39,7 +40,8 @@ Si cualquiera de los tres snapshots está obsoleto, devuelve `false` y no persis
 - exige que el llamador suministre el nuevo `CombatantResourceState` con identificadores y máximos compatibles;
 - conserva Deuda de Impacto y tiempo lógico;
 - crea la siguiente revisión;
-- compromete personaje, wallet y combate mediante el puerto transaccional;
+- cuando existe estado de energía, exige snapshots esperados y actualizados explícitos; el llamador conserva las cantidades actuales de los seis pools y usa `PlayerEnergyState.TryReconfigure` para aplicar los nuevos máximos derivados;
+- compromete personaje, wallet, combate y energías mediante el puerto transaccional;
 - actualiza la composición en memoria solo después del commit exitoso.
 
 `HeadlessCombatRuntime.PurchaseAttributePoint` expone este caso de uso.
@@ -54,7 +56,7 @@ No se permite cambiar clase, baseline, ciclo de vida ni política de Deuda media
 
 La política de coste se mantiene en ProgressionCostCalculator, independiente del coordinador transaccional. Aplica el 90 % del coste original por nivel, con redondeo al entero más cercano; la curva original se conserva para trazabilidad. Tampoco incluye inventario, equipo, habilidades ni otros dominios.
 
-La implementación durable sigue siendo single-process/single-instance. La coordinación entre procesos requiere un mecanismo de almacenamiento con compare-and-swap distribuido.
+La implementación durable sigue siendo single-process/single-instance. La coordinación entre procesos requiere un mecanismo de almacenamiento con compare-and-swap distribuido. Los personajes antiguos sin estado de energía conservan la ruta compatible; cuando el estado existe, la energía es participante obligatorio.
 
 ## 6. Pruebas
 
