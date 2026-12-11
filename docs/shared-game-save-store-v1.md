@@ -1,6 +1,6 @@
 # Almacén compartido de guardado — v1.0
 
-**Estado:** `JsonCombatTemporalStateStore` implementa el primer documento de guardado compartido para personaje jugador y estado temporal de combate; PR #19 validada por CI .NET 8 (356/356 pruebas). No es todavía un guardado completo del mundo.
+**Estado:** `JsonCombatTemporalStateStore` implementa el documento de guardado compartido y la transacción personaje+combate; PR #20 validada por CI .NET 8 (357/357 pruebas). No es todavía un guardado completo del mundo.
 
 ## 1. Composición
 
@@ -33,7 +33,7 @@ No se descartan los campos anteriores de reloj, estado, IDs comprometidos ni out
 
 Cada mutación escribe el documento completo a un archivo temporal del mismo directorio, fuerza el contenido al disco y reemplaza atómicamente el destino. Por tanto, una escritura de personaje no deja el archivo con el estado de combate truncado, y una escritura de combate conserva los personajes ya guardados.
 
-La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La atomicidad de una mutación individual tampoco equivale todavía a una transacción de caso de uso que cambie simultáneamente el personaje y el combate.
+La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerCharacterAndCombatant` ya compromete conjuntamente el snapshot del personaje y el estado temporal de combate en una sola escritura atómica, con compare-and-swap para ambos. Esto no incluye todavía el coste de Almas ni otros dominios; ver [atomic-character-combat-transactions-v1.md](atomic-character-combat-transactions-v1.md).
 
 ## 5. Límites
 
