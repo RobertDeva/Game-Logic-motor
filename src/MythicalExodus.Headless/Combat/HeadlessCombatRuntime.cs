@@ -26,6 +26,7 @@ public sealed class HeadlessCombatRuntime
         ArgumentException.ThrowIfNullOrWhiteSpace(saveFilePath);
         var settings = new CombatTemporalSettings(ticksPerSecond);
         var durableStore = new JsonCombatTemporalStateStore(saveFilePath);
+        durableStore.ConfigureTickRate(settings.TicksPerSecond);
         _stateStore = durableStore;
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
