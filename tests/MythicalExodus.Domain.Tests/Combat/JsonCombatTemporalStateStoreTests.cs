@@ -338,6 +338,7 @@ public sealed class JsonCombatTemporalStateStoreTests
         var path = CreateTemporaryPath();
         try
         {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var legacyDocument = new
             {
                 SchemaVersion = 5,
