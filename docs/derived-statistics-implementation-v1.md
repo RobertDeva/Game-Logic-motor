@@ -1,6 +1,6 @@
 # Implementación del calculador central de estadísticas derivadas v1.0
 
-**Estado:** calculador puro implementado; sus contratos están integrados con recursos de combate, defensa y Resonancia. La caché de proyecciones por entidad y el cálculo selectivo por dependencia están integrados en la composición de perfiles de combate. La CI de PR #16 completó Restore, Build y Tests correctamente (345/345 pruebas, 0 warnings y 0 errors).
+**Estado:** calculador puro implementado; sus contratos están integrados con recursos de combate, defensa y Resonancia. La caché por entidad, el cálculo selectivo y la actualización de perfiles adjuntos con transición explícita de recursos están integrados. La CI de PR #17 completó Restore, Build y Tests correctamente (347/347 pruebas, 0 warnings y 0 errors).
 **Baseline de diseño:** [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md).
 **Matriz funcional:** [derived-statistics-authoritative-matrix.md](derived-statistics-authoritative-matrix.md).
 
@@ -83,7 +83,7 @@ La suite cubre:
 8. Cálculo selectivo individual de las 54 estadísticas, incluyendo prerrequisitos de energías fusionadas y altura de salto.
 9. Caché por entidad: invalidación directa/transitiva, preservación de resultados no afectados, revisiones y ausencia de recálculo cuando los atributos no cambian.
 
-Validación ejecutada mediante el pipeline .NET 8 del repositorio: Restore, Build y Test completados correctamente; 270 pruebas aprobadas, 0 fallidas. Ejecución: [GitHub Actions](https://github.com/RobertDeva/Game-Logic-motor/actions/runs/48279368130).
+Validación vigente del conjunto completo mediante GitHub Actions (.NET 8): Restore, Build y Test completados correctamente; 347 pruebas aprobadas, 0 fallidas, 0 warnings y 0 errors. Ejecución: [GitHub Actions](https://github.com/RobertDeva/Game-Logic-motor/actions/runs/48699945336).
 
 ## 7. Estado de integración de consumidores
 

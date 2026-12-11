@@ -100,6 +100,15 @@ public sealed class HeadlessCombatRuntime
         _combatantRegistration.AttachRestored(definition);
 
     /// <summary>
+    /// Updates an attached combatant definition and explicitly supplied resource
+    /// transition as one revision-checked temporal-state commit.
+    /// </summary>
+    public Result<long> UpdateCombatantDefinition(
+        CombatantDefinition definition,
+        CombatantResourceState updatedResources) =>
+        _combatantRegistration.UpdateDefinition(definition, updatedResources);
+
+    /// <summary>
     /// Creates a fresh combat context using the latest persisted resources,
     /// impact debt and revision plus the attached authoritative derived profile.
     /// </summary>
