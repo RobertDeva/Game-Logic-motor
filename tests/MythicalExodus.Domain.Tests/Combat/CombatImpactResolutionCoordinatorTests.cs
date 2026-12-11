@@ -483,6 +483,11 @@ public sealed class CombatImpactResolutionCoordinatorTests
     private sealed class TestImpactEventSink : ICombatImpactEventSink
     {
         public CombatImpactResolutionResult? LastImpact { get; private set; }
-        public void Publish(CombatImpactResolutionResult impact) => LastImpact = impact;
+        public Guid? LastImpactId { get; private set; }
+        public void Publish(Guid impactId, CombatImpactResolutionResult impact)
+        {
+            LastImpactId = impactId;
+            LastImpact = impact;
+        }
     }
 }
