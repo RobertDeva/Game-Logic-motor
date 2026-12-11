@@ -2,6 +2,7 @@ using System.Text.Json;
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Resources;
 using MythicalExodus.Domain.Statistics;
@@ -254,9 +255,12 @@ public sealed class HeadlessCombatRuntimeTests
                 PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             runtime.PlayerCharacters.Save(player);
+            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 1_000));
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
 
             var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
+            var expectedWallet = runtime.SoulWallets.LoadWallet(player.Id)!;
+            const long soulCost = 100;
             var expectedCombatant = Assert.Single(runtime.AllCombatants);
             var updatedPlayer = PlayerCharacter.Restore(
                 expectedPlayer.Id,
@@ -283,9 +287,11 @@ public sealed class HeadlessCombatRuntimeTests
                     expectedCombatant.Resources.Posture.Current,
                     profile.Posture.Maximum));
 
-            var result = runtime.UpdatePlayerAndCombatant(
+            var result = runtime.PurchaseAttributePoint(
                 expectedPlayer,
                 updatedPlayer,
+                expectedWallet,
+                soulCost,
                 updatedDefinition,
                 updatedResources);
 
@@ -298,11 +304,14 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.True(context.Resources.Vitality.CurrentBar.Maximum >
                 expectedCombatant.Resources.Vitality.CurrentBar.Maximum);
             Assert.Equal(updatedPlayer.Attributes, runtime.PlayerCharacters.Load(player.Id)!.Attributes);
+            Assert.Equal(expectedWallet.Balance - soulCost, runtime.SoulWallets.LoadWallet(player.Id)!.Balance);
 
-            // Reusing the old player snapshot must fail without partially changing combat.
-            var staleRetry = runtime.UpdatePlayerAndCombatant(
+            // Reusing any stale participant snapshot must fail without a partial commit.
+            var staleRetry = runtime.PurchaseAttributePoint(
                 expectedPlayer,
                 updatedPlayer,
+                expectedWallet,
+                soulCost,
                 updatedDefinition,
                 updatedResources);
             Assert.True(staleRetry.IsFailure);
@@ -314,6 +323,54 @@ public sealed class HeadlessCombatRuntimeTests
             restarted.AttachRestoredCombatant(CombatantDefinition.ForPlayer(restoredPlayer, 100m, 2m));
             Assert.Equal(updatedPlayer.Attributes, restarted.CreateImpactContext(player.Id).Value.Attributes);
             Assert.Equal(result.Value, restarted.CreateImpactContext(player.Id).Value.StateRevision);
+            Assert.Equal(expectedWallet.Balance - soulCost, restarted.SoulWallets.LoadWallet(player.Id)!.Balance);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void AttributePurchase_WithInsufficientSoulsLeavesAllThreeDomainsUnchanged()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 5));
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+
+            var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
+            var expectedWallet = runtime.SoulWallets.LoadWallet(player.Id)!;
+            var before = runtime.CreateImpactContext(player.Id).Value;
+            var updatedPlayer = PlayerCharacter.Restore(
+                expectedPlayer.Id,
+                expectedPlayer.Class,
+                expectedPlayer.InitialAttributes,
+                expectedPlayer.Attributes,
+                expectedPlayer.IsActive);
+            Assert.True(updatedPlayer.TryIncreaseAttribute(CharacterAttribute.Strength).IsSuccess);
+            var updatedDefinition = CombatantDefinition.ForPlayer(updatedPlayer, 100m, 2m);
+
+            var result = runtime.PurchaseAttributePoint(
+                expectedPlayer,
+                updatedPlayer,
+                expectedWallet,
+                soulCost: 6,
+                updatedDefinition,
+                before.Resources);
+
+            Assert.True(result.IsFailure);
+            Assert.Equal("souls.insufficient_balance", result.Error!.Code);
+            Assert.Equal(expectedPlayer.Attributes, runtime.PlayerCharacters.Load(player.Id)!.Attributes);
+            Assert.Equal(5L, runtime.SoulWallets.LoadWallet(player.Id)!.Balance);
+            Assert.Equal(before.StateRevision, runtime.CreateImpactContext(player.Id).Value.StateRevision);
         }
         finally
         {

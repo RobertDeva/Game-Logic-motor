@@ -1,4 +1,5 @@
 using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Economy;
 using MythicalExodus.Application.Combat;
 
 namespace MythicalExodus.Application.Persistence;
@@ -10,12 +11,14 @@ namespace MythicalExodus.Application.Persistence;
 public interface IGameSaveTransactionStore
 {
     /// <summary>
-    /// Commits the character snapshot and combatant state together. Returns false
-    /// when either expected snapshot is stale; neither domain is changed on failure.
+    /// Commits the character, Soul wallet and combatant snapshots together. Returns false
+    /// when any expected snapshot is stale; none of the three domains is changed on failure.
     /// </summary>
-    bool TryCommitPlayerCharacterAndCombatant(
+    bool TryCommitPlayerProgression(
         PlayerCharacter expectedCharacter,
         PlayerCharacter updatedCharacter,
+        SoulWallet expectedWallet,
+        SoulWallet updatedWallet,
         CombatTemporalState expectedCombatant,
         CombatTemporalState updatedCombatant);
 }

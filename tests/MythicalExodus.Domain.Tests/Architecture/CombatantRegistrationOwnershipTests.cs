@@ -1,5 +1,6 @@
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Headless.Combat;
 
@@ -19,7 +20,9 @@ public sealed class CombatantRegistrationOwnershipTests
                 PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 100));
             runtime.RegisterCombatant(definition);
+            var expectedWallet = runtime.SoulWallets.LoadWallet(player.Id)!;
             var resources = runtime.CreateImpactContext(player.Id).Value.Resources;
 
             var changedClass = PlayerCharacter.Restore(
@@ -29,9 +32,11 @@ public sealed class CombatantRegistrationOwnershipTests
                 player.Attributes);
             var changedDefinition = CombatantDefinition.ForPlayer(changedClass, 100m, 2m);
 
-            var result = runtime.UpdatePlayerAndCombatant(
+            var result = runtime.PurchaseAttributePoint(
                 player,
                 changedClass,
+                expectedWallet,
+                1,
                 changedDefinition,
                 resources);
 
@@ -57,7 +62,9 @@ public sealed class CombatantRegistrationOwnershipTests
                 PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 100));
             runtime.RegisterCombatant(definition);
+            var expectedWallet = runtime.SoulWallets.LoadWallet(player.Id)!;
             var resources = runtime.CreateImpactContext(player.Id).Value.Resources;
 
             var retiredPlayer = PlayerCharacter.Restore(
@@ -67,9 +74,11 @@ public sealed class CombatantRegistrationOwnershipTests
                 player.Attributes,
                 isActive: false);
 
-            var result = runtime.UpdatePlayerAndCombatant(
+            var result = runtime.PurchaseAttributePoint(
                 player,
                 retiredPlayer,
+                expectedWallet,
+                1,
                 definition,
                 resources);
 

@@ -1,5 +1,6 @@
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Application.Statistics;
@@ -191,18 +192,22 @@ public sealed class CombatantRegistrationService
     /// Atomically updates a player's permanent attributes and attached combat profile.
     /// The caller supplies the resource transition explicitly; no healing policy is inferred.
     /// </summary>
-    public Result<long> UpdatePlayerAndCombatant(
+    public Result<long> PurchaseAttributePoint(
         PlayerCharacter expectedPlayer,
         PlayerCharacter updatedPlayer,
+        SoulWallet expectedWallet,
+        long soulCost,
         CombatantDefinition updatedDefinition,
         CombatantResourceState updatedResources)
     {
         ArgumentNullException.ThrowIfNull(expectedPlayer);
         ArgumentNullException.ThrowIfNull(updatedPlayer);
+        ArgumentNullException.ThrowIfNull(expectedWallet);
         ArgumentNullException.ThrowIfNull(updatedDefinition);
         ArgumentNullException.ThrowIfNull(updatedResources);
         EnsureCombatStateOwnership();
         EnsurePlayerStateOwnership();
+        EnsureSoulWalletOwnership();
 
         if (expectedPlayer.Id != updatedPlayer.Id ||
             expectedPlayer.Class != updatedPlayer.Class ||
@@ -214,11 +219,30 @@ public sealed class CombatantRegistrationService
                 "A progression transaction may change permanent attributes only; identity, class, starting baseline and lifecycle must remain unchanged."));
         }
 
+        if (expectedWallet.PlayerId != expectedPlayer.Id)
+        {
+            return Result<long>.Failure(new GameError(
+                "character.progression.wallet_owner_mismatch",
+                "The Soul wallet must belong to the player whose attribute is being increased."));
+        }
+
+        if (updatedPlayer.Level != expectedPlayer.Level + 1)
+        {
+            return Result<long>.Failure(new GameError(
+                "character.progression.single_point_required",
+                "A paid progression operation must increase exactly one permanent attribute point."));
+        }
+
+        var walletDebit = expectedWallet.TryDebit(soulCost);
+        if (walletDebit.IsFailure)
+            return Result<long>.Failure(walletDebit.Error!);
+        var updatedWallet = walletDebit.Value;
+
         if (_saveTransactionStore is null)
         {
             return Result<long>.Failure(new GameError(
                 "character.progression.atomic_store_unavailable",
-                "The configured save store does not support atomic character/combat transactions."));
+                "The configured save store does not support atomic character, Soul wallet and combat transactions."));
         }
 
         if (expectedPlayer.Id != updatedPlayer.Id ||
@@ -277,15 +301,17 @@ public sealed class CombatantRegistrationService
                 currentState.PressureReceivedSinceLastUpdate,
                 checked(currentState.Revision + 1));
 
-            if (!_saveTransactionStore.TryCommitPlayerCharacterAndCombatant(
+            if (!_saveTransactionStore.TryCommitPlayerProgression(
                     expectedPlayer,
                     updatedPlayer,
+                    expectedWallet,
+                    updatedWallet,
                     currentState,
                     updatedState))
             {
                 return Result<long>.Failure(new GameError(
                     "character.progression.revision_conflict",
-                    "The player or combat state changed before progression could commit. Refresh both snapshots and retry."));
+                    "The player, Soul wallet or combat state changed before progression could commit. Refresh all three snapshots and retry."));
             }
 
             _definitions[updatedDefinition.EntityId] = composition with { Resources = updatedResources };
@@ -387,6 +413,11 @@ public sealed class CombatantRegistrationService
         _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("character.attributes"), owner);
         _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("character.lifecycle"), owner);
     }
+
+    private void EnsureSoulWalletOwnership() =>
+        _ownershipGuard.EnsureOwner(
+            new AuthoritativeDataKey("economy.souls"),
+            new DataOwnerId("SoulWallet"));
 
     private void EnsureCombatStateOwnership()
     {
