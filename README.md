@@ -8,31 +8,29 @@ Construir en C# un núcleo de reglas de juego independiente de cualquier motor g
 
 ## Estado
 
-El núcleo ya contiene contratos fundamentales para identidad, ciclo de vida de entidades, atributos primarios, estadísticas, modificadores, recursos, reloj lógico y aleatoriedad determinista. La primera entidad de jugador implementa clase permanente, atributos iniciales y cálculo de nivel. Los sistemas de combate y demás mecánicas del GDD se incorporarán progresivamente, sin convertir hipótesis de balance en reglas definitivas.
+El núcleo incluye identidad y ciclo de vida de entidades, atributos del jugador, 54 estadísticas derivadas tipadas, recursos segmentados, perfiles autoritativos de combatientes, contextos de impacto, resolución centralizada de impactos, recuperación temporal, persistencia del estado de combate y host headless. El jugador se registra desde PlayerCharacter; enemigos y jefes se registran mediante perfiles de contenido con sus propios máximos y barras de Vitalidad. El scheduler de acciones, la máquina de estados/cancelaciones, la simulación espacial y el guardado completo del mundo/personajes siguen pendientes.
 
 ## Requisitos
 
 - .NET 8 SDK
 - Git
 
-## Estructura prevista
+## Estructura
 
-- `src/MythicalExodus.Domain`: modelo de dominio y reglas puras.
-- `src/MythicalExodus.Application`: casos de uso y coordinación del juego.
-- `src/MythicalExodus.Infrastructure`: carga y adaptación de datos externos.
-- `src/MythicalExodus.Headless`: punto de entrada de consola para pruebas manuales.
-- `tests/`: pruebas automatizadas.
-- `docs/`: arquitectura, decisiones y especificación funcional.
+- src/MythicalExodus.Domain: modelo de dominio y reglas puras.
+- src/MythicalExodus.Application: casos de uso, definiciones y coordinación del juego.
+- src/MythicalExodus.Infrastructure: adaptadores de persistencia.
+- src/MythicalExodus.Headless: composición y ejecución sin motor gráfico.
+- tests/: pruebas automatizadas.
+- docs/: arquitectura, decisiones y especificación funcional.
 
 ## Compilar y probar
 
-Cuando la solución esté inicializada:
-
-```bash
+~~~~bash
 dotnet restore
 dotnet build --no-restore
 dotnet test --no-build
-```
+~~~~
 
 ## Principios
 
@@ -44,38 +42,20 @@ dotnet test --no-build
 
 ## Documentos de diseño
 
-- [Implementación del calculador central de estadísticas derivadas v1.0](docs/derived-statistics-implementation-v1.md): contrato, curva aislada, 54 salidas tipadas, trazabilidad de contribuciones y pruebas automatizadas.
-- [Balance matemático de atributos y estadísticas derivadas v1.0](docs/derived-statistics-balance-v1.md): baseline activo de fórmulas, presupuestos, límites y simulación analítica; conserva la matriz autoritativa y evita duplicar los calculadores de combate existentes.
+- [Integración autoritativa de combatientes](docs/player-combat-resource-integration-v1.md): definición, registro, creación de recursos, perfiles multi-barra y rehidratación.
+- [Integración temporal del combate](docs/combat-temporal-runtime-integration.md): composición del host headless, checkpoint/restauración del reloj, ciclo de vida y orden impactos→tiempo.
+- [Auditoría arquitectónica](docs/architecture-audit.md): estado comprobado y siguientes fases.
+- [Implementación del calculador central de estadísticas derivadas v1.0](docs/derived-statistics-implementation-v1.md): 54 salidas tipadas y trazabilidad de contribuciones.
+- [Matriz autoritativa de atributos y estadísticas derivadas](docs/derived-statistics-authoritative-matrix.md): relaciones Principal/Secundaria y baseline de estadísticas.
+- [Fundamentos del personaje jugador](docs/player-character-foundation.md): clases permanentes, atributos iniciales y nivel derivado.
+- [Fundamentos del estado de recursos de combate](docs/combat-resource-state-foundation.md): Vitalidad segmentada, Postura y estado temporal.
+- [Fundamentos de acciones y condiciones](docs/actions-and-conditions-foundation.md): precondiciones puras y evaluación ordenada.
+- [Validación de solicitudes de combate](docs/combat-action-validation.md): identidad de actor/objetivo y validación sin aplicar consecuencias.
+- [Aplicación de impactos de combate](docs/combat-impact-application.md): daño de Vitalidad, presión de Postura y transiciones.
+- [Resolución integral de impactos](docs/combat-impact-resolution-v1.md): ofensiva, afinidad, defensa, bloqueo, resonancia, Vitalidad y Postura.
+- [Presión y recuperación de Postura](docs/posture-pressure-and-recovery.md): recuperación temporal y Deuda de Impacto.
+- [Decisiones funcionales de combate](docs/combat-design-decisions.md): reglas aprobadas y pendientes.
+- [Muertebendita](docs/muertebendita-execution.md): elegibilidad y ejecuciones manuales.
+- [Fases de jefes](docs/boss-phase-transitions.md): barras/fases y transiciones.
 
-- [Propuesta de curvas y simulación de estadísticas derivadas](docs/derived-statistics-curve-proposal-and-simulation.md): perfil candidato de cinco tramos, validaciones matemáticas y simulación inicial de clases.
-- [Matriz autoritativa de atributos y estadísticas derivadas](docs/derived-statistics-authoritative-matrix.md): encuesta original recuperada, relaciones Principal/Secundaria, valores base, historial de curvas y auditoría de implementación.
-- [Modelo de crecimiento de atributos y estadísticas derivadas](docs/derived-statistics-growth-model.md): valores base establecidos, curva matemática anterior, nueva arquitectura de soft caps inspirada en Elden Ring, objetivos provisionales de Vitalidad, escala independiente de enemigos y pendientes de balance.
-- [GDD baseline](docs/gdd-baseline.md): referencia funcional inicial.
-- [Fundamentos del personaje jugador](docs/player-character-foundation.md): clases permanentes, atributos iniciales, nivel derivado y límites de la primera implementación.
-- [Fundamentos del estado de recursos de combate](docs/combat-resource-state-foundation.md): Vitalidad segmentada y Postura separada, con transiciones inmutables validadas.
-- [Auditoría arquitectónica](docs/architecture-audit.md): estado comprobado del núcleo y secuencia de construcción pendiente.
-- [Fundamentos de acciones y condiciones](docs/actions-and-conditions-foundation.md): precondiciones puras, evaluación ordenada y validación sin efectos secundarios.
-- [Validación de solicitudes de combate](docs/combat-action-validation.md): snapshots explícitos, identidad de actor/objetivo y validación de solicitudes sin aplicar consecuencias.
-- [Aplicación de impactos de combate](docs/combat-impact-application.md): transición inmutable de daño de Vitalidad y presión de Postura, overflow entre barras y límites de recursos.
-- [Sistema de resurrección](docs/player-resurrection-system.md): cargas, decisión voluntaria tras golpe mortal, debuff temporal configurable, Game Over y retorno al último punto de descanso.
-- [Escala de encuentros y perfiles de combate](docs/combat-encounter-benchmarks.md): rangos de Vitalidad hasta 70.000 PV, bandas de DPS efectivo, duración objetivo de jefes, perfiles de ataque, alcances, velocidades, resistencias, vulnerabilidades y criterios de calibración.
-- [Cálculo ofensivo](docs/offensive-damage-calculation.md): curvas de atributos v1.0, escalado explícito por componente y bonificación universal de Voluntad.
-- [Cálculo defensivo](docs/defensive-damage-calculation.md): defensa plana, resistencia por tipo derivada de Resistencia, límites configurables, vulnerabilidades e inmunidades.
-- [Afinidades energéticas](docs/energy-affinity-system.md): matriz dirigida de seis energías, relaciones recíprocas y multiplicadores confirmados.
-- [Presión y recuperación de Postura](docs/posture-pressure-and-recovery.md): conversión directa Vitalidad→Postura, resonancia de bloqueos, recuperación temporal y descarga de Deuda mediante reloj lógico; el host headless ya está compuesto, mientras la integración con el scheduler y la validación con contenido real siguen pendientes.
-- [Integración temporal del combate](docs/combat-temporal-runtime-integration.md): composición del host headless, checkpoint/restauración del reloj, ciclo de vida de combatientes y orden impactos→tiempo.
-- [Resolución integral de impactos](docs/combat-impact-resolution-v1.md): flujo central para ataques normales, Artes de Combate y ataques enemigos, con ofensiva, afinidad, defensa, bloqueos, resonancia, Vitalidad, Postura y consumidores.
-- [Arquitectura de coordinación y contratos](docs/calculation-coordination-architecture-v1.md): separación de calculadores, coordinadores de caso de uso, contratos tipados y consumidores.
-- [Decisiones funcionales de combate](docs/combat-design-decisions.md): registro autoritativo de reglas aprobadas y pendientes.
-- [Modelo de Resonancia del Impacto y Deuda de Impacto](docs/posture-impact-resonance-model.md): especificación matemática integrada al coordinador central de impactos, con descarga temporal y persistencia JSON por archivo; faltan integración con el scheduler y validación amplia.
-- [Muertebendita](docs/muertebendita-execution.md): elegibilidad y ejecuciones manuales de enemigos normales y resistentes.
-- [Fases de jefes](docs/boss-phase-transitions.md): 3–5 barras/fases, retención del 40 % de Postura y ventanas vulnerables/invulnerables.
-- [Expansión de conceptos y sistemas](docs/post-gdd-expansion-candidates.md): propuestas posteriores al GDD, incluidas exploración, misiones adaptativas, monturas, jefes colosos, reputación territorial, memoria histórica, eventos, facciones, entidades reactivas, misiones dinámicas y poblaciones simuladas de asentamientos, fauna y enemigos. Las ideas permanecen separadas del baseline hasta su aprobación.
-
-- [Calculadora de Resonancia del Impacto](src/MythicalExodus.Domain/Combat/ImpactResonanceCalculator.cs): cálculo puro de colisión, absorción estructural, distribución de bloqueo y Deuda de Impacto.
-- [Conversión Vitalidad→Postura](src/MythicalExodus.Domain/Combat/VitalityPostureConversionCalculator.cs): conversión proporcional 1:1 por porcentaje de Vitalidad máxima perdida.
-- [Composición de presión postural](src/MythicalExodus.Domain/Combat/CombatPosturePressureComposer.cs): combina el canal de daño directo efectivo a Vitalidad y el canal físico bloqueado; el coordinador central lo invoca una sola vez.
-
-## Documento rector
-
-El GDD de Mythical Exodus compartido durante el diseño del proyecto es la referencia funcional inicial. Las decisiones técnicas detalladas se registrarán en `docs/`.
+El GDD de Mythical Exodus compartido durante el diseño del proyecto es la referencia funcional inicial. Las decisiones técnicas detalladas se registran en docs/.
