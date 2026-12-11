@@ -1,6 +1,6 @@
 # Resolución integral de impactos de combate — v1
 
-**Estado:** primera integración lógica de extremo a extremo implementada y en validación automatizada.  
+**Estado:** integración lógica de extremo a extremo implementada y fusionada en `main`; PR #13 y PR #14 tienen CI post-merge satisfactoria. La última validación post-merge de PR #14 completó 328/328 pruebas .NET 8.  
 **Ámbito:** impactos de ataques normales, Artes de Combate y ataques enemigos.  
 **Autoridad funcional:** `docs/combat-design-decisions.md`, especialmente COMBAT-002 y COMBAT-007; `docs/combat-mathematical-model.md`; `docs/derived-statistics-balance-v1.md`; `docs/posture-impact-resonance-model.md`.
 
