@@ -5,25 +5,34 @@ namespace MythicalExodus.Domain.Characters;
 
 /// <summary>
 /// Player-owned character state. Class identity is permanent; level is derived
-/// from permanent attribute increases relative to that class's starting values.
+/// from permanent attribute increases relative to the persisted class baseline.
 /// </summary>
 public sealed class PlayerCharacter : DomainEntity
 {
     public PlayerCharacter(EntityId id, PlayerClass playerClass, CharacterAttributes attributes)
+        : this(id, playerClass, PlayerClassDefaults.GetInitialAttributes(playerClass), attributes)
+    {
+    }
+
+    private PlayerCharacter(
+        EntityId id,
+        PlayerClass playerClass,
+        CharacterAttributes initialAttributes,
+        CharacterAttributes attributes)
         : base(id)
     {
         if (!Enum.IsDefined(playerClass))
             throw new ArgumentOutOfRangeException(nameof(playerClass), playerClass, "Unknown player class.");
 
+        ArgumentNullException.ThrowIfNull(initialAttributes);
         ArgumentNullException.ThrowIfNull(attributes);
 
-        var initialAttributes = PlayerClassDefaults.GetInitialAttributes(playerClass);
         foreach (var attribute in Enum.GetValues<CharacterAttribute>())
         {
             if (attributes[attribute] < initialAttributes[attribute])
             {
                 throw new ArgumentException(
-                    $"The {attribute} attribute cannot be below the starting value for {playerClass}.",
+                    $"The {attribute} attribute cannot be below the character's persisted starting value.",
                     nameof(attributes));
             }
         }
@@ -33,12 +42,30 @@ public sealed class PlayerCharacter : DomainEntity
         Attributes = attributes;
     }
 
+    /// <summary>
+    /// Rehydrates a character using the original starting-attribute baseline stored
+    /// with that character. This prevents future class-default edits from changing
+    /// the level of an existing save.
+    /// </summary>
+    public static PlayerCharacter Restore(
+        EntityId id,
+        PlayerClass playerClass,
+        CharacterAttributes initialAttributes,
+        CharacterAttributes attributes,
+        bool isActive = true)
+    {
+        var character = new PlayerCharacter(id, playerClass, initialAttributes, attributes);
+        if (!isActive)
+            character.Remove();
+        return character;
+    }
+
     public PlayerClass Class { get; }
     public CharacterAttributes InitialAttributes { get; }
     public CharacterAttributes Attributes { get; private set; }
 
     /// <summary>
-    /// Level 1 plus all permanent attribute increases from the class baseline.
+    /// Level 1 plus all permanent attribute increases from the persisted class baseline.
     /// This does not include temporary modifiers.
     /// </summary>
     public int Level => 1 + Attributes.Total - InitialAttributes.Total;

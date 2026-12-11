@@ -44,6 +44,8 @@ dotnet test --no-build
 
 - [Arquitectura de datos autoritativos y dependencias derivadas v1.0](docs/authoritative-data-and-derived-dependencies-v1.md): catálogo de propiedad actual, grafo de invalidación selectiva y secuencia de integración.
 
+- [Persistencia del personaje jugador v1.0](docs/player-character-persistence-v1.md): puerto de persistencia, esquema JSON versionado, restauración del baseline y límites del guardado actual.
+
 ## Documentos de diseño
 
 - [Implementación del calculador central de estadísticas derivadas v1.0](docs/derived-statistics-implementation-v1.md): contrato, curva aislada, 54 salidas tipadas, trazabilidad de contribuciones y pruebas automatizadas.
