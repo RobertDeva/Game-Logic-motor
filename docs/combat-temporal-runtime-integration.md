@@ -55,11 +55,11 @@ El método:
 
 1. Valida que el avance sea positivo y que todos los participantes estén activos.
 2. Avanza el reloj lógico y persiste el checkpoint global.
-3. Resuelve las solicitudes en el orden suministrado por el llamador.
+3. Resuelve las solicitudes en el orden suministrado por el llamador. Antes de cada resolución refresca recursos, deuda y revisión de atacante y defensor desde el almacén autoritativo, por lo que varios impactos del mismo paso pueden afectar secuencialmente al mismo combatiente aunque las solicitudes se hayan construido con el snapshot inicial.
 4. Solo después de completar correctamente el lote ejecuta una vez recuperación de Postura y descarga de Deuda de Impacto.
 5. Devuelve los resultados de impacto y el resumen del pase temporal.
 
-El llamador es responsable de construir el lote completo y mantener un orden determinista. `RetryTemporalPhase()` reintenta exclusivamente el pase temporal después de conflictos de revisión; nunca vuelve a resolver el lote anterior.
+El llamador es responsable de construir el lote completo y mantener un orden determinista. Los datos derivados de atributos, defensa y equipamiento deben seguir correspondiendo a los combatientes; el runtime solo refresca los campos temporales y recursos que cambian por los impactos. `RetryTemporalPhase()` reintenta exclusivamente el pase temporal después de conflictos de revisión; nunca vuelve a resolver el lote anterior.
 
 ## 5. Atomicidad de impactos y outbox
 
