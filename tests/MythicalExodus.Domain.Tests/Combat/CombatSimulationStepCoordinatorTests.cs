@@ -149,6 +149,16 @@ public sealed class CombatSimulationStepCoordinatorTests
         public void RecordImpact(EntityId entityId, CombatantResourceState resources, decimal impactDebt, decimal posturePressureApplied) =>
             _inner.RecordImpact(entityId, resources, impactDebt, posturePressureApplied);
 
+        public bool CommitImpactBatch(
+            Guid impactId,
+            IReadOnlyList<CombatantImpactStateMutation> mutations,
+            CombatImpactResolutionResult resolution) =>
+            _inner.CommitImpactBatch(impactId, mutations, resolution);
+        public IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox() =>
+            _inner.GetPendingImpactOutbox();
+        public bool MarkImpactOutboxDelivered(Guid impactId) =>
+            _inner.MarkImpactOutboxDelivered(impactId);
+
         public bool TryCommit(CombatTemporalState expectedState, CombatTemporalState updatedState)
         {
             if (_conflict)
