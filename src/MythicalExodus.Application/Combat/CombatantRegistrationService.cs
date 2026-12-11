@@ -17,7 +17,7 @@ public sealed class CombatantRegistrationService
     private readonly DerivedStatisticsCalculator _statisticsCalculator;
     private readonly DerivedStatisticsContractFactory _contractFactory;
     private readonly CombatantResourceFactory _resourceFactory;
-    private readonly Dictionary<EntityId, CombatantDefinition> _definitions = [];
+    private readonly Dictionary<EntityId, CombatantComposition> _definitions = [];
 
     public CombatantRegistrationService(
         ICombatTemporalStateStore stateStore,
@@ -45,9 +45,9 @@ public sealed class CombatantRegistrationService
             composition.Resources,
             composition.Contracts.Resources,
             impactDebt: 0m,
-            definition.ImpactDebtCapacity,
-            definition.ImpactDebtDecayTimeSeconds,
-            now);
+            debtCapacity: definition.ImpactDebtCapacity,
+            debtDecayTimeSeconds: definition.ImpactDebtDecayTimeSeconds,
+            lastProcessedAt: now);
 
         lock (_gate)
         {
@@ -55,7 +55,7 @@ public sealed class CombatantRegistrationService
                 throw new InvalidOperationException($"Combatant '{definition.EntityId}' already has an attached authoritative definition.");
 
             _stateStore.Register(state);
-            _definitions.Add(definition.EntityId, definition);
+            _definitions.Add(definition.EntityId, composition);
         }
     }
 
@@ -85,10 +85,10 @@ public sealed class CombatantRegistrationService
     /// <summary>Builds a fresh impact context from the attached definition and latest stored state.</summary>
     public Result<CombatantImpactContext> CreateImpactContext(EntityId entityId)
     {
-        CombatantDefinition? definition;
+        CombatantComposition? composition;
         lock (_gate)
         {
-            if (!_definitions.TryGetValue(entityId, out definition))
+            if (!_definitions.TryGetValue(entityId, out composition))
             {
                 return Result<CombatantImpactContext>.Failure(new GameError(
                     "combatant.definition_not_attached",
@@ -110,18 +110,17 @@ public sealed class CombatantRegistrationService
                 "The combatant is persisted but is not active in the current encounter."));
         }
 
-        var contracts = _contractFactory.Create(_statisticsCalculator.Calculate(definition.Attributes));
         return Result<CombatantImpactContext>.Success(new CombatantImpactContext(
             entityId,
-            definition.Role,
-            definition.Attributes,
+            composition.Definition.Role,
+            composition.Definition.Attributes,
             state.Resources,
-            contracts.Defense,
-            contracts.Resonance,
-            contracts.Offense,
-            definition.HasShield,
-            definition.EquipmentAbsorptionLog,
-            definition.GuardAlignmentLog,
+            composition.Contracts.Defense,
+            composition.Contracts.Resonance,
+            composition.Contracts.Offense,
+            composition.Definition.HasShield,
+            composition.Definition.EquipmentAbsorptionLog,
+            composition.Definition.GuardAlignmentLog,
             state.ImpactDebt,
             state.DebtCapacity,
             state.DebtDecayTimeSeconds,
@@ -143,10 +142,11 @@ public sealed class CombatantRegistrationService
             definition.VitalityBarMaximums.Count == 0 ? null : definition.VitalityBarMaximums,
             definition.MaximumPosture);
 
-        return new CombatantComposition(contracts, resources);
+        return new CombatantComposition(definition, contracts, resources);
     }
 
     private sealed record CombatantComposition(
+        CombatantDefinition Definition,
         DerivedStatisticsContracts Contracts,
         CombatantResourceState Resources);
 }
