@@ -196,6 +196,32 @@ public sealed record CombatantImpactContext
             ImpactDebt,
             DebtCapacity,
             DebtDecayTimeSeconds);
+
+    /// <summary>
+    /// Rebuilds this immutable combatant context with the latest authoritative
+    /// resources, structural debt and revision while retaining derived combat data.
+    /// </summary>
+    public CombatantImpactContext WithTemporalState(
+        CombatantResourceState resources,
+        decimal impactDebt,
+        decimal debtCapacity,
+        decimal debtDecayTimeSeconds,
+        long stateRevision) =>
+        new(
+            EntityId,
+            Role,
+            Attributes,
+            resources,
+            DefenseStatistics,
+            PostureStatistics,
+            OffensiveStatistics,
+            HasShield,
+            EquipmentAbsorptionLog,
+            GuardAlignmentLog,
+            impactDebt,
+            debtCapacity,
+            debtDecayTimeSeconds,
+            stateRevision);
 }
 
 /// <summary>Complete immutable input for one combat impact resolution.</summary>
@@ -269,6 +295,23 @@ public sealed class CombatImpactResolutionRequest
     public ImpactResonanceParameters ResonanceParameters { get; }
     /// <summary>Stable identity retained when the same impact is retried.</summary>
     public Guid ImpactId { get; }
+
+    /// <summary>Creates the same impact request with refreshed participant snapshots and the same ImpactId.</summary>
+    public CombatImpactResolutionRequest WithCombatants(
+        CombatantImpactContext attacker,
+        CombatantImpactContext defender) =>
+        new(
+            attacker,
+            defender,
+            ActionCategory,
+            _components,
+            _resistanceProfiles,
+            AttackResponseDefinition,
+            DefenseResponse,
+            WasWithinPerfectWindow,
+            AttackSignatureLog,
+            ResonanceParameters,
+            ImpactId);
 }
 
 /// <summary>Complete calculation and resource-application result for one impact.</summary>
