@@ -284,6 +284,12 @@ public sealed class CombatImpactResolutionCoordinator
                 "combat.impact.state_revision_conflict",
                 exception.Message);
         }
+        catch (Exception exception)
+        {
+            return Failure(
+                "combat.impact.outbox_delivery_pending",
+                $"The impact state was committed, but outbox delivery remains pending: {exception.Message}");
+        }
 
         return Result<CombatImpactResolutionResult>.Success(resolved);
     }
