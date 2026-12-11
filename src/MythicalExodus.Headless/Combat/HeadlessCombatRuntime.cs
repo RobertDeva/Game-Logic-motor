@@ -68,9 +68,9 @@ public sealed class HeadlessCombatRuntime
         new CombatImpactOutboxDispatcher(_stateStore, _eligibilitySink, _eventSink).DispatchPending();
 
     /// <summary>
-    /// Registers a new combatant as active. Its temporal baseline must match the
-    /// restored/current host clock; callers must derive resources and statistics
-    /// from the authoritative character state before registration.
+    /// Low-level registration for tests/adapters that already own a complete
+    /// temporal state. Gameplay entities should use the CombatantDefinition
+    /// overload so statistics and resources are composed authoritatively.
     /// </summary>
     public void RegisterCombatant(CombatTemporalState state)
     {
