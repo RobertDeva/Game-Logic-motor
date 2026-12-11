@@ -1,6 +1,6 @@
 # Almacén compartido de guardado — v1.0
 
-**Estado:** `JsonCombatTemporalStateStore` implementa el documento de guardado compartido v8, con personaje, wallet, estado runtime de energías y combate. La transacción de progresión todavía debe incluir PlayerEnergyState. No es todavía un guardado completo del mundo.
+**Estado:** `JsonCombatTemporalStateStore` implementa el documento de guardado compartido v7, la persistencia de wallets de Almas y la transacción de progresión personaje+wallet+combate. No es todavía un guardado completo del mundo.
 
 ## 1. Composición
 
@@ -8,12 +8,11 @@
 
 - `ICombatTemporalStateStore` para recursos, Deuda de Impacto, reloj lógico, revisiones y outbox;
 - `IPlayerCharacterRepository` para identidad, clase, baseline, atributos permanentes y ciclo de vida;
-- `ISoulWalletRepository` para el saldo y la revisión de la wallet de Almas;
-- `IPlayerEnergyStateRepository` para las seis energías, sus cantidades actuales, máximos, desbloqueos y revisión.
+- `ISoulWalletRepository` para el saldo y la revisión de la wallet de Almas.
 
-El runtime expone los puertos como `PlayerCharacters`, `SoulWallets` y `PlayerEnergies`. Cada dominio conserva sus propietarios y contratos; comparten el documento durable, no el modelo de dominio.
+El runtime expone los puertos como `PlayerCharacters` y `SoulWallets`. Cada dominio conserva sus propietarios y contratos; comparten el documento durable, no el modelo de dominio.
 
-## 2. Esquema v8
+## 2. Esquema v7
 
 El documento contiene:
 
@@ -22,14 +21,13 @@ El documento contiene:
 - combatientes y sus recursos/estadísticas temporales;
 - IDs de impactos comprometidos y outbox pendiente;
 - personajes jugadores con identidad, clase, ciclo de vida, baseline y atributos actuales;
-- wallets de Almas por jugador, con saldo Int64 y revisión;
-- PlayerEnergyStates por jugador, con seis pools, cantidades actuales, máximos, flags de desbloqueo y revisión.
+- wallets de Almas por jugador, con saldo Int64 y revisión.
 
 Las colecciones se serializan en orden determinista. Los personajes se clonan al guardar y al cargar, por lo que el repositorio no expone una referencia mutable interna.
 
 ## 3. Migración
 
-El cargador acepta los esquemas v1 a v7 existentes. Los documentos v1–v5 se interpretan sin personajes, wallets ni estado de energías; los documentos v6 conservan personajes; los documentos v7 conservan personajes y wallets. Los documentos anteriores a v8 se interpretan con una colección de PlayerEnergyStates vacía. La primera mutación posterior los escribe con el esquema v8.
+El cargador acepta los esquemas v1 a v6 existentes. Los documentos v1–v5 se interpretan sin personajes ni wallets; los documentos v6 conservan personajes y se interpretan con una colección de wallets vacía. La primera mutación posterior los escribe con el esquema v7 y los campos `PlayerCharacters` y `SoulWallets`.
 
 No se descartan los campos anteriores de reloj, estado, IDs comprometidos, outbox ni personajes. Las migraciones existentes de v1–v6 se conservan.
 
@@ -37,7 +35,7 @@ No se descartan los campos anteriores de reloj, estado, IDs comprometidos, outbo
 
 Cada mutación escribe el documento completo a un archivo temporal del mismo directorio, fuerza el contenido al disco y reemplaza atómicamente el destino. Por tanto, una escritura de personaje no deja el archivo con el estado de combate truncado, y una escritura de combate conserva los personajes ya guardados.
 
-La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerProgression` compromete personaje, débito de wallet y estado temporal de combate. PlayerEnergyState ya se persiste en el mismo documento, pero todavía debe incorporarse al compare-and-swap de progresión.
+La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerProgression` compromete conjuntamente el snapshot del personaje, el débito de la wallet y el estado temporal de combate en una sola escritura atómica, con compare-and-swap para los tres participantes.
 
 ## 5. Límites
 
@@ -53,5 +51,4 @@ El adaptador `JsonPlayerCharacterRepository` sigue disponible para contextos que
 - La migración v5 → v7 conserva reloj y estado y añade colecciones vacías de personajes/wallets;
 - La migración v6 → v7 conserva los personajes existentes y añade una colección vacía de wallets;
 - Las wallets sobreviven a la reconstrucción del runtime y se cargan en orden determinista;
-- Una compra de atributo calcula el coste desde el nivel general objetivo y persiste el débito de Almas junto con personaje y combate;
-- PlayerEnergyState sobrevive a la reconstrucción del runtime sin reinicializar cantidades ni desbloqueos.
+- Una compra de atributo calcula el coste desde el nivel general objetivo y persiste el débito de Almas junto con personaje y combate.

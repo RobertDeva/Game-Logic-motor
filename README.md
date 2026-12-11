@@ -8,7 +8,7 @@ Construir en C# un núcleo de reglas de juego independiente de cualquier motor g
 
 ## Estado
 
-El núcleo incluye identidad y ciclo de vida de entidades, atributos del jugador, 54 estadísticas derivadas tipadas, recursos segmentados, perfiles autoritativos de combatientes, contextos de impacto, resolución centralizada de impactos, recuperación temporal, persistencia compartida de personaje, combate, wallet de Almas y energías del jugador, y host headless. El jugador se registra desde PlayerCharacter; enemigos y jefes se registran mediante perfiles de contenido con sus propios máximos y barras de Vitalidad. El scheduler de acciones, la máquina de estados/cancelaciones, la simulación espacial y el guardado completo del mundo/personajes siguen pendientes.
+El núcleo incluye identidad y ciclo de vida de entidades, atributos del jugador, 54 estadísticas derivadas tipadas, recursos segmentados, perfiles autoritativos de combatientes, contextos de impacto, resolución centralizada de impactos, recuperación temporal, persistencia compartida de personaje, combate y wallet de Almas, y host headless. El jugador se registra desde PlayerCharacter; enemigos y jefes se registran mediante perfiles de contenido con sus propios máximos y barras de Vitalidad. El scheduler de acciones, la máquina de estados/cancelaciones, la simulación espacial y el guardado completo del mundo/personajes siguen pendientes.
 
 ## Requisitos
 
@@ -46,7 +46,7 @@ dotnet test --no-build
 
 - [Persistencia del personaje jugador v1.0](docs/player-character-persistence-v1.md): puerto de persistencia, esquema JSON versionado, restauración del baseline y límites del guardado actual.
 
-- [Almacén compartido de guardado v1.0](docs/shared-game-save-store-v1.md): documento JSON v8 que conserva personajes, wallets de Almas, estado runtime de energías y estado temporal de combate.
+- [Almacén compartido de guardado v1.0](docs/shared-game-save-store-v1.md): documento JSON v7 que conserva personajes, wallets de Almas y estado temporal de combate.
 
 - [Transacción atómica de progresión, wallet y combate v1.0](docs/atomic-character-combat-transactions-v1.md): commit conjunto de atributo, débito de Almas y recursos con control de revisión.
 

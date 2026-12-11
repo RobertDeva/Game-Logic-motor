@@ -1,7 +1,7 @@
 # Fundamentos del modelo de recursos
 
 **Proyecto:** Mythical Exodus  
-**Estado:** contrato común implementado; PlayerEnergyState añade operaciones específicas e inmutables para las seis energías. Persistencia compartida JSON v8 implementada; compare-and-swap de progresión pendiente.
+**Estado:** contrato común implementado; PlayerEnergyState añade operaciones específicas e inmutables para las seis energías. Persistencia e integración transaccional pendientes.
 
 ## 1. Contrato común
 
@@ -11,7 +11,7 @@
 - El estado es inmutable: los cambios producen una nueva instancia.
 - Se valida que el máximo no sea negativo y que la cantidad actual esté entre cero y el máximo.
 
-El modelo puede representar recursos como Vitalidad, Postura, Maná, Aura, Prana y energías superiores sin asumir que todos tengan las mismas reglas de uso o recuperación. PlayerEnergyState implementa gasto, restauración explícita por consumible, reposición en descanso, desbloqueo, reconfiguración de máximos y persistencia versionada.
+El modelo puede representar recursos como Vitalidad, Postura, Maná, Aura, Prana y energías superiores sin asumir que todos tengan las mismas reglas de uso o recuperación. PlayerEnergyState implementa gasto, restauración explícita por consumible, reposición en descanso, desbloqueo y reconfiguración de máximos.
 
 ## 2. Límites de esta implementación
 

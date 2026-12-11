@@ -2,6 +2,8 @@ using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Progression;
+using MythicalExodus.Domain.Resources;
+using MythicalExodus.Application.Resources;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Application.Statistics;
@@ -126,6 +128,10 @@ public sealed class CombatantRegistrationService
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(updatedResources);
+        if ((expectedEnergyState is null) != (updatedEnergyState is null))
+            return Result<long>.Failure(new GameError(
+                "character.progression.energy_snapshot_pair_required",
+                "Expected and updated player energy snapshots must be supplied together."));
         EnsureCombatStateOwnership();
 
         lock (_gate)
@@ -201,7 +207,9 @@ public sealed class CombatantRegistrationService
         PlayerCharacter updatedPlayer,
         SoulWallet expectedWallet,
         CombatantDefinition updatedDefinition,
-        CombatantResourceState updatedResources)
+        CombatantResourceState updatedResources,
+        PlayerEnergyState? expectedEnergyState = null,
+        PlayerEnergyState? updatedEnergyState = null)
     {
         ArgumentNullException.ThrowIfNull(expectedPlayer);
         ArgumentNullException.ThrowIfNull(updatedPlayer);
@@ -211,6 +219,21 @@ public sealed class CombatantRegistrationService
         EnsureCombatStateOwnership();
         EnsurePlayerStateOwnership();
         EnsureSoulWalletOwnership();
+        var energyRepository = _stateStore as IPlayerEnergyStateRepository;
+        if (expectedEnergyState is not null)
+        {
+            if (energyRepository is null)
+                return Result<long>.Failure(new GameError(
+                    "character.progression.energy_store_unavailable",
+                    "The configured save store does not support player energy persistence."));
+            EnsurePlayerEnergyOwnership();
+        }
+        else if (energyRepository?.LoadEnergyState(expectedPlayer.Id) is not null)
+        {
+            return Result<long>.Failure(new GameError(
+                "character.progression.energy_state_required",
+                "This player has an authoritative energy state; progression must include its expected and updated snapshots."));
+        }
 
         if (expectedPlayer.Id != updatedPlayer.Id ||
             expectedPlayer.Class != updatedPlayer.Class ||
@@ -294,6 +317,38 @@ public sealed class CombatantRegistrationService
                     "The supplied Vitality/Posture state must use the updated profile's resource identifiers and maximums."));
             }
 
+            if (expectedEnergyState is not null)
+            {
+                if (expectedEnergyState.PlayerId != expectedPlayer.Id ||
+                    updatedEnergyState!.PlayerId != expectedPlayer.Id ||
+                    updatedEnergyState.Revision != checked(expectedEnergyState.Revision + 1))
+                {
+                    return Result<long>.Failure(new GameError(
+                        "character.progression.energy_snapshot_invalid",
+                        "The expected and updated energy states must belong to this player and advance the energy revision exactly once."));
+                }
+
+                if (energyRepository!.LoadEnergyState(expectedPlayer.Id) != expectedEnergyState)
+                {
+                    return Result<long>.Failure(new GameError(
+                        "character.progression.revision_conflict",
+                        "The player energy state changed before progression could commit. Refresh all participant snapshots and retry."));
+                }
+
+                var energyStatistics = composition.Contracts.Resources;
+                if (updatedEnergyState.Aura.Maximum != energyStatistics.MaximumAura.Value ||
+                    updatedEnergyState.Mana.Maximum != energyStatistics.MaximumMana.Value ||
+                    updatedEnergyState.Prana.Maximum != energyStatistics.MaximumPrana.Value ||
+                    updatedEnergyState.NaturalEnergy.Maximum != energyStatistics.MaximumNaturalEnergy.Value ||
+                    updatedEnergyState.AstralPower.Maximum != energyStatistics.MaximumAstralPower.Value ||
+                    updatedEnergyState.AbyssalEnergy.Maximum != energyStatistics.MaximumAbyssalEnergy.Value)
+                {
+                    return Result<long>.Failure(new GameError(
+                        "character.progression.energy_maximum_mismatch",
+                        "The updated energy pools must use the maxima derived from the updated player attributes."));
+                }
+            }
+
             var updatedState = new CombatTemporalState(
                 updatedDefinition.EntityId,
                 updatedResources,
@@ -311,11 +366,13 @@ public sealed class CombatantRegistrationService
                     expectedWallet,
                     updatedWallet,
                     currentState,
-                    updatedState))
+                    updatedState,
+                    expectedEnergyState,
+                    updatedEnergyState))
             {
                 return Result<long>.Failure(new GameError(
                     "character.progression.revision_conflict",
-                    "The player, Soul wallet or combat state changed before progression could commit. Refresh all three snapshots and retry."));
+                    "The player, Soul wallet, energy or combat state changed before progression could commit. Refresh all participant snapshots and retry."));
             }
 
             _definitions[updatedDefinition.EntityId] = composition with { Resources = updatedResources };
@@ -424,6 +481,11 @@ public sealed class CombatantRegistrationService
         _ownershipGuard.EnsureOwner(
             new AuthoritativeDataKey("economy.souls"),
             new DataOwnerId("SoulWallet"));
+
+    private void EnsurePlayerEnergyOwnership() =>
+        _ownershipGuard.EnsureOwner(
+            new AuthoritativeDataKey("player.energy"),
+            new DataOwnerId("PlayerEnergyState"));
 
     private void EnsureCombatStateOwnership()
     {

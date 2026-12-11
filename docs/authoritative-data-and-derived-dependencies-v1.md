@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Estado:** catálogo de propiedad (PR #15), caché/cálculo selectivo (PR #16), actualización transaccional de definiciones adjuntas (PR #17), persistencia del personaje (PR #18) y documento compartido personaje+combate+wallet+energías v8 (PR #19) implementados; CI .NET 8 de PR #19 satisfactoria (356/356 pruebas). El guardado integral del mundo y las transacciones multicomponente siguen siendo fases posteriores.
+**Estado:** catálogo de propiedad (PR #15), caché/cálculo selectivo (PR #16), actualización transaccional de definiciones adjuntas (PR #17), persistencia del personaje (PR #18) y documento compartido personaje+combate+wallet v7 (PR #19) implementados; CI .NET 8 de PR #19 satisfactoria (356/356 pruebas). El guardado integral del mundo y las transacciones multicomponente siguen siendo fases posteriores.
 
 ## 1. Objetivo
 
@@ -39,7 +39,6 @@ El código implementa `CurrentDataOwnershipCatalog`, que construye un `DataOwner
 | `combat.impact-debt` | `ICombatTemporalStateStore` | Deuda de Impacto y metadatos temporales asociados |
 | `combat.logical-time` | `ICombatTemporalStateStore` | Checkpoint del reloj lógico de combate |
 | `economy.souls` | `SoulWallet` | Saldo autoritativo de Almas y revisión |
-| `player.energy` | `PlayerEnergyState` | Seis pools de energía, cantidades actuales, máximos, desbloqueos y revisión |
 
 Este catálogo documenta y valida la unicidad de las declaraciones; no intercepta automáticamente todas las escrituras. La siguiente fase debe conectar los límites de escritura de cada dominio a sus comandos/repositorios, sin crear un gestor global que pueda mutar datos ajenos.
 
