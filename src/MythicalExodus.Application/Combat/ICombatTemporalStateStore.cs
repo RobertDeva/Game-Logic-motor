@@ -69,7 +69,7 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
     private readonly Dictionary<EntityId, CombatTemporalState> _states = [];
     private readonly HashSet<EntityId> _activeCombatants = [];
     private readonly HashSet<Guid> _committedImpactIds = [];
-    private readonly Dictionary<Guid, CombatImpactOutboxEntry> _pendingImpactOutbox = [];
+    private readonly List<CombatImpactOutboxEntry> _pendingImpactOutbox = [];
     private SimulationInstant _currentInstant = SimulationInstant.Zero;
 
     public SimulationInstant CurrentInstant
@@ -227,7 +227,7 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
             foreach (var update in updates)
                 _states[update.EntityId] = update;
             _committedImpactIds.Add(impactId);
-            _pendingImpactOutbox.Add(impactId, new CombatImpactOutboxEntry(
+            _pendingImpactOutbox.Add(new CombatImpactOutboxEntry(
                 impactId,
                 resolution,
                 mutations.Select(mutation => new CombatantEligibilityUpdate(
@@ -240,13 +240,19 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
     public IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox()
     {
         lock (_gate)
-            return Array.AsReadOnly(_pendingImpactOutbox.Values.OrderBy(entry => entry.ImpactId).ToArray());
+            return Array.AsReadOnly(_pendingImpactOutbox.ToArray());
     }
 
     public bool MarkImpactOutboxDelivered(Guid impactId)
     {
         lock (_gate)
-            return _pendingImpactOutbox.Remove(impactId);
+        {
+            var index = _pendingImpactOutbox.FindIndex(entry => entry.ImpactId == impactId);
+            if (index < 0)
+                return false;
+            _pendingImpactOutbox.RemoveAt(index);
+            return true;
+        }
     }
 
     public bool TryCommit(CombatTemporalState expectedState, CombatTemporalState updatedState)
