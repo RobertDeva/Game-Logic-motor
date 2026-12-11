@@ -98,9 +98,13 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
                 [state.EntityId] = state
             };
             var active = new HashSet<EntityId>(_activeCombatants) { state.EntityId };
-            Persist(updated, active, _currentInstant);
+            var currentInstant = state.LastProcessedAt.Tick > _currentInstant.Tick
+                ? state.LastProcessedAt
+                : _currentInstant;
+            Persist(updated, active, currentInstant);
             _states.Add(state.EntityId, state);
             _activeCombatants.Add(state.EntityId);
+            _currentInstant = currentInstant;
         }
     }
 
@@ -124,6 +128,9 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
 
             if (isActive)
             {
+                if (currentInstant.Tick < _currentInstant.Tick)
+                    throw new InvalidOperationException("A combatant cannot be activated before the current logical instant.");
+
                 updatedStates[entityId] = new CombatTemporalState(
                     current.EntityId,
                     current.Resources,
@@ -138,15 +145,29 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
             }
             else
             {
+                updatedStates[entityId] = new CombatTemporalState(
+                    current.EntityId,
+                    current.Resources,
+                    current.ResourceStatistics,
+                    current.ImpactDebt,
+                    current.DebtCapacity,
+                    current.DebtDecayTimeSeconds,
+                    current.LastProcessedAt,
+                    current.PressureReceivedSinceLastUpdate,
+                    checked(current.Revision + 1));
                 updatedActive.Remove(entityId);
             }
 
-            Persist(updatedStates, updatedActive, _currentInstant);
+            var updatedInstant = isActive && currentInstant.Tick > _currentInstant.Tick
+                ? currentInstant
+                : _currentInstant;
+            Persist(updatedStates, updatedActive, updatedInstant);
             _states[entityId] = updatedStates[entityId];
             if (isActive)
                 _activeCombatants.Add(entityId);
             else
                 _activeCombatants.Remove(entityId);
+            _currentInstant = updatedInstant;
         }
     }
 
