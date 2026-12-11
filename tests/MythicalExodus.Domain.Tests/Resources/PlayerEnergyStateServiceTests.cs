@@ -90,7 +90,7 @@ public sealed class PlayerEnergyStateServiceTests
             var rested = service.RestoreAtRest(playerId, true);
             Assert.True(rested.IsSuccess);
             Assert.Equal(rested.Value.Aura.Maximum, rested.Value.Aura.Current);
-            Assert.Equal(5m, rested.Value.NaturalEnergy.Current);
+            Assert.Equal(rested.Value.NaturalEnergy.Maximum, rested.Value.NaturalEnergy.Current);
         }
         finally
         {
