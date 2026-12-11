@@ -16,6 +16,14 @@ public sealed record PlayerEnergyState
         if (pools.Any(pool => pool is null)) throw new ArgumentException("Every energy pool is required.");
         if (pools.Select(pool => pool.Id).Distinct().Count() != pools.Length)
             throw new ArgumentException("Every energy type must have a distinct resource identifier.");
+        var expectedIds = new[]
+        {
+            (EnergyType.Aura, aura), (EnergyType.Mana, mana), (EnergyType.Prana, prana),
+            (EnergyType.NaturalEnergy, naturalEnergy), (EnergyType.AstralPower, astralPower),
+            (EnergyType.AbyssalEnergy, abyssalEnergy)
+        };
+        if (expectedIds.Any(item => item.Item2.Id != ResourceIdFor(playerId, item.Item1)))
+            throw new ArgumentException("Energy pool identifiers must be deterministic and owned by this player.");
         if ((!naturalUnlocked && naturalEnergy.Current != 0m) ||
             (!astralUnlocked && astralPower.Current != 0m) ||
             (!abyssalUnlocked && abyssalEnergy.Current != 0m))
@@ -157,7 +165,9 @@ public sealed record PlayerEnergyState
 
     private static ResourcePool Rebuild(ResourcePool old,EnergyType energy,IReadOnlyDictionary<EnergyType,decimal> currents,IReadOnlyDictionary<EnergyType,decimal> maxima)=>
         new(old.Id,currents[energy],maxima[energy]);
-    private static ResourcePool Pool(EntityId id,EnergyType energy,decimal current,decimal maximum)=>
-        new(new ResourceId($"player-{id}-energy-{energy.ToString().ToLowerInvariant()}"),current,maximum);
+    private static ResourceId ResourceIdFor(EntityId id,EnergyType energy) =>
+        new($"player-{id}-energy-{energy.ToString().ToLowerInvariant()}");
+    private static ResourcePool Pool(EntityId id,EnergyType energy,decimal current,decimal maximum) =>
+        new(ResourceIdFor(id,energy),current,maximum);
     private static Result<PlayerEnergyState> Fail(string code,string message)=>Result<PlayerEnergyState>.Failure(new GameError(code,message));
 }

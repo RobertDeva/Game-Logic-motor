@@ -15,6 +15,25 @@ public sealed class PlayerEnergyStateTests
         return(playerId,contracts.Resources,PlayerEnergyState.Create(playerId,contracts.Resources));
     }
 
+    [Fact]
+    public void Restore_RejectsResourcePoolsOwnedByAnotherPlayer()
+    {
+        var (playerId, statistics, state) = CreateState();
+        var other = PlayerEnergyState.Create(EntityId.New(), statistics);
+        Assert.Throws<ArgumentException>(() => PlayerEnergyState.Restore(
+            playerId,
+            state.Revision,
+            other.Aura,
+            state.Mana,
+            state.Prana,
+            state.NaturalEnergy,
+            state.NaturalEnergyUnlocked,
+            state.AstralPower,
+            state.AstralPowerUnlocked,
+            state.AbyssalEnergy,
+            state.AbyssalEnergyUnlocked));
+    }
+
     [Fact] public void Create_StartsBasicFullAndHigherLockedAtZero()
     {
         var(_,stats,state)=CreateState();
