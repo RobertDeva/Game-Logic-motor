@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Estado:** catálogo de propiedad (PR #15), caché/cálculo selectivo (PR #16), actualización transaccional de definiciones adjuntas (PR #17), persistencia del personaje (PR #18) y documento compartido personaje+combate+wallet+energías v8 (PR #19) implementados; CI .NET 8 de PR #19 satisfactoria (356/356 pruebas). El guardado integral del mundo y las transacciones multicomponente siguen siendo fases posteriores.
+**Estado:** catálogo de propiedad (PR #15), caché/cálculo selectivo (PR #16), persistencia de personaje y wallet, documento compartido v8 con energías (PR #29) y transacción de progresión que incluye PlayerEnergyState cuando existe (PR #30) implementados. CI .NET 8 de PR #30: 419/419 pruebas aprobadas, 0 errores y 0 warnings. El guardado integral del mundo y las transacciones para otros dominios siguen siendo fases posteriores.
 
 ## 1. Objetivo
 
@@ -41,7 +41,7 @@ El código implementa `CurrentDataOwnershipCatalog`, que construye un `DataOwner
 | `economy.souls` | `SoulWallet` | Saldo autoritativo de Almas y revisión |
 | `player.energy` | `PlayerEnergyState` | Seis pools de energía, cantidades actuales, máximos, desbloqueos y revisión |
 
-Este catálogo documenta y valida la unicidad de las declaraciones; no intercepta automáticamente todas las escrituras. La siguiente fase debe conectar los límites de escritura de cada dominio a sus comandos/repositorios, sin crear un gestor global que pueda mutar datos ajenos.
+Este catálogo documenta y valida la unicidad de las declaraciones; no intercepta automáticamente todas las escrituras. Las rutas actuales de progresión validan también el propietario de PlayerEnergyState. Cada nuevo dominio debe conectar sus límites de escritura a sus comandos/repositorios, sin crear un gestor global que pueda mutar datos ajenos.
 
 ### Propiedad que permanece separada
 
@@ -92,15 +92,15 @@ La caché es una proyección reconstruible, no una fuente autoritativa ni persis
 
 La invalidación selectiva es una capacidad de planificación, no una transacción. No cambia la garantía actual de atomicidad por impacto ni convierte el outbox en entrega exactamente una vez.
 
-Las operaciones que modifiquen varios dominios deberán tener un coordinador de caso de uso con participantes y límites de commit explícitos. No se debe introducir una transacción global para toda la simulación ni publicar eventos como sustituto de una escritura autoritativa.
+Las operaciones que modifiquen varios dominios deben tener un coordinador de caso de uso con participantes y límites de commit explícitos. Ya existe una transacción de progresión para personaje, wallet, combate y, cuando existe, energías; el impacto tiene su propia atomicidad por impacto. Otras operaciones multicomponente deberán añadir sus participantes concretos. No se debe introducir una transacción global para toda la simulación ni publicar eventos como sustituto de una escritura autoritativa.
 
 ## 8. Persistencia y restauración
 
-El documento JSON compartido conserva estado temporal de combate, personaje jugador y wallet de Almas. Sigue sin ser el guardado completo del personaje o del mundo.
+El documento JSON compartido v8 conserva estado temporal de combate, personaje jugador, wallet de Almas y PlayerEnergyState. Sigue sin ser el guardado completo del mundo ni de los dominios todavía no implementados.
 
 La arquitectura objetivo debe persistir las fuentes autoritativas y el estado dinámico propiedad de cada dominio, con esquema versionado y migraciones. Las proyecciones derivadas se reconstruyen después de restaurar las fuentes. La rehidratación de combate ya existente debe seguir adjuntando definiciones sin reinicializar Vitalidad, Postura, Deuda, revisión ni reloj.
 
-El formato compartido evolucionó a v7 para incorporar la wallet; las proyecciones derivadas siguen reconstruyéndose desde sus fuentes autoritativas.
+El formato compartido evolucionó a v8 para incorporar PlayerEnergyState, conservando migraciones desde v1–v7; las proyecciones derivadas siguen reconstruyéndose desde sus fuentes autoritativas.
 
 ## 9. Modificadores
 
@@ -116,13 +116,13 @@ El formato compartido evolucionó a v7 para incorporar la wallet; las proyeccion
 
 ## 12. Secuencia de implementación pendiente
 
-1. **Propiedad y límites de escritura:** conectar el catálogo con comandos/repositorios de los dominios que ya existen; identificar y eliminar rutas de mutación cruzada.
-2. **Actualización autoritativa de personajes:** conectar `PlayerCharacter.TryIncreaseAttribute` y el commit del coste de Almas con `UpdateDefinition`, de modo que la operación de progresión coordine el cambio permanente de atributos y la transición explícita de recursos.
+1. **Propiedad y límites de escritura:** cubiertos para las rutas actuales de personaje, combate, Almas y energía; ampliar guardas y pruebas cuando se incorporen nuevos dominios.
+2. **Actualización autoritativa de personajes:** implementada para personaje, débito de Almas, recursos de combate y energías cuando existe PlayerEnergyState, mediante `PurchaseAttributePoint` y compare-and-swap. La transición de cantidades/máximos sigue siendo explícita; no se infiere curación ni relleno.
 3. **Modificadores:** componer equipo y efectos solo después de aprobar orden, acumulación, sustitución, exclusiones, duración y redondeo.
 4. **Modelo integral del personaje:** coordinar atributos, progresión, recursos, equipo, inventario y habilidades sin transferir propiedad entre dominios.
 5. **Persistencia integral:** contratos de guardado, esquemas versionados, migraciones, restauración y validación de integridad.
-6. **Operaciones multicomponente:** commits coordinados y pruebas de fallo/recuperación.
-7. **Contenido versionado:** cargar perfiles con validación explícita sin hardcodear balance.
+6. **Operaciones multicomponente:** progresión y commits de impacto ya tienen límites atómicos; extender el patrón a nuevas operaciones concretas con pruebas de fallo/recuperación.
+7. **Contenido versionado:** catálogo JSON v1 de perfiles de combate implementado; extenderlo a nuevos tipos de contenido cuando sus modelos estén definidos.
 8. **Integración general:** consumidores, host headless y documentación reconciliados.
 
 ## 13. Pruebas incorporadas

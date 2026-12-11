@@ -1,7 +1,7 @@
 # Fundamentos del modelo de recursos
 
 **Proyecto:** Mythical Exodus  
-**Estado:** contrato común implementado; PlayerEnergyState añade operaciones específicas e inmutables para las seis energías. Persistencia compartida JSON v8 implementada; compare-and-swap de progresión pendiente.
+**Estado:** contrato común implementado; PlayerEnergyState añade operaciones específicas e inmutables para las seis energías. Persistencia compartida JSON v8 y compare-and-swap de progresión integrados cuando existe estado energético (PR #30).
 
 ## 1. Contrato común
 
@@ -26,7 +26,7 @@ Esas decisiones dependen del recurso y de la acción que lo modifica. Por ejempl
 - regeneración automática y condiciones que la habilitan;
 - interacción con modificadores de estadísticas;
 - recursos con múltiples barras o segmentos;
-- persistencia y coordinación transaccional de PlayerEnergyState;
+- integración de PlayerEnergyState en otras transacciones que afecten a dominios adicionales;
 - integración del desbloqueo con misiones de especialización;
 - integración de la reposición en descanso con el sistema de puntos de descanso;
 - tratamiento de exceso, bloqueo y agotamiento.

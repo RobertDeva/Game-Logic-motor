@@ -1,6 +1,6 @@
 # Estado runtime de energías del jugador — v1.0
 
-**Estado:** modelo de dominio inmutable y persistencia JSON v8 implementados; compare-and-swap de progresión pendiente.
+**Estado:** modelo de dominio inmutable y persistencia JSON v8 implementados; compare-and-swap de progresión integrado cuando el jugador ya tiene PlayerEnergyState (PR #30).
 
 ## 1. Energías representadas
 
@@ -36,10 +36,9 @@ Cada pool tiene un ResourceId determinista asociado al jugador y al tipo de ener
 ## 5. Límites pendientes
 
 Esta entrega ya integra persistencia JSON v8 y migración de guardados. Todavía no integra:
-- compare-and-swap de energía en la compra de atributos;
 - desbloqueo conectado al sistema de misiones de especialización;
 - reposición conectada al sistema de puntos de descanso;
 - acciones/Artes de Combate que consuman estos pools;
 - reglas específicas de consumibles más allá de la restauración explícita y acotada.
 
-La siguiente fase incorporará PlayerEnergyState al compare-and-swap de la transacción de progresión, de modo que un cambio de atributos, el coste de Almas, los máximos/cantidades de energía y el estado de combate se confirmen juntos.
+La compra de atributo ya incluye PlayerEnergyState en el compare-and-swap cuando existe un estado persistido, de modo que el cambio de atributos, el coste de Almas, los máximos/cantidades de energía y el estado de combate se confirman juntos. Las partidas antiguas sin estado energético conservan compatibilidad y deben inicializarlo en un flujo explícito antes de depender de él.
