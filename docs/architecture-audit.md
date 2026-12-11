@@ -39,7 +39,6 @@ La PR #32 validó el servicio de mutación energética con 423/423 pruebas, 0 er
 | Scheduler y máquina de estados de acciones | Pendientes |
 | Hitboxes, colisiones y consultas geométricas | Pendientes |
 | Movimiento y evasión espaciales | Pendientes |
-| Estado runtime de energías | PlayerEnergyState implementado y persistido en v8; incluido en compare-and-swap de progresión cuando existe estado |
 | Guardado integral de todos los dominios y del mundo | Pendiente |
 | Coste de progresión | ProgressionCostCalculator aplica el 90 % del coste original por nivel y conserva la curva base para trazabilidad |
 | Débito de progresión | Integrado en PurchaseAttributePoint; coste calculado desde el nivel objetivo |
@@ -54,7 +53,7 @@ El catálogo actual declara propietarios solo para datos que ya tienen dueño co
 - SoulWallet: saldo de Almas y revisión.
 - PlayerEnergyState: seis pools de energía, máximos, cantidades actuales, desbloqueos y revisión; PlayerEnergyStateService coordina sus transiciones runtime.
 
-El guard valida estas declaraciones en las rutas actuales del registro de combatientes, la actualización de perfil, la participación y la operación conjunta de personaje+combate. La operación de progresión conjunta solo debe cambiar atributos: clase, identidad, baseline inicial y ciclo de vida deben permanecer invariantes. Cuando existe PlayerEnergyState, la progresión valida su revisión y máximos derivados; las mutaciones runtime pasan por PlayerEnergyStateService y TryUpdateEnergyState con compare-and-swap. Los nuevos dominios deben declarar su propietario cuando existan; no se asignan propietarios ficticios a inventario, equipo, habilidades o mundo.
+El guard valida estas declaraciones en las rutas actuales del registro de combatientes, la actualización de perfil, la participación y la operación de progresión multicomponente. La operación de progresión conjunta solo debe cambiar atributos: clase, identidad, baseline inicial y ciclo de vida deben permanecer invariantes. Cuando existe PlayerEnergyState, la progresión valida su revisión y máximos derivados; las mutaciones runtime pasan por PlayerEnergyStateService y TryUpdateEnergyState con compare-and-swap. Los nuevos dominios deben declarar su propietario cuando existan; no se asignan propietarios ficticios a inventario, equipo, habilidades o mundo.
 
 La atomicidad actual de progresión usa una sola escritura durable y revisiones esperadas para personaje, wallet y combate; si existe PlayerEnergyState, también confirma sus seis pools en esa escritura. Equipo, inventario, habilidades, efectos y otros dominios todavía no forman parte de esa operación. La atomicidad de impactos sigue siendo por impacto individual, no por lote global de paso.
 
