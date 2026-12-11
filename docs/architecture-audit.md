@@ -2,16 +2,16 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Revisión:** rama main en commit 5d08fbcfa4f651a5ee53c0bfd29880e8b0b9abab (11 de diciembre de 2026).  
+**Revisión:** rama main en commit 0296fe11d4a803be1aa480eee5a4ee5167b9ecfa (11 de diciembre de 2026).  
 **Alcance:** estado de código y documentación comprobados. Esta auditoría distingue capacidades implementadas de dominios y mecánicas todavía ausentes.
 
 ## 1. Resultado ejecutivo
 
 La solución conserva cuatro ensamblados de producto: Domain, Application, Infrastructure y Headless, además del proyecto de pruebas. Las dependencias de proyecto siguen la dirección prevista y ahora están protegidas por pruebas automatizadas de referencias entre ensamblados.
 
-La arquitectura ya dispone de catálogo de propiedad, grafo de dependencias derivadas, cálculo selectivo, caché por entidad, persistencia de personaje, wallet y energías, documento de guardado compartido v8, commit atómico de personaje+wallet+combate+energías cuando existe estado energético, catálogo JSON versionado de perfiles de combatientes y modelo independiente de modificadores. Las PR #15–#30 incorporaron estas capacidades por incrementos; la PR #23 dejó los modificadores como datos declarativos sin evaluador, respetando decisiones de stacking y redondeo todavía no aprobadas.
+La arquitectura ya dispone de catálogo de propiedad, grafo de dependencias derivadas, cálculo selectivo, caché por entidad, persistencia de personaje, wallet y energías, documento de guardado compartido v8, commit atómico de personaje+wallet+combate+energías cuando existe estado energético, catálogo JSON versionado de perfiles de combatientes y modelo independiente de modificadores. Las PR #15–#32 incorporaron estas capacidades por incrementos; la PR #23 dejó los modificadores como datos declarativos sin evaluador, respetando decisiones de stacking y redondeo todavía no aprobadas.
 
-El commit de merge de la PR #30 tiene el workflow .NET post-merge completado con resultado success; la validación de la PR fue 419/419 pruebas, 0 errores y 0 warnings. El estado de pruebas debe verificarse en cada nuevo commit mediante CI.
+La PR #32 validó el servicio de mutación energética con 423/423 pruebas, 0 errores y 0 warnings antes de la fusión. El workflow post-merge debe comprobarse por commit; las cifras históricas no sustituyen la CI de cada cambio.
 
 ## 2. Estado de capacidades
 
@@ -31,7 +31,7 @@ El commit de merge de la PR #30 tiene el workflow .NET post-merge completado con
 | Persistencia de combate | JSON compartido, esquema v8, migraciones v1–v7 |
 | Persistencia de personaje | Identidad, clase, baseline, atributos actuales y ciclo de vida |
 | Wallet de Almas | Saldo inmutable, revisión, persistencia v8 y débito transaccional con progresión |
-| Estado runtime de energías | PlayerEnergyState inmutable, seis pools, persistencia v8 y revisión |
+| Estado runtime de energías | PlayerEnergyState inmutable, seis pools, persistencia v8, PlayerEnergyStateService y CAS por revisión |
 | Transacción de progresión | Commit conjunto de personaje+wallet+combate+energías cuando existe PlayerEnergyState; compare-and-swap de todos los snapshots |
 | Catálogo de perfiles de combate | JSON versionado y validado; sin valores de balance codificados en la infraestructura |
 | Propiedad de datos | Catálogo único, guard runtime y pruebas de encapsulación/rutas actuales |
@@ -52,9 +52,9 @@ El catálogo actual declara propietarios solo para datos que ya tienen dueño co
 - PlayerCharacter: identidad, clase, baseline, atributos permanentes y ciclo de vida.
 - ICombatTemporalStateStore: participación, Vitalidad, Postura, Deuda de Impacto y checkpoint de tiempo lógico.
 - SoulWallet: saldo de Almas y revisión.
-- PlayerEnergyState: seis pools de energía, máximos, cantidades actuales, desbloqueos y revisión.
+- PlayerEnergyState: seis pools de energía, máximos, cantidades actuales, desbloqueos y revisión; PlayerEnergyStateService coordina sus transiciones runtime.
 
-El guard valida estas declaraciones en las rutas actuales del registro de combatientes, la actualización de perfil, la participación y la operación conjunta de personaje+combate. La operación de progresión conjunta solo debe cambiar atributos: clase, identidad, baseline inicial y ciclo de vida deben permanecer invariantes. Cuando existe PlayerEnergyState, también valida su revisión y máximos derivados. Los nuevos dominios deben declarar su propietario cuando existan; no se asignan propietarios ficticios a inventario, equipo, habilidades o mundo.
+El guard valida estas declaraciones en las rutas actuales del registro de combatientes, la actualización de perfil, la participación y la operación conjunta de personaje+combate. La operación de progresión conjunta solo debe cambiar atributos: clase, identidad, baseline inicial y ciclo de vida deben permanecer invariantes. Cuando existe PlayerEnergyState, la progresión valida su revisión y máximos derivados; las mutaciones runtime pasan por PlayerEnergyStateService y TryUpdateEnergyState con compare-and-swap. Los nuevos dominios deben declarar su propietario cuando existan; no se asignan propietarios ficticios a inventario, equipo, habilidades o mundo.
 
 La atomicidad actual de progresión usa una sola escritura durable y revisiones esperadas para personaje, wallet y combate; si existe PlayerEnergyState, también confirma sus seis pools en esa escritura. Equipo, inventario, habilidades, efectos y otros dominios todavía no forman parte de esa operación. La atomicidad de impactos sigue siendo por impacto individual, no por lote global de paso.
 
@@ -66,7 +66,7 @@ ProgressionCostCalculator implementa el 90 % uniforme del coste original por niv
 
 ## 5. Persistencia y restauración
 
-El documento JSON compartido v8 conserva personajes jugadores, wallets de Almas, PlayerEnergyState y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj. PlayerEnergyState participa en la transacción de progresión cuando existe; las partidas antiguas sin ese estado conservan una ruta compatible hasta inicializarlo.
+El documento JSON compartido v8 conserva personajes jugadores, wallets de Almas, PlayerEnergyState y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj. PlayerEnergyState participa en la transacción de progresión cuando existe; las mutaciones runtime ordinarias usan compare-and-swap y no pueden cambiar máximos. Las partidas antiguas sin ese estado conservan una ruta compatible hasta inicializarlo.
 
 Límites vigentes: el store es de una instancia/proceso; cada mutación reescribe el documento completo; la outbox ofrece entrega al menos una vez y los sinks externos necesitan idempotencia durable. El documento no representa todavía una partida completa del mundo.
 

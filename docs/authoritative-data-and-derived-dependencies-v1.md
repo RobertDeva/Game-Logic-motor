@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Estado:** catálogo de propiedad (PR #15), caché/cálculo selectivo (PR #16), persistencia de personaje y wallet, documento compartido v8 con energías (PR #29) y transacción de progresión que incluye PlayerEnergyState cuando existe (PR #30) implementados. CI .NET 8 de PR #30: 419/419 pruebas aprobadas, 0 errores y 0 warnings. El guardado integral del mundo y las transacciones para otros dominios siguen siendo fases posteriores.
+**Estado:** catálogo de propiedad (PR #15), caché/cálculo selectivo (PR #16), persistencia de personaje y wallet, documento compartido v8 con energías (PR #29), transacción de progresión que incluye PlayerEnergyState cuando existe (PR #30) y servicio de mutación energética con compare-and-swap (PR #32) implementados. CI .NET 8 de PR #32: 423/423 pruebas aprobadas, 0 errores y 0 warnings. El guardado integral del mundo y las transacciones para otros dominios siguen siendo fases posteriores.
 
 ## 1. Objetivo
 
@@ -41,7 +41,7 @@ El código implementa `CurrentDataOwnershipCatalog`, que construye un `DataOwner
 | `economy.souls` | `SoulWallet` | Saldo autoritativo de Almas y revisión |
 | `player.energy` | `PlayerEnergyState` | Seis pools de energía, cantidades actuales, máximos, desbloqueos y revisión |
 
-Este catálogo documenta y valida la unicidad de las declaraciones; no intercepta automáticamente todas las escrituras. Las rutas actuales de progresión validan también el propietario de PlayerEnergyState. Cada nuevo dominio debe conectar sus límites de escritura a sus comandos/repositorios, sin crear un gestor global que pueda mutar datos ajenos.
+Este catálogo documenta y valida la unicidad de las declaraciones; no intercepta automáticamente todas las escrituras. Las rutas actuales de progresión validan también el propietario de PlayerEnergyState; PlayerEnergyStateService valida el propietario antes de cada transición runtime. Cada nuevo dominio debe conectar sus límites de escritura a sus comandos/repositorios, sin crear un gestor global que pueda mutar datos ajenos.
 
 ### Propiedad que permanece separada
 
@@ -92,7 +92,7 @@ La caché es una proyección reconstruible, no una fuente autoritativa ni persis
 
 La invalidación selectiva es una capacidad de planificación, no una transacción. No cambia la garantía actual de atomicidad por impacto ni convierte el outbox en entrega exactamente una vez.
 
-Las operaciones que modifiquen varios dominios deben tener un coordinador de caso de uso con participantes y límites de commit explícitos. Ya existe una transacción de progresión para personaje, wallet, combate y, cuando existe, energías; el impacto tiene su propia atomicidad por impacto. Otras operaciones multicomponente deberán añadir sus participantes concretos. No se debe introducir una transacción global para toda la simulación ni publicar eventos como sustituto de una escritura autoritativa.
+Las operaciones que modifiquen varios dominios deben tener un coordinador de caso de uso con participantes y límites de commit explícitos. Ya existe una transacción de progresión para personaje, wallet, combate y, cuando existe, energías; PlayerEnergyStateService coordina transiciones energéticas por CAS; el impacto tiene su propia atomicidad por impacto. Otras operaciones multicomponente deberán añadir sus participantes concretos. No se debe introducir una transacción global para toda la simulación ni publicar eventos como sustituto de una escritura autoritativa.
 
 ## 8. Persistencia y restauración
 
@@ -108,7 +108,7 @@ El formato compartido evolucionó a v8 para incorporar PlayerEnergyState, conser
 
 ## 10. Propiedad de datos
 
-`DataOwnershipGuard` comprueba los propietarios declarados por `CurrentDataOwnershipCatalog` en el servicio de registro/actualización de combatientes. Las pruebas verifican la encapsulación de `PlayerCharacter`, `CombatTemporalState` y `CombatantDefinition`. El alcance y las limitaciones están en [data-ownership-enforcement-v1.md](data-ownership-enforcement-v1.md).
+`DataOwnershipGuard` comprueba los propietarios declarados por `CurrentDataOwnershipCatalog` en el servicio de registro/actualización de combatientes y en `PlayerEnergyStateService`. Las pruebas verifican la encapsulación de `PlayerCharacter`, `CombatTemporalState` y `CombatantDefinition`. El alcance y las limitaciones están en [data-ownership-enforcement-v1.md](data-ownership-enforcement-v1.md).
 
 ## 11. Contenido versionado
 

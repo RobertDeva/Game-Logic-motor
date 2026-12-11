@@ -19,7 +19,7 @@ Esto protege la regla de que Domain no conoce Application, persistencia ni host;
 
 CombatantRegistrationService verifica las claves de propiedad del estado temporal antes de registrar, rehidratar, actualizar o cambiar la participación de combatientes. La operación de progresión verifica identidad, clase, baseline inicial, atributos y ciclo de vida; valida propietario y snapshots de wallet, combate y, cuando existe, PlayerEnergyState. Solo los atributos permanentes pueden cambiar dentro de esa operación; los valores actuales de recursos y energías deben suministrarse explícitamente.
 
-Los cambios de capacidad de recursos siguen requiriendo una transición explícita y revisionada. La capa de combate no se convierte en propietaria de los atributos permanentes.
+Las mutaciones runtime de energía usan `PlayerEnergyStateService` y `TryUpdateEnergyState` con compare-and-swap; los máximos solo cambian mediante la transacción de progresión. Los cambios de capacidad de recursos siguen requiriendo una transición explícita y revisionada. La capa de combate no se convierte en propietaria de los atributos permanentes.
 
 ## 3. Criterios para ampliar la cobertura
 

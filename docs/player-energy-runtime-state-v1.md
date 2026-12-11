@@ -1,6 +1,6 @@
 # Estado runtime de energías del jugador — v1.0
 
-**Estado:** modelo de dominio inmutable y persistencia JSON v8 implementados; compare-and-swap de progresión integrado cuando el jugador ya tiene PlayerEnergyState (PR #30).
+**Estado:** modelo de dominio inmutable, persistencia JSON v8, compare-and-swap de progresión (PR #30) y servicio de mutación runtime revisionado (PR #32) implementados.
 
 ## 1. Energías representadas
 
