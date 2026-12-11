@@ -38,7 +38,7 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Scheduler y máquina de estados de acciones | Pendientes |
 | Hitboxes, colisiones y consultas geométricas | Pendientes |
 | Movimiento y evasión espaciales | Pendientes |
-| Reservas runtime de Aura, Maná, Prana y energías superiores | Pendientes |
+| Estado runtime de energías | PlayerEnergyState implementado con seis pools, gasto, desbloqueo y reposición explícita; persistencia/transacción pendientes |
 | Guardado integral de todos los dominios y del mundo | Pendiente |
 | Coste de progresión | ProgressionCostCalculator aplica el 90 % del coste original por nivel y conserva la curva base para trazabilidad |
 | Débito de progresión | Integrado en PurchaseAttributePoint; coste calculado desde el nivel objetivo |
@@ -64,7 +64,7 @@ ProgressionCostCalculator implementa el 90 % uniforme del coste original por niv
 
 ## 5. Persistencia y restauración
 
-El documento JSON compartido v7 conserva personajes jugadores, wallets de Almas y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj.
+El documento JSON compartido v7 conserva personajes jugadores, wallets de Almas y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj. PlayerEnergyState todavía no está integrado en el documento compartido.
 
 Límites vigentes: el store es de una instancia/proceso; cada mutación reescribe el documento completo; la outbox ofrece entrega al menos una vez y los sinks externos necesitan idempotencia durable. El documento no representa todavía una partida completa del mundo.
 
@@ -72,7 +72,7 @@ Límites vigentes: el store es de una instancia/proceso; cada mutación reescrib
 
 1. Completar las rutas de propiedad y pruebas de encapsulación cuando se incorporen nuevos dominios.
 2. Validar la tasa neta de ingresos para el objetivo de 40–60 horas al nivel 100 y simular recompensas de enemigos normales/especiales; no cambiar la curva sin aprobación.
-3. Añadir snapshots, persistencia y restauración de los dominios de personaje conforme existan (energías runtime, equipo, inventario, habilidades y efectos).
+3. Persistir y coordinar transaccionalmente PlayerEnergyState; después añadir snapshots de equipo, inventario, habilidades y efectos.
 4. Extender transacciones a operaciones compuestas concretas con participantes explícitos; no introducir una transacción global para todo el juego.
 5. Ampliar el catálogo versionado a los nuevos tipos de contenido cuando sus modelos estén definidos.
 6. Implementar scheduler determinista y máquina de estados de acciones sobre contratos ya existentes.
