@@ -16,6 +16,7 @@ public sealed class HeadlessCombatRuntime
 {
     private readonly ManualGameClock _clock;
     private readonly ICombatTemporalStateStore _stateStore;
+    private readonly CombatantRegistrationService _combatantRegistration;
     private readonly CombatImpactResolutionCoordinator _impactResolver;
     private readonly CombatSimulationStepCoordinator _stepCoordinator;
     private readonly HeadlessMuertebenditaEligibilitySink _eligibilitySink;
@@ -30,6 +31,7 @@ public sealed class HeadlessCombatRuntime
         _stateStore = durableStore;
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
+        _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now);
 
         var calculationCoordinator = new CalculationCoordinator();
         _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
@@ -82,6 +84,27 @@ public sealed class HeadlessCombatRuntime
 
         _stateStore.Register(state);
     }
+
+    /// <summary>
+    /// Creates and registers a player, enemy, or boss from its authoritative
+    /// definition. Derived statistics and initial resources are composed here.
+    /// </summary>
+    public void RegisterCombatant(CombatantDefinition definition) =>
+        _combatantRegistration.Register(definition);
+
+    /// <summary>
+    /// Reattaches an authoritative character/content definition to combat state
+    /// restored from the save file without resetting its temporal values.
+    /// </summary>
+    public void AttachRestoredCombatant(CombatantDefinition definition) =>
+        _combatantRegistration.AttachRestored(definition);
+
+    /// <summary>
+    /// Creates a fresh combat context using the latest persisted resources,
+    /// impact debt and revision plus the attached authoritative derived profile.
+    /// </summary>
+    public Result<CombatantImpactContext> CreateImpactContext(EntityId entityId) =>
+        _combatantRegistration.CreateImpactContext(entityId);
 
     /// <summary>
     /// Retains persistent combatant data while including or excluding it from
