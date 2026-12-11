@@ -17,6 +17,7 @@ public sealed class CombatImpactResolutionCoordinator
     public const string ResonanceProducerId = "combat.impact.resonance";
     public const string DirectPostureProducerId = "combat.impact.direct-posture";
     public const string CombatantStateProducerId = "combat.impact.combatant-state";
+    public const string CombatantStateBatchProducerId = "combat.impact.combatant-state-batch";
     public const string ResolvedImpactProducerId = "combat.impact.resolved";
 
     public const decimal PlayerNormalAttackDamageCap = 2_500m;
@@ -273,7 +274,17 @@ public sealed class CombatImpactResolutionCoordinator
             defenderImpactDebt,
             attackerImpactDebt);
 
-        PublishResolvedContracts(request, resolved);
+        try
+        {
+            PublishResolvedContracts(request, resolved);
+        }
+        catch (CombatImpactCommitConflictException exception)
+        {
+            return Failure(
+                "combat.impact.state_revision_conflict",
+                exception.Message);
+        }
+
         return Result<CombatImpactResolutionResult>.Success(resolved);
     }
 
@@ -281,6 +292,36 @@ public sealed class CombatImpactResolutionCoordinator
         CombatImpactResolutionRequest request,
         CombatImpactResolutionResult result)
     {
+        var stateMutations = new List<CombatantImpactStateMutation>();
+        if (HasAppliedImpact(result.DefenderImpact) ||
+            result.DefenderImpactDebt != request.Defender.ImpactDebt)
+        {
+            stateMutations.Add(new CombatantImpactStateMutation(
+                request.Defender.EntityId,
+                request.Defender.Role,
+                request.Defender.StateRevision,
+                result.DefenderImpact.State,
+                result.DefenderImpactDebt,
+                result.DefenderImpact.PosturePressureApplied,
+                result.DefenderImpact.PostureBroken || result.DefenderImpact.VitalityDepleted));
+        }
+
+        if (result.AttackerImpact is not null)
+        {
+            stateMutations.Add(new CombatantImpactStateMutation(
+                request.Attacker.EntityId,
+                request.Attacker.Role,
+                request.Attacker.StateRevision,
+                result.AttackerImpact.State,
+                result.AttackerImpactDebt,
+                result.AttackerImpact.PosturePressureApplied,
+                result.AttackerImpact.PostureBroken || result.AttackerImpact.VitalityDepleted));
+        }
+
+        _coordinator.Publish(
+            CombatantStateBatchProducerId,
+            new CombatantImpactStateBatchConsumerContract(request.ImpactId, stateMutations.AsReadOnly()));
+
         _coordinator.Publish(
             OffensiveProducerId,
             new OffensiveDamageConsumerContract(result.Offense));
