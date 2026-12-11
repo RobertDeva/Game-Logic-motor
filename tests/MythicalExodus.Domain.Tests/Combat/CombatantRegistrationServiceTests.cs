@@ -1,0 +1,149 @@
+using MythicalExodus.Application.Combat;
+using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Headless.Combat;
+
+namespace MythicalExodus.Domain.Tests.Combat;
+
+public sealed class CombatantRegistrationServiceTests
+{
+    [Fact]
+    public void Registers_player_from_authoritative_character_and_derived_statistics()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            var definition = CombatantDefinition.ForPlayer(
+                player,
+                impactDebtCapacity: 100m,
+                impactDebtDecayTimeSeconds: 2m);
+
+            runtime.RegisterCombatant(definition);
+
+            var context = runtime.CreateImpactContext(player.Id);
+            Assert.True(context.IsSuccess);
+            Assert.Equal(CombatantRole.Player, context.Value.Role);
+            Assert.Equal(player.Attributes, context.Value.Attributes);
+            Assert.Equal(0, context.Value.StateRevision);
+            Assert.Equal(context.Value.Resources.Vitality.CurrentBar!.Maximum,
+                new DerivedStatisticsCalculator().Calculate(player.Attributes)[DerivedStatisticId.MaximumVitality].Value);
+            Assert.Equal(1, runtime.ActiveCombatants.Count);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Registers_enemy_and_multi_bar_boss_using_content_vitality_profiles()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, 60m);
+            var attributes = new CharacterAttributes(30, 25, 20, 25, 15, 20, 20, 15);
+            var enemy = new CombatantDefinition(
+                EntityId.New(), CombatantRole.Enemy, attributes, 100m, 2m,
+                vitalityBarMaximums: [1_200m],
+                maximumPosture: 450m);
+            var boss = new CombatantDefinition(
+                EntityId.New(), CombatantRole.Enemy, attributes, 250m, 3m,
+                vitalityBarMaximums: [8_000m, 8_000m, 8_000m],
+                maximumPosture: 2_400m);
+
+            runtime.RegisterCombatant(enemy);
+            runtime.RegisterCombatant(boss);
+
+            var enemyContext = runtime.CreateImpactContext(enemy.EntityId);
+            var bossContext = runtime.CreateImpactContext(boss.EntityId);
+
+            Assert.True(enemyContext.IsSuccess);
+            Assert.True(bossContext.IsSuccess);
+            Assert.Single(enemyContext.Value.Resources.Vitality.Bars);
+            Assert.Equal(1_200m, enemyContext.Value.Resources.Vitality.CurrentBar!.Maximum);
+            Assert.Equal(3, bossContext.Value.Resources.Vitality.Bars.Count);
+            Assert.All(bossContext.Value.Resources.Vitality.Bars, bar => Assert.Equal(8_000m, bar.Maximum));
+            Assert.Equal(2_400m, bossContext.Value.Resources.Posture.Maximum);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Restored_combatant_reattachment_preserves_current_temporal_state()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.MagicSwordsman,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.MagicSwordsman));
+            var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+            var firstRuntime = new HeadlessCombatRuntime(path, 60m);
+            firstRuntime.RegisterCombatant(definition);
+            firstRuntime.SetCombatantActive(player.Id, false);
+
+            var restoredRuntime = new HeadlessCombatRuntime(path, 60m);
+            restoredRuntime.AttachRestoredCombatant(definition);
+
+            var inactive = restoredRuntime.CreateImpactContext(player.Id);
+            Assert.True(inactive.IsFailure);
+            Assert.Equal("combatant.not_active", inactive.Error!.Code);
+
+            restoredRuntime.SetCombatantActive(player.Id, true);
+            var attached = restoredRuntime.CreateImpactContext(player.Id);
+            Assert.True(attached.IsSuccess);
+            Assert.Equal(0, attached.Value.StateRevision);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Rejects_duplicate_registration_and_unattached_context_requests()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, 60m);
+            var id = EntityId.New();
+            var definition = new CombatantDefinition(
+                id, CombatantRole.Enemy,
+                new CharacterAttributes(10, 10, 10, 10, 10, 10, 10, 10),
+                100m, 2m);
+
+            runtime.RegisterCombatant(definition);
+            Assert.Throws<InvalidOperationException>(() => runtime.RegisterCombatant(definition));
+
+            var missing = runtime.CreateImpactContext(EntityId.New());
+            Assert.True(missing.IsFailure);
+            Assert.Equal("combatant.definition_not_attached", missing.Error!.Code);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    private static string CreateTemporaryPath() =>
+        Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "combat-temporal.json");
+
+    private static void DeleteTemporaryDirectory(string path)
+    {
+        var directory = Path.GetDirectoryName(path)!;
+        if (Directory.Exists(directory))
+            Directory.Delete(directory, recursive: true);
+    }
+}
