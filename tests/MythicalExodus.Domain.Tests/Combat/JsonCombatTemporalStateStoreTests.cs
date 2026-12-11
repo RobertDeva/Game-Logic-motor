@@ -332,6 +332,37 @@ public sealed class JsonCombatTemporalStateStoreTests
             pressureReceivedSinceLastUpdate: false,
             revision: checked(current.Revision + 1));
 
+    [Fact]
+    public void Schema_five_documents_migrate_to_schema_six_with_an_empty_player_collection()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var legacyDocument = new
+            {
+                SchemaVersion = 5,
+                CurrentTick = 12L,
+                TicksPerSecond = 60m,
+                Combatants = Array.Empty<object>(),
+                CommittedImpactIds = Array.Empty<Guid>(),
+                PendingImpactOutbox = Array.Empty<object>()
+            };
+            File.WriteAllText(path, JsonSerializer.Serialize(legacyDocument));
+
+            var store = new JsonCombatTemporalStateStore(path);
+            store.SetCurrentInstant(new SimulationInstant(13));
+
+            using var migrated = JsonDocument.Parse(File.ReadAllText(path));
+            Assert.Equal(6, migrated.RootElement.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal(13, migrated.RootElement.GetProperty("CurrentTick").GetInt64());
+            Assert.Equal(0, migrated.RootElement.GetProperty("PlayerCharacters").GetArrayLength());
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static CombatTemporalState CreateState(
         EntityId entityId,
         SimulationInstant lastProcessedAt,

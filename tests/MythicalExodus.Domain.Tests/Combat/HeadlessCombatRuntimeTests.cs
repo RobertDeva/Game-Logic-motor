@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
@@ -165,6 +166,74 @@ public sealed class HeadlessCombatRuntimeTests
 
             Assert.Contains("60", exception.Message);
             Assert.Contains("30", exception.Message);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Player_character_and_combat_state_share_one_versioned_atomic_save_document()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            Assert.True(player.TryIncreaseAttribute(CharacterAttribute.Strength).IsSuccess);
+
+            runtime.PlayerCharacters.Save(player);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+            var before = runtime.CreateImpactContext(player.Id).Value;
+
+            var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var restoredPlayer = restarted.PlayerCharacters.Load(player.Id);
+            Assert.NotNull(restoredPlayer);
+            Assert.Equal(player.Attributes, restoredPlayer.Attributes);
+            Assert.Equal(player.InitialAttributes, restoredPlayer.InitialAttributes);
+            Assert.Equal(player.Level, restoredPlayer.Level);
+
+            restarted.AttachRestoredCombatant(CombatantDefinition.ForPlayer(restoredPlayer, 100m, 2m));
+            var after = restarted.CreateImpactContext(player.Id).Value;
+
+            Assert.Equal(before.StateRevision, after.StateRevision);
+            Assert.Equal(before.Resources.Vitality.CurrentBar!.Current,
+                after.Resources.Vitality.CurrentBar!.Current);
+            Assert.Equal(before.Resources.Posture.Current, after.Resources.Posture.Current);
+
+            var document = JsonDocument.Parse(File.ReadAllText(path));
+            Assert.Equal(6, document.RootElement.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal(1, document.RootElement.GetProperty("PlayerCharacters").GetArrayLength());
+            Assert.Equal(1, document.RootElement.GetProperty("Combatants").GetArrayLength());
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Player_character_repository_returns_detached_snapshots()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+
+            var loaded = runtime.PlayerCharacters.Load(player.Id)!;
+            Assert.True(loaded.TryIncreaseAttribute(CharacterAttribute.Vitality).IsSuccess);
+
+            var reloaded = runtime.PlayerCharacters.Load(player.Id)!;
+            Assert.Equal(player.Attributes, reloaded.Attributes);
         }
         finally
         {
