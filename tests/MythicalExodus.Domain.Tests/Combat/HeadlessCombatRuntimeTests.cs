@@ -241,6 +241,85 @@ public sealed class HeadlessCombatRuntimeTests
         }
     }
 
+    [Fact]
+    public void Player_progression_and_combat_resource_transition_commit_as_one_save_transaction()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+
+            var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
+            var expectedCombatant = Assert.Single(runtime.AllCombatants);
+            var updatedPlayer = PlayerCharacter.Restore(
+                expectedPlayer.Id,
+                expectedPlayer.Class,
+                expectedPlayer.InitialAttributes,
+                expectedPlayer.Attributes,
+                expectedPlayer.IsActive);
+            Assert.True(updatedPlayer.TryIncreaseAttribute(CharacterAttribute.Strength).IsSuccess);
+
+            var updatedDefinition = CombatantDefinition.ForPlayer(updatedPlayer, 100m, 2m);
+            var contracts = new DerivedStatisticsContractFactory().Create(
+                new DerivedStatisticsCalculator().Calculate(updatedPlayer.Attributes));
+            var profile = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+            var updatedResources = new CombatantResourceState(
+                new VitalityTrack(new[]
+                {
+                    new ResourcePool(
+                        profile.Vitality.CurrentBar!.Id,
+                        expectedCombatant.Resources.Vitality.CurrentBar!.Current,
+                        profile.Vitality.CurrentBar.Maximum)
+                }),
+                new ResourcePool(
+                    profile.Posture.Id,
+                    expectedCombatant.Resources.Posture.Current,
+                    profile.Posture.Maximum));
+
+            var result = runtime.UpdatePlayerAndCombatant(
+                expectedPlayer,
+                updatedPlayer,
+                updatedDefinition,
+                updatedResources);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(expectedCombatant.Revision + 1, result.Value);
+            var context = runtime.CreateImpactContext(player.Id).Value;
+            Assert.Equal(updatedPlayer.Attributes, context.Attributes);
+            Assert.Equal(expectedCombatant.Resources.Vitality.CurrentBar!.Current,
+                context.Resources.Vitality.CurrentBar!.Current);
+            Assert.True(context.Resources.Vitality.CurrentBar.Maximum >
+                expectedCombatant.Resources.Vitality.CurrentBar.Maximum);
+            Assert.Equal(updatedPlayer.Attributes, runtime.PlayerCharacters.Load(player.Id)!.Attributes);
+
+            // Reusing the old player snapshot must fail without partially changing combat.
+            var staleRetry = runtime.UpdatePlayerAndCombatant(
+                expectedPlayer,
+                updatedPlayer,
+                updatedDefinition,
+                updatedResources);
+            Assert.True(staleRetry.IsFailure);
+            Assert.Equal("character.progression.revision_conflict", staleRetry.Error!.Code);
+            Assert.Equal(result.Value, runtime.CreateImpactContext(player.Id).Value.StateRevision);
+
+            var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var restoredPlayer = restarted.PlayerCharacters.Load(player.Id)!;
+            restarted.AttachRestoredCombatant(CombatantDefinition.ForPlayer(restoredPlayer, 100m, 2m));
+            Assert.Equal(updatedPlayer.Attributes, restarted.CreateImpactContext(player.Id).Value.Attributes);
+            Assert.Equal(result.Value, restarted.CreateImpactContext(player.Id).Value.StateRevision);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static CombatantImpactContext CreateContext(
         CombatTemporalState state,
         CombatantRole role)

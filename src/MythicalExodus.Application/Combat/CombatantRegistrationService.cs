@@ -2,6 +2,7 @@ using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Application.Statistics;
+using MythicalExodus.Application.Persistence;
 
 namespace MythicalExodus.Application.Combat;
 
@@ -16,6 +17,7 @@ public sealed class CombatantRegistrationService
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly Func<SimulationInstant> _currentInstant;
     private readonly DerivedStatisticsProjectionCache _statisticsProjectionCache;
+    private readonly IGameSaveTransactionStore? _saveTransactionStore;
     private readonly DerivedStatisticsContractFactory _contractFactory;
     private readonly CombatantResourceFactory _resourceFactory;
     private readonly Dictionary<EntityId, CombatantComposition> _definitions = [];
@@ -27,11 +29,13 @@ public sealed class CombatantRegistrationService
         DerivedStatisticsCalculator? statisticsCalculator = null,
         DerivedStatisticsContractFactory? contractFactory = null,
         CombatantResourceFactory? resourceFactory = null,
-        DerivedStatisticsProjectionCache? statisticsProjectionCache = null)
+        DerivedStatisticsProjectionCache? statisticsProjectionCache = null,
+        IGameSaveTransactionStore? saveTransactionStore = null)
     {
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
         _currentInstant = currentInstant ?? throw new ArgumentNullException(nameof(currentInstant));
         _statisticsProjectionCache = statisticsProjectionCache ?? new DerivedStatisticsProjectionCache(statisticsCalculator);
+        _saveTransactionStore = saveTransactionStore ?? stateStore as IGameSaveTransactionStore;
         _contractFactory = contractFactory ?? new DerivedStatisticsContractFactory();
         _resourceFactory = resourceFactory ?? new CombatantResourceFactory();
     }
@@ -170,6 +174,100 @@ public sealed class CombatantRegistrationService
             }
 
             _definitions[definition.EntityId] = composition with { Resources = updatedResources };
+            return Result<long>.Success(updatedState.Revision);
+        }
+    }
+
+    /// <summary>
+    /// Atomically updates a player's permanent attributes and attached combat profile.
+    /// The caller supplies the resource transition explicitly; no healing policy is inferred.
+    /// </summary>
+    public Result<long> UpdatePlayerAndCombatant(
+        PlayerCharacter expectedPlayer,
+        PlayerCharacter updatedPlayer,
+        CombatantDefinition updatedDefinition,
+        CombatantResourceState updatedResources)
+    {
+        ArgumentNullException.ThrowIfNull(expectedPlayer);
+        ArgumentNullException.ThrowIfNull(updatedPlayer);
+        ArgumentNullException.ThrowIfNull(updatedDefinition);
+        ArgumentNullException.ThrowIfNull(updatedResources);
+
+        if (_saveTransactionStore is null)
+        {
+            return Result<long>.Failure(new GameError(
+                "character.progression.atomic_store_unavailable",
+                "The configured save store does not support atomic character/combat transactions."));
+        }
+
+        if (expectedPlayer.Id != updatedPlayer.Id ||
+            updatedPlayer.Id != updatedDefinition.EntityId ||
+            updatedDefinition.Role != CombatantRole.Player ||
+            updatedDefinition.Attributes != updatedPlayer.Attributes)
+        {
+            return Result<long>.Failure(new GameError(
+                "character.progression.identity_or_profile_mismatch",
+                "The updated player, combatant definition and entity identity must describe the same player state."));
+        }
+
+        lock (_gate)
+        {
+            if (!_definitions.TryGetValue(updatedDefinition.EntityId, out var currentComposition) ||
+                currentComposition.Definition.Role != CombatantRole.Player)
+            {
+                return Result<long>.Failure(new GameError(
+                    "combatant.player_definition_not_attached",
+                    "The player has no attached combat definition to update."));
+            }
+
+            if (!_stateStore.TryGet(updatedDefinition.EntityId, out var currentState) || currentState is null)
+            {
+                return Result<long>.Failure(new GameError(
+                    "combatant.temporal_state_missing",
+                    "The player has no temporal state to update."));
+            }
+
+            if (updatedDefinition.ImpactDebtCapacity != currentState.DebtCapacity ||
+                updatedDefinition.ImpactDebtDecayTimeSeconds != currentState.DebtDecayTimeSeconds)
+            {
+                return Result<long>.Failure(new GameError(
+                    "combatant.impact_debt_policy_change_not_supported",
+                    "Impact Debt policy cannot change during a player progression update."));
+            }
+
+            var composition = Compose(updatedDefinition);
+            if (updatedResources.Posture.Id != composition.Resources.Posture.Id ||
+                updatedResources.Posture.Maximum != composition.Resources.Posture.Maximum ||
+                !MatchesRemainingVitalityProfile(updatedResources.Vitality, composition.Resources.Vitality))
+            {
+                return Result<long>.Failure(new GameError(
+                    "combatant.resource_transition_mismatch",
+                    "The supplied Vitality/Posture state must use the updated profile's resource identifiers and maximums."));
+            }
+
+            var updatedState = new CombatTemporalState(
+                updatedDefinition.EntityId,
+                updatedResources,
+                composition.Contracts.Resources,
+                currentState.ImpactDebt,
+                currentState.DebtCapacity,
+                currentState.DebtDecayTimeSeconds,
+                currentState.LastProcessedAt,
+                currentState.PressureReceivedSinceLastUpdate,
+                checked(currentState.Revision + 1));
+
+            if (!_saveTransactionStore.TryCommitPlayerCharacterAndCombatant(
+                    expectedPlayer,
+                    updatedPlayer,
+                    currentState,
+                    updatedState))
+            {
+                return Result<long>.Failure(new GameError(
+                    "character.progression.revision_conflict",
+                    "The player or combat state changed before progression could commit. Refresh both snapshots and retry."));
+            }
+
+            _definitions[updatedDefinition.EntityId] = composition with { Resources = updatedResources };
             return Result<long>.Success(updatedState.Revision);
         }
     }
