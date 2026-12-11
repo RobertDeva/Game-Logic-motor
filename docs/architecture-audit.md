@@ -75,7 +75,7 @@ No introducir ECS, event sourcing, un Event Bus global, framework DI complejo ni
 
 ## 5. Estado de la arquitectura de datos
 
-La PR #15 incorpora el catálogo de propiedad y el grafo de dependencias; la PR #16 añade cálculo selectivo y caché por entidad (CI 345/345). La PR #17 incorpora actualización revisionada de definiciones adjuntas (CI 347/347). Las PR #18 y #19 añaden persistencia del personaje y un documento compartido v6 para personaje+combate (CI 353/353 y 356/356). La PR #20 incorpora la transacción atómica de atributos permanentes y estado de combate (CI 357/357).
+La PR #15 incorpora el catálogo de propiedad y el grafo de dependencias; la PR #16 añade cálculo selectivo y caché por entidad (CI 345/345). La PR #17 incorpora actualización revisionada de definiciones adjuntas (CI 347/347). Las PR #18 y #19 añaden persistencia del personaje y un documento compartido v6 para personaje+combate (CI 353/353 y 356/356). La PR #20 incorpora la transacción atómica de atributos permanentes y estado de combate (CI 357/357). La PR #21 añade el catálogo versionado de perfiles de combatientes (CI 363/363), sin incorporar valores de balance.
 
 `CombatantRegistrationService.UpdatePlayerAndCombatant` valida el perfil y el estado de recursos explícito, y `IGameSaveTransactionStore` confirma ambos dominios en una única escritura. Si cualquiera de los snapshots esperados está obsoleto, no se compromete ninguno. El coste de Almas aún no forma parte de la transacción porque no existe todavía un dominio de wallet/progresión económica implementado.
 
@@ -88,7 +88,7 @@ El catálogo de propiedad sigue siendo un manifiesto arquitectónico: aún falta
 3. Diseñar composición de equipo y efectos sin inventar políticas de modificadores.
 4. Extender snapshots y persistencia a los dominios de personaje que ya existan: energías, habilidades, inventario, equipo y efectos.
 5. Extender el coordinador transaccional a todos los participantes de una operación compuesta, sin imponer una transacción global a todo el juego.
-6. Incorporar cargador de contenido versionado y validado para perfiles de enemigos/jefes.
+6. Extender el catálogo versionado de contenido, que ya valida perfiles de entrada al combate (PR #21), a armas, equipo, habilidades, efectos y demás tipos de contenido cuando sus modelos existan.
 7. Después, continuar con scheduler determinista, máquina de estados de acciones, efectos temporizados, resolución espacial y ciclo de mundo.
 
 Cada fase debe preservar las reglas de combate aprobadas y añadir pruebas unitarias e integración headless antes de depender de ella.

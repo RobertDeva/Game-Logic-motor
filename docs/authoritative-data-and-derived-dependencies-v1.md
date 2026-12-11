@@ -98,7 +98,11 @@ La arquitectura objetivo debe persistir las fuentes autoritativas y el estado di
 
 No se cambia el formato JSON actual en esta fase.
 
-## 9. Secuencia de implementación pendiente
+## 9. Contenido versionado
+
+`JsonCombatantProfileCatalog` carga perfiles JSON v1 con identificadores de contenido, versión por perfil, rol, atributos y configuración explícita de recursos/defensa. Los perfiles no contienen identidad runtime ni estado dinámico. La implementación está descrita en [versioned-combatant-content-catalog-v1.md](versioned-combatant-content-catalog-v1.md).
+
+## 10. Secuencia de implementación pendiente
 
 1. **Propiedad y límites de escritura:** conectar el catálogo con comandos/repositorios de los dominios que ya existen; identificar y eliminar rutas de mutación cruzada.
 2. **Actualización autoritativa de personajes:** conectar `PlayerCharacter.TryIncreaseAttribute` y el commit del coste de Almas con `UpdateDefinition`, de modo que la operación de progresión coordine el cambio permanente de atributos y la transición explícita de recursos.
@@ -109,7 +113,7 @@ No se cambia el formato JSON actual en esta fase.
 7. **Contenido versionado:** cargar perfiles con validación explícita sin hardcodear balance.
 8. **Integración general:** consumidores, host headless y documentación reconciliados.
 
-## 10. Pruebas incorporadas
+## 11. Pruebas incorporadas
 
 - Rechazo de dos reglas para una misma salida.
 - Invalidación directa y transitiva, con resultado determinista.
@@ -119,6 +123,6 @@ No se cambia el formato JSON actual en esta fase.
 - Actualización de perfiles adjuntos con transición explícita de recursos, validación de capacidades y commit por revisión.
 - Unicidad del catálogo de propiedad y ausencia de dueño implícito para claves desconocidas.
 
-## 11. Criterio de cierre de esta primera entrega
+## 12. Criterio de cierre de esta primera entrega
 
 Esta entrega establece las primitivas verificables de propiedad e invalidación. **No cierra por sí sola la arquitectura completa.** La aceptación global requiere completar las fases de escritura, composición runtime, persistencia, consistencia e integración descritas arriba y verificar que los criterios generales se cumplen con pruebas de extremo a extremo.
