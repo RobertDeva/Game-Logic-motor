@@ -1,7 +1,7 @@
 # Persistencia del personaje jugador — v1.0
 
 **Proyecto:** Mythical Exodus  
-**Estado:** primera persistencia autoritativa del personaje implementada; no representa todavía un guardado integral de partida.
+**Estado:** persistencia autoritativa de los campos existentes de `PlayerCharacter` implementada en PR #18; CI .NET 8 satisfactoria (353/353 pruebas). No representa todavía un guardado integral de partida.
 
 ## 1. Propiedad
 
