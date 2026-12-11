@@ -138,6 +138,37 @@ public sealed class CombatantRegistrationServiceTests
         }
     }
 
+    [Fact]
+    public void Rejects_restored_state_when_authoritative_attributes_no_longer_match()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var id = EntityId.New();
+            var original = new CombatantDefinition(
+                id, CombatantRole.Enemy,
+                new CharacterAttributes(10, 10, 10, 10, 10, 10, 10, 10),
+                100m, 2m);
+            var changed = new CombatantDefinition(
+                id, CombatantRole.Enemy,
+                new CharacterAttributes(11, 10, 10, 10, 10, 10, 10, 10),
+                100m, 2m);
+
+            var firstRuntime = new HeadlessCombatRuntime(path, 60m);
+            firstRuntime.RegisterCombatant(original);
+            var restoredRuntime = new HeadlessCombatRuntime(path, 60m);
+
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => restoredRuntime.AttachRestoredCombatant(changed));
+
+            Assert.Contains("resource-statistics contract", exception.Message);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static string CreateTemporaryPath() =>
         Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "combat-temporal.json");
 
