@@ -731,14 +731,14 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
                 energyState = PlayerEnergyState.Restore(
                     new EntityId(item.PlayerId),
                     item.Revision,
-                    RestoreEnergyPool(item.Aura),
-                    RestoreEnergyPool(item.Mana),
-                    RestoreEnergyPool(item.Prana),
-                    RestoreEnergyPool(item.NaturalEnergy),
+                    RestoreResource(item.Aura),
+                    RestoreResource(item.Mana),
+                    RestoreResource(item.Prana),
+                    RestoreResource(item.NaturalEnergy),
                     item.NaturalEnergyUnlocked,
-                    RestoreEnergyPool(item.AstralPower),
+                    RestoreResource(item.AstralPower),
                     item.AstralPowerUnlocked,
-                    RestoreEnergyPool(item.AbyssalEnergy),
+                    RestoreResource(item.AbyssalEnergy),
                     item.AbyssalEnergyUnlocked);
             }
             catch (ArgumentException exception)
@@ -853,15 +853,6 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
             state.AstralPowerUnlocked,
             ToPersistedResource(state.AbyssalEnergy),
             state.AbyssalEnergyUnlocked);
-
-    private static PersistedResource ToPersistedResource(ResourcePool pool) =>
-        new(pool.Id.Value, pool.Current, pool.Maximum);
-
-    private static ResourcePool RestoreEnergyPool(PersistedResource pool)
-    {
-        ArgumentNullException.ThrowIfNull(pool);
-        return new ResourcePool(new ResourceId(pool.Id), pool.Current, pool.Maximum);
-    }
 
     private static PersistedAttributes ToPersistedAttributes(CharacterAttributes attributes) =>
         new(
