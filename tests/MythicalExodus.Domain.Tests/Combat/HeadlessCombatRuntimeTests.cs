@@ -197,7 +197,7 @@ public sealed class HeadlessCombatRuntimeTests
         CombatantImpactContext attacker,
         CombatantImpactContext defender)
     {
-        var physical = new DamageTypeId("physical");
+        var physical = new DamageTypeId("arcane");
         return new CombatImpactResolutionRequest(
             attacker,
             defender,
@@ -206,7 +206,7 @@ public sealed class HeadlessCombatRuntimeTests
                 new CombatAttackDamageComponent(
                     physical,
                     new OffensiveDamageComponentDefinition("strike", 100m, Array.Empty<AttributeScalingCoefficient>()),
-                    isPhysical: true)
+                    isPhysical: false)
             ],
             new Dictionary<DamageTypeId, DamageResistanceProfile>
             {
