@@ -3,6 +3,7 @@ using MythicalExodus.Application.Characters;
 using MythicalExodus.Application.Persistence;
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Application.Time;
+using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Infrastructure.Persistence;
