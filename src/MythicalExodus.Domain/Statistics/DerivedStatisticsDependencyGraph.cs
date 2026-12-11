@@ -14,6 +14,7 @@ public static class DerivedStatisticsDependencyGraph
         ArgumentNullException.ThrowIfNull(snapshot);
 
         var rules = snapshot.Values.Values
+            .Where(value => value.Id != DerivedStatisticId.JumpHeight)
             .OrderBy(value => value.Id)
             .Select(value => new DerivedDependencyRule(
                 StatisticNode(value.Id),
