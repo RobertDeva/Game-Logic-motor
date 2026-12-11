@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Statistics;
@@ -273,6 +274,40 @@ public sealed class CombatImpactResolutionResult
 {
     private readonly EnergyAffinityResult[] _affinities;
     private readonly IReadOnlyList<EnergyAffinityResult> _readOnlyAffinities;
+
+    [JsonConstructor]
+    public CombatImpactResolutionResult(
+        OffensiveDamageCalculationResult offense,
+        IReadOnlyList<EnergyAffinityResult> affinities,
+        DefensiveDamageCalculationResult? defense,
+        ImpactResonanceResult? resonance,
+        CombatImpactResult defenderImpact,
+        CombatImpactResult? attackerImpact,
+        decimal damageBeforeActionCap,
+        decimal damageAfterActionCap,
+        bool actionDamageCapApplied,
+        decimal defenderDirectPosturePressure,
+        decimal defenderBlockedPosturePressure,
+        decimal attackerBlockedPosturePressure,
+        decimal defenderImpactDebt,
+        decimal attackerImpactDebt)
+        : this(
+            offense,
+            (IEnumerable<EnergyAffinityResult>)affinities,
+            defense,
+            resonance,
+            defenderImpact,
+            attackerImpact,
+            damageBeforeActionCap,
+            damageAfterActionCap,
+            actionDamageCapApplied,
+            defenderDirectPosturePressure,
+            defenderBlockedPosturePressure,
+            attackerBlockedPosturePressure,
+            defenderImpactDebt,
+            attackerImpactDebt)
+    {
+    }
 
     public CombatImpactResolutionResult(
         OffensiveDamageCalculationResult offense,
