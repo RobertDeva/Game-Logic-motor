@@ -42,6 +42,41 @@ public sealed class CombatantCombatStateConsumer
     }
 }
 
+
+/// <summary>Signals that an impact could not commit because one participant snapshot was stale.</summary>
+public sealed class CombatImpactCommitConflictException : InvalidOperationException
+{
+    public CombatImpactCommitConflictException(Guid impactId)
+        : base($"Combat impact '{impactId}' could not be committed because a participant revision changed.")
+    {
+        ImpactId = impactId;
+    }
+
+    public Guid ImpactId { get; }
+}
+
+/// <summary>
+/// Commits all participant state changes for one impact through the temporal store's
+/// single atomic operation. It never applies participants individually.
+/// </summary>
+public sealed class CombatantImpactStateBatchConsumer
+    : ICalculationConsumer<CombatantImpactStateBatchConsumerContract>
+{
+    private readonly ICombatTemporalStateStore _store;
+
+    public CombatantImpactStateBatchConsumer(ICombatTemporalStateStore store) =>
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+
+    public string ConsumerId => "combatant.authoritative-impact-batch";
+
+    public void Consume(CombatantImpactStateBatchConsumerContract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        if (!_store.CommitImpactBatch(contract.ImpactId, contract.Mutations))
+            throw new CombatImpactCommitConflictException(contract.ImpactId);
+    }
+}
+
 /// <summary>Port to the interaction/action system that exposes Muertebendita eligibility.</summary>
 public interface IMuertebenditaEligibilitySink
 {
@@ -114,9 +149,19 @@ public static class CombatImpactConsumerRegistration
         ArgumentNullException.ThrowIfNull(eligibilitySink);
         ArgumentNullException.ThrowIfNull(eventSink);
 
-        coordinator.RegisterConsumer(
-            CombatImpactResolutionCoordinator.CombatantStateProducerId,
-            new CombatantCombatStateConsumer(stateSink));
+        if (stateSink is ICombatTemporalStateStore temporalStore)
+        {
+            coordinator.RegisterConsumer(
+                CombatImpactResolutionCoordinator.CombatantStateBatchProducerId,
+                new CombatantImpactStateBatchConsumer(temporalStore));
+        }
+        else
+        {
+            coordinator.RegisterConsumer(
+                CombatImpactResolutionCoordinator.CombatantStateProducerId,
+                new CombatantCombatStateConsumer(stateSink));
+        }
+
         coordinator.RegisterConsumer(
             CombatImpactResolutionCoordinator.CombatantStateProducerId,
             new MuertebenditaEligibilityConsumer(eligibilitySink));
