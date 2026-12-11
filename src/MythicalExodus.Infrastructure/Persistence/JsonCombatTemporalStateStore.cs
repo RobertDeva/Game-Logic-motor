@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
@@ -16,8 +17,44 @@ namespace MythicalExodus.Infrastructure.Persistence;
 public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
 {
     private const int CurrentSchemaVersion = 5;
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
+    private static JsonSerializerOptions CreateJsonOptions()
+    {
+        var options = new JsonSerializerOptions { WriteIndented = true };
+        options.Converters.Add(new EntityIdJsonConverter());
+        options.Converters.Add(new ResourceIdJsonConverter());
+        options.Converters.Add(new DamageTypeIdJsonConverter());
+        return options;
+    }
+
+    private sealed class EntityIdJsonConverter : JsonConverter<EntityId>
+    {
+        public override EntityId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new(reader.GetGuid());
+
+        public override void Write(Utf8JsonWriter writer, EntityId value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.Value);
+    }
+
+    private sealed class ResourceIdJsonConverter : JsonConverter<ResourceId>
+    {
+        public override ResourceId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new(reader.GetString() ?? throw new JsonException("A resource identifier cannot be null."));
+
+        public override void Write(Utf8JsonWriter writer, ResourceId value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.Value);
+    }
+
+    private sealed class DamageTypeIdJsonConverter : JsonConverter<DamageTypeId>
+    {
+        public override DamageTypeId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new(reader.GetString() ?? throw new JsonException("A damage type identifier cannot be null."));
+
+        public override void Write(Utf8JsonWriter writer, DamageTypeId value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.Value);
+    }
+
 
     private readonly object _gate = new();
     private readonly string _filePath;
