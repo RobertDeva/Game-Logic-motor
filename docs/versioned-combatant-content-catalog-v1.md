@@ -1,6 +1,6 @@
 # Catálogo versionado de perfiles de combatientes — v1.0
 
-**Estado:** lector JSON v1 y perfiles inmutables implementados. No se incluyen valores de balance de enemigos/jefes; el catálogo valida datos authored sin inventar contenido.
+**Estado:** lector JSON v1 y perfiles inmutables implementados en PR #21; CI .NET 8 satisfactoria (363/363 pruebas). No se incluyen valores de balance de enemigos/jefes; el catálogo valida datos authored sin inventar contenido.
 
 ## 1. Separación de identidad y contenido
 
