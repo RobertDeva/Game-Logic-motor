@@ -5,6 +5,7 @@ using MythicalExodus.Application.Characters;
 using MythicalExodus.Application.Economy;
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Application.Persistence;
+using MythicalExodus.Application.Resources;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Combat;
@@ -19,9 +20,9 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// temporal state. Every mutation writes the complete versioned document through a same-directory
 /// atomic replacement. Separate instances and processes are not coordinated by this adapter.
 /// </summary>
-public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IGameSaveTransactionStore
+public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore
 {
-    private const int CurrentSchemaVersion = 7;
+    private const int CurrentSchemaVersion = 8;
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
     private static JsonSerializerOptions CreateJsonOptions()
@@ -69,6 +70,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
     private readonly List<CombatImpactOutboxEntry> _pendingImpactOutbox;
     private readonly Dictionary<EntityId, PlayerCharacter> _playerCharacters;
     private readonly Dictionary<EntityId, SoulWallet> _soulWallets;
+    private readonly Dictionary<EntityId, PlayerEnergyState> _playerEnergyStates;
     private SimulationInstant _currentInstant;
     private decimal? _ticksPerSecond;
 
@@ -83,6 +85,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         _pendingImpactOutbox = loaded.PendingImpactOutbox;
         _playerCharacters = loaded.PlayerCharacters;
         _soulWallets = loaded.SoulWallets;
+        _playerEnergyStates = loaded.PlayerEnergyStates;
         _currentInstant = loaded.CurrentInstant;
         _ticksPerSecond = loaded.TicksPerSecond;
     }
@@ -184,6 +187,52 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
             updated.Remove(playerId);
             Persist(_states, _activeCombatants, _currentInstant, _ticksPerSecond, soulWallets: updated);
             _soulWallets.Remove(playerId);
+            return true;
+        }
+    }
+
+    public void SaveEnergyState(PlayerEnergyState energyState)
+    {
+        ArgumentNullException.ThrowIfNull(energyState);
+        lock (_gate)
+        {
+            var updated = new Dictionary<EntityId, PlayerEnergyState>(_playerEnergyStates)
+            {
+                [energyState.PlayerId] = energyState
+            };
+            Persist(_states, _activeCombatants, _currentInstant, _ticksPerSecond, playerEnergyStates: updated);
+            _playerEnergyStates[energyState.PlayerId] = energyState;
+        }
+    }
+
+    public PlayerEnergyState? LoadEnergyState(EntityId playerId)
+    {
+        if (playerId.IsEmpty)
+            throw new ArgumentException("A valid player identifier is required.", nameof(playerId));
+        lock (_gate)
+            return _playerEnergyStates.GetValueOrDefault(playerId);
+    }
+
+    public IReadOnlyList<PlayerEnergyState> LoadAllEnergyStates()
+    {
+        lock (_gate)
+            return Array.AsReadOnly(_playerEnergyStates.Values
+                .OrderBy(state => state.PlayerId.Value)
+                .ToArray());
+    }
+
+    public bool DeleteEnergyState(EntityId playerId)
+    {
+        if (playerId.IsEmpty)
+            throw new ArgumentException("A valid player identifier is required.", nameof(playerId));
+        lock (_gate)
+        {
+            if (!_playerEnergyStates.ContainsKey(playerId))
+                return false;
+            var updated = new Dictionary<EntityId, PlayerEnergyState>(_playerEnergyStates);
+            updated.Remove(playerId);
+            Persist(_states, _activeCombatants, _currentInstant, _ticksPerSecond, playerEnergyStates: updated);
+            _playerEnergyStates.Remove(playerId);
             return true;
         }
     }
@@ -605,17 +654,18 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         List<CombatImpactOutboxEntry> PendingImpactOutbox,
         Dictionary<EntityId, PlayerCharacter> PlayerCharacters,
         Dictionary<EntityId, SoulWallet> SoulWallets,
+        Dictionary<EntityId, PlayerEnergyState> PlayerEnergyStates,
         SimulationInstant CurrentInstant,
         decimal? TicksPerSecond) Load(string path)
     {
         if (!File.Exists(path))
-            return (new Dictionary<EntityId, CombatTemporalState>(), [], [], [], [], [], SimulationInstant.Zero, null);
+            return (new Dictionary<EntityId, CombatTemporalState>(), [], [], [], [], [], [], SimulationInstant.Zero, null);
 
         var json = File.ReadAllText(path);
         var document = JsonSerializer.Deserialize<PersistedDocument>(json, JsonOptions)
             ?? throw new InvalidDataException("The combat temporal persistence document is empty or invalid.");
 
-        if (document.SchemaVersion is not (1 or 2 or 3 or 4 or 5 or 6 or CurrentSchemaVersion))
+        if (document.SchemaVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or CurrentSchemaVersion))
             throw new InvalidDataException(
                 $"Unsupported combat temporal persistence schema version '{document.SchemaVersion}'.");
         if (document.Combatants is null)
@@ -670,6 +720,35 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
                 throw new InvalidDataException($"Duplicate Soul wallet for player '{wallet.PlayerId}' in persistence document.");
         }
 
+        var playerEnergyStates = new Dictionary<EntityId, PlayerEnergyState>();
+        foreach (var item in document.PlayerEnergyStates ?? [])
+        {
+            if (item is null)
+                throw new InvalidDataException("The game save document contains a null player energy-state record.");
+            PlayerEnergyState energyState;
+            try
+            {
+                energyState = PlayerEnergyState.Restore(
+                    new EntityId(item.PlayerId),
+                    item.Revision,
+                    RestoreEnergyPool(item.Aura),
+                    RestoreEnergyPool(item.Mana),
+                    RestoreEnergyPool(item.Prana),
+                    RestoreEnergyPool(item.NaturalEnergy),
+                    item.NaturalEnergyUnlocked,
+                    RestoreEnergyPool(item.AstralPower),
+                    item.AstralPowerUnlocked,
+                    RestoreEnergyPool(item.AbyssalEnergy),
+                    item.AbyssalEnergyUnlocked);
+            }
+            catch (ArgumentException exception)
+            {
+                throw new InvalidDataException("A persisted player energy state violates domain invariants.", exception);
+            }
+            if (!playerEnergyStates.TryAdd(energyState.PlayerId, energyState))
+                throw new InvalidDataException($"Duplicate player energy state for '{energyState.PlayerId}' in persistence document.");
+        }
+
         var restoredTick = document.SchemaVersion == 1
             ? states.Values.Select(state => state.LastProcessedAt.Tick).DefaultIfEmpty(0L).Max()
             : document.CurrentTick;
@@ -680,6 +759,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
             document.PendingImpactOutbox?.ToList() ?? [],
             playerCharacters,
             soulWallets,
+            playerEnergyStates,
             new SimulationInstant(restoredTick),
             document.SchemaVersion >= 3 ? document.TicksPerSecond : null);
     }
@@ -692,7 +772,8 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         IReadOnlyCollection<Guid>? committedImpactIds = null,
         IReadOnlyCollection<CombatImpactOutboxEntry>? pendingImpactOutbox = null,
         IReadOnlyDictionary<EntityId, PlayerCharacter>? playerCharacters = null,
-        IReadOnlyDictionary<EntityId, SoulWallet>? soulWallets = null)
+        IReadOnlyDictionary<EntityId, SoulWallet>? soulWallets = null,
+        IReadOnlyDictionary<EntityId, PlayerEnergyState>? playerEnergyStates = null)
     {
         var directory = Path.GetDirectoryName(_filePath)!;
         Directory.CreateDirectory(directory);
@@ -714,6 +795,10 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
             (soulWallets ?? _soulWallets).Values
                 .OrderBy(wallet => wallet.PlayerId.Value)
                 .Select(ToPersistedSoulWallet)
+                .ToArray(),
+            (playerEnergyStates ?? _playerEnergyStates).Values
+                .OrderBy(state => state.PlayerId.Value)
+                .Select(ToPersistedPlayerEnergyState)
                 .ToArray());
 
         var temporaryPath = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -754,6 +839,29 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
 
     private static PersistedSoulWallet ToPersistedSoulWallet(SoulWallet wallet) =>
         new(wallet.PlayerId.Value, wallet.Balance, wallet.Revision);
+
+    private static PersistedPlayerEnergyState ToPersistedPlayerEnergyState(PlayerEnergyState state) =>
+        new(
+            state.PlayerId.Value,
+            state.Revision,
+            ToPersistedResource(state.Aura),
+            ToPersistedResource(state.Mana),
+            ToPersistedResource(state.Prana),
+            ToPersistedResource(state.NaturalEnergy),
+            state.NaturalEnergyUnlocked,
+            ToPersistedResource(state.AstralPower),
+            state.AstralPowerUnlocked,
+            ToPersistedResource(state.AbyssalEnergy),
+            state.AbyssalEnergyUnlocked);
+
+    private static PersistedResource ToPersistedResource(ResourcePool pool) =>
+        new(pool.Id.Value, pool.Current, pool.Maximum);
+
+    private static ResourcePool RestoreEnergyPool(PersistedResource pool)
+    {
+        ArgumentNullException.ThrowIfNull(pool);
+        return new ResourcePool(new ResourceId(pool.Id), pool.Current, pool.Maximum);
+    }
 
     private static PersistedAttributes ToPersistedAttributes(CharacterAttributes attributes) =>
         new(
@@ -879,7 +987,8 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         Guid[]? CommittedImpactIds = null,
         CombatImpactOutboxEntry[]? PendingImpactOutbox = null,
         PersistedPlayerCharacter[]? PlayerCharacters = null,
-        PersistedSoulWallet[]? SoulWallets = null);
+        PersistedSoulWallet[]? SoulWallets = null,
+        PersistedPlayerEnergyState[]? PlayerEnergyStates = null);
 
     private sealed record PersistedCombatant(
         Guid EntityId,
@@ -907,6 +1016,19 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         PersistedAttributes Attributes);
 
     private sealed record PersistedSoulWallet(Guid PlayerId, long Balance, long Revision);
+
+    private sealed record PersistedPlayerEnergyState(
+        Guid PlayerId,
+        long Revision,
+        PersistedResource Aura,
+        PersistedResource Mana,
+        PersistedResource Prana,
+        PersistedResource NaturalEnergy,
+        bool NaturalEnergyUnlocked,
+        PersistedResource AstralPower,
+        bool AstralPowerUnlocked,
+        PersistedResource AbyssalEnergy,
+        bool AbyssalEnergyUnlocked);
 
     private sealed record PersistedAttributes(
         int Vitality,

@@ -1,6 +1,7 @@
 using MythicalExodus.Application.Calculations;
 using MythicalExodus.Application.Characters;
 using MythicalExodus.Application.Economy;
+using MythicalExodus.Application.Resources;
 using MythicalExodus.Application.Persistence;
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Application.Time;
@@ -24,6 +25,7 @@ public sealed class HeadlessCombatRuntime
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly IPlayerCharacterRepository _playerCharacters;
     private readonly ISoulWalletRepository _soulWallets;
+    private readonly IPlayerEnergyStateRepository _playerEnergies;
     private readonly CombatantRegistrationService _combatantRegistration;
     private readonly CombatImpactResolutionCoordinator _impactResolver;
     private readonly CombatSimulationStepCoordinator _stepCoordinator;
@@ -39,6 +41,7 @@ public sealed class HeadlessCombatRuntime
         _stateStore = durableStore;
         _playerCharacters = durableStore;
         _soulWallets = durableStore;
+        _playerEnergies = durableStore;
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: durableStore);
@@ -65,6 +68,8 @@ public sealed class HeadlessCombatRuntime
     public IPlayerCharacterRepository PlayerCharacters => _playerCharacters;
 
     public ISoulWalletRepository SoulWallets => _soulWallets;
+
+    public IPlayerEnergyStateRepository PlayerEnergies => _playerEnergies;
 
     public ProgressionCostCalculator ProgressionCosts => _combatantRegistration.ProgressionCosts;
 
