@@ -15,7 +15,7 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// </summary>
 public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
 {
-    private const int CurrentSchemaVersion = 3;
+    private const int CurrentSchemaVersion = 4;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
 
@@ -23,6 +23,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
     private readonly string _filePath;
     private readonly Dictionary<EntityId, CombatTemporalState> _states;
     private readonly HashSet<EntityId> _activeCombatants;
+    private readonly HashSet<Guid> _committedImpactIds;
     private SimulationInstant _currentInstant;
     private decimal? _ticksPerSecond;
 
@@ -33,6 +34,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         var loaded = Load(_filePath);
         _states = loaded.States;
         _activeCombatants = loaded.ActiveCombatants;
+        _committedImpactIds = loaded.CommittedImpactIds;
         _currentInstant = loaded.CurrentInstant;
         _ticksPerSecond = loaded.TicksPerSecond;
     }
@@ -247,6 +249,51 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         }
     }
 
+    public bool CommitImpactBatch(Guid impactId, IReadOnlyList<CombatantImpactStateMutation> mutations)
+    {
+        if (impactId == Guid.Empty)
+            throw new ArgumentException("An impact transaction requires a stable identifier.", nameof(impactId));
+        ArgumentNullException.ThrowIfNull(mutations);
+        if (mutations.Any(mutation => mutation is null))
+            throw new ArgumentException("An impact batch cannot contain null mutations.", nameof(mutations));
+        if (mutations.Select(mutation => mutation.EntityId).Distinct().Count() != mutations.Count)
+            throw new ArgumentException("An impact batch can mutate each combatant at most once.", nameof(mutations));
+
+        lock (_gate)
+        {
+            if (_committedImpactIds.Contains(impactId))
+                return true;
+
+            var updatedStates = new Dictionary<EntityId, CombatTemporalState>(_states);
+            foreach (var mutation in mutations)
+            {
+                if (!_states.TryGetValue(mutation.EntityId, out var current) ||
+                    current.Revision != mutation.ExpectedRevision)
+                    return false;
+                ArgumentNullException.ThrowIfNull(mutation.Resources);
+                ArgumentOutOfRangeException.ThrowIfNegative(mutation.ImpactDebt);
+                if (mutation.ImpactDebt > 1m)
+                    throw new ArgumentOutOfRangeException(nameof(mutations), "Impact Debt must be between zero and one.");
+                ArgumentOutOfRangeException.ThrowIfNegative(mutation.PosturePressureApplied);
+
+                updatedStates[mutation.EntityId] = current.WithImpact(
+                    mutation.Resources,
+                    mutation.ImpactDebt,
+                    mutation.PosturePressureApplied);
+            }
+
+            var updatedImpactIds = new HashSet<Guid>(_committedImpactIds) { impactId };
+            Persist(updatedStates, _activeCombatants, _currentInstant, _ticksPerSecond, updatedImpactIds);
+            foreach (var pair in updatedStates)
+            {
+                if (!ReferenceEquals(_states[pair.Key], pair.Value))
+                    _states[pair.Key] = pair.Value;
+            }
+            _committedImpactIds.Add(impactId);
+            return true;
+        }
+    }
+
     public bool TryCommit(CombatTemporalState expectedState, CombatTemporalState updatedState)
     {
         ArgumentNullException.ThrowIfNull(expectedState);
@@ -275,17 +322,18 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
     private static (
         Dictionary<EntityId, CombatTemporalState> States,
         HashSet<EntityId> ActiveCombatants,
+        HashSet<Guid> CommittedImpactIds,
         SimulationInstant CurrentInstant,
         decimal? TicksPerSecond) Load(string path)
     {
         if (!File.Exists(path))
-            return (new Dictionary<EntityId, CombatTemporalState>(), [], SimulationInstant.Zero, null);
+            return (new Dictionary<EntityId, CombatTemporalState>(), [], [], SimulationInstant.Zero, null);
 
         var json = File.ReadAllText(path);
         var document = JsonSerializer.Deserialize<PersistedDocument>(json, JsonOptions)
             ?? throw new InvalidDataException("The combat temporal persistence document is empty or invalid.");
 
-        if (document.SchemaVersion is not (1 or 2 or CurrentSchemaVersion))
+        if (document.SchemaVersion is not (1 or 2 or 3 or CurrentSchemaVersion))
             throw new InvalidDataException(
                 $"Unsupported combat temporal persistence schema version '{document.SchemaVersion}'.");
         if (document.Combatants is null)
@@ -324,6 +372,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         return (
             states,
             activeCombatants,
+            document.CommittedImpactIds?.ToHashSet() ?? [],
             new SimulationInstant(restoredTick),
             document.SchemaVersion == CurrentSchemaVersion ? document.TicksPerSecond : null);
     }
@@ -332,7 +381,8 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         Dictionary<EntityId, CombatTemporalState> states,
         HashSet<EntityId> activeCombatants,
         SimulationInstant currentInstant,
-        decimal? ticksPerSecond)
+        decimal? ticksPerSecond,
+        IReadOnlyCollection<Guid>? committedImpactIds = null)
     {
         var directory = Path.GetDirectoryName(_filePath)!;
         Directory.CreateDirectory(directory);
@@ -344,7 +394,8 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
             states.Values
                 .OrderBy(state => state.EntityId.Value)
                 .Select(state => ToPersistedCombatant(state, activeCombatants.Contains(state.EntityId)))
-                .ToArray());
+                .ToArray(),
+            (committedImpactIds ?? _committedImpactIds).OrderBy(id => id).ToArray());
 
         var temporaryPath = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -440,7 +491,8 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         int SchemaVersion,
         long CurrentTick,
         decimal? TicksPerSecond,
-        PersistedCombatant[] Combatants);
+        PersistedCombatant[] Combatants,
+        Guid[]? CommittedImpactIds = null);
 
     private sealed record PersistedCombatant(
         Guid EntityId,
