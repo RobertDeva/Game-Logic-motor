@@ -243,7 +243,19 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         SoulWallet expectedWallet,
         SoulWallet updatedWallet,
         CombatTemporalState expectedCombatant,
-        CombatTemporalState updatedCombatant)
+        CombatTemporalState updatedCombatant) =>
+        TryCommitPlayerProgression(expectedCharacter, updatedCharacter, expectedWallet, updatedWallet,
+            expectedCombatant, updatedCombatant, null, null);
+
+    public bool TryCommitPlayerProgression(
+        PlayerCharacter expectedCharacter,
+        PlayerCharacter updatedCharacter,
+        SoulWallet expectedWallet,
+        SoulWallet updatedWallet,
+        CombatTemporalState expectedCombatant,
+        CombatTemporalState updatedCombatant,
+        PlayerEnergyState? expectedEnergyState,
+        PlayerEnergyState? updatedEnergyState)
     {
         ArgumentNullException.ThrowIfNull(expectedCharacter);
         ArgumentNullException.ThrowIfNull(updatedCharacter);
@@ -251,6 +263,19 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         ArgumentNullException.ThrowIfNull(updatedWallet);
         ArgumentNullException.ThrowIfNull(expectedCombatant);
         ArgumentNullException.ThrowIfNull(updatedCombatant);
+
+        if ((expectedEnergyState is null) != (updatedEnergyState is null))
+            throw new ArgumentException("A progression transaction must supply both expected and updated player energy snapshots, or neither.");
+        if (expectedEnergyState is not null)
+        {
+            if (expectedEnergyState.PlayerId != expectedCharacter.Id ||
+                updatedEnergyState!.PlayerId != expectedCharacter.Id)
+                throw new ArgumentException("Player energy snapshots must belong to the player being progressed.");
+            if (updatedEnergyState.Revision != checked(expectedEnergyState.Revision + 1))
+                throw new ArgumentException("A progression transaction must advance the player energy revision exactly once.", nameof(updatedEnergyState));
+            if (!HasEnergyMaxima(updatedEnergyState, updatedCombatant.ResourceStatistics))
+                throw new ArgumentException("The updated player energy maxima must match the updated combatant resource-statistics contract.", nameof(updatedEnergyState));
+        }
 
         if (expectedCharacter.Id != updatedCharacter.Id ||
             expectedWallet.PlayerId != expectedCharacter.Id ||
@@ -294,6 +319,17 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
                 currentCombatant.Revision != expectedCombatant.Revision)
                 return false;
 
+            if (expectedEnergyState is null)
+            {
+                if (_playerEnergyStates.ContainsKey(expectedCharacter.Id))
+                    return false;
+            }
+            else if (!_playerEnergyStates.TryGetValue(expectedCharacter.Id, out var currentEnergyState) ||
+                     currentEnergyState != expectedEnergyState)
+            {
+                return false;
+            }
+
             var updatedPlayers = new Dictionary<EntityId, PlayerCharacter>(_playerCharacters)
             {
                 [updatedCharacter.Id] = ClonePlayerCharacter(updatedCharacter)
@@ -306,6 +342,14 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
             {
                 [updatedCombatant.EntityId] = updatedCombatant
             };
+            Dictionary<EntityId, PlayerEnergyState>? updatedEnergyStates = null;
+            if (updatedEnergyState is not null)
+            {
+                updatedEnergyStates = new Dictionary<EntityId, PlayerEnergyState>(_playerEnergyStates)
+                {
+                    [updatedEnergyState.PlayerId] = updatedEnergyState
+                };
+            }
 
             Persist(
                 updatedStates,
@@ -313,14 +357,27 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
                 _currentInstant,
                 _ticksPerSecond,
                 playerCharacters: updatedPlayers,
-                soulWallets: updatedWallets);
+                soulWallets: updatedWallets,
+                playerEnergyStates: updatedEnergyStates);
 
             _playerCharacters[updatedCharacter.Id] = updatedPlayers[updatedCharacter.Id];
             _soulWallets[updatedWallet.PlayerId] = updatedWallet;
             _states[updatedCombatant.EntityId] = updatedCombatant;
+            if (updatedEnergyState is not null)
+                _playerEnergyStates[updatedEnergyState.PlayerId] = updatedEnergyState;
             return true;
         }
     }
+
+    private static bool HasEnergyMaxima(
+        PlayerEnergyState energy,
+        ResourceStatisticsContract statistics) =>
+        energy.Aura.Maximum == statistics.MaximumAura.Value &&
+        energy.Mana.Maximum == statistics.MaximumMana.Value &&
+        energy.Prana.Maximum == statistics.MaximumPrana.Value &&
+        energy.NaturalEnergy.Maximum == statistics.MaximumNaturalEnergy.Value &&
+        energy.AstralPower.Maximum == statistics.MaximumAstralPower.Value &&
+        energy.AbyssalEnergy.Maximum == statistics.MaximumAbyssalEnergy.Value;
 
     private static bool HasSamePersistedCharacterState(
         PlayerCharacter current,

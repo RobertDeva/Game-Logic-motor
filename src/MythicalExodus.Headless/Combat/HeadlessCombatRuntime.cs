@@ -142,11 +142,7 @@ public sealed class HeadlessCombatRuntime
         CombatantDefinition updatedDefinition,
         CombatantResourceState updatedResources) =>
         _combatantRegistration.PurchaseAttributePoint(
-            expectedPlayer,
-            updatedPlayer,
-            expectedWallet,
-            updatedDefinition,
-            updatedResources);
+            expectedPlayer, updatedPlayer, expectedWallet, updatedDefinition, updatedResources);
 
     /// <summary>Includes explicitly reconfigured player energy pools in the atomic progression commit.</summary>
     public Result<long> PurchaseAttributePoint(

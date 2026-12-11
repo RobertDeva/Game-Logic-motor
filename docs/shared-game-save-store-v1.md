@@ -1,6 +1,6 @@
 # Almacén compartido de guardado — v1.0
 
-**Estado:** `JsonCombatTemporalStateStore` implementa el documento de guardado compartido v8, con personaje, wallet, estado runtime de energías y combate. La transacción de progresión todavía debe incluir PlayerEnergyState. No es todavía un guardado completo del mundo.
+**Estado:** `JsonCombatTemporalStateStore` implementa el documento de guardado compartido v8, con personaje, wallet, estado runtime de energías y combate. La transacción de progresión incluye PlayerEnergyState cuando existe un estado persistido; valida su revisión y sus máximos derivados. No es todavía un guardado completo del mundo.
 
 ## 1. Composición
 
@@ -37,7 +37,7 @@ No se descartan los campos anteriores de reloj, estado, IDs comprometidos, outbo
 
 Cada mutación escribe el documento completo a un archivo temporal del mismo directorio, fuerza el contenido al disco y reemplaza atómicamente el destino. Por tanto, una escritura de personaje no deja el archivo con el estado de combate truncado, y una escritura de combate conserva los personajes ya guardados.
 
-La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerProgression` compromete personaje, débito de wallet y estado temporal de combate. PlayerEnergyState ya se persiste en el mismo documento, pero todavía debe incorporarse al compare-and-swap de progresión.
+La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerProgression` compromete personaje, débito de wallet y estado temporal de combate; si existe PlayerEnergyState, exige y confirma también su snapshot actualizado en la misma escritura.
 
 ## 5. Límites
 
@@ -54,4 +54,5 @@ El adaptador `JsonPlayerCharacterRepository` sigue disponible para contextos que
 - La migración v6 → v7 conserva los personajes existentes y añade una colección vacía de wallets;
 - Las wallets sobreviven a la reconstrucción del runtime y se cargan en orden determinista;
 - Una compra de atributo calcula el coste desde el nivel general objetivo y persiste el débito de Almas junto con personaje y combate;
+- Cuando existe PlayerEnergyState, la compra exige su snapshot esperado, conserva las cantidades actuales explícitas, valida los nuevos máximos derivados y confirma el estado de energía junto con los demás participantes;
 - PlayerEnergyState sobrevive a la reconstrucción del runtime sin reinicializar cantidades ni desbloqueos.
