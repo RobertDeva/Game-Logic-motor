@@ -81,6 +81,33 @@ public sealed class JsonCombatTemporalStateStoreTests
     }
 
     [Fact]
+    public void Schema_three_migration_preserves_the_persisted_tick_rate()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var store = new JsonCombatTemporalStateStore(path);
+            store.ConfigureTickRate(60m);
+            store.Register(CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0m));
+
+            var document = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            document["SchemaVersion"] = 3;
+            document.Remove("CommittedImpactIds");
+            document.Remove("PendingImpactOutbox");
+            File.WriteAllText(path, document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+            var migrated = new JsonCombatTemporalStateStore(path);
+
+            Assert.Equal(60m, migrated.TicksPerSecond);
+            Assert.Throws<InvalidOperationException>(() => migrated.ConfigureTickRate(30m));
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Global_clock_checkpoint_is_persisted_without_any_combatants()
     {
         var path = CreateTemporaryPath();
