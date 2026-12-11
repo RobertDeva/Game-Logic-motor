@@ -77,8 +77,17 @@ public sealed class CombatantRegistrationService
             if (restored.ResourceStatistics != composition.Contracts.Resources)
                 throw new InvalidOperationException(
                     $"The restored resource-statistics contract for '{definition.EntityId}' does not match its authoritative character definition.");
+            if (restored.DebtCapacity != definition.ImpactDebtCapacity ||
+                restored.DebtDecayTimeSeconds != definition.ImpactDebtDecayTimeSeconds)
+                throw new InvalidOperationException(
+                    $"The restored Impact Debt policy for '{definition.EntityId}' does not match its authoritative character definition.");
+            if (restored.Resources.Posture.Maximum != composition.Resources.Posture.Maximum ||
+                !restored.Resources.Vitality.Bars.Select(bar => bar.Maximum)
+                    .SequenceEqual(composition.Resources.Vitality.Bars.Select(bar => bar.Maximum)))
+                throw new InvalidOperationException(
+                    $"The restored Vitality/Posture profile for '{definition.EntityId}' does not match its authoritative encounter definition.");
 
-            _definitions.Add(definition.EntityId, definition);
+            _definitions.Add(definition.EntityId, composition);
         }
     }
 
