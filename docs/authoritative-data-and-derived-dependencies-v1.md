@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Estado:** catálogo de propiedad (PR #15), caché/cálculo selectivo (PR #16), actualización transaccional de definiciones adjuntas (PR #17) y persistencia JSON v1 del núcleo de `PlayerCharacter` (PR #18) implementados; CI .NET 8 de PR #18 satisfactoria (353/353 pruebas). El guardado integral y la coordinación transaccional entre dominios siguen siendo fases posteriores.
+**Estado:** catálogo de propiedad (PR #15), caché/cálculo selectivo (PR #16), actualización transaccional de definiciones adjuntas (PR #17), persistencia del personaje (PR #18) y documento compartido personaje+combate v6 (PR #19) implementados; CI .NET 8 de PR #19 satisfactoria (356/356 pruebas). El guardado integral del mundo y las transacciones multicomponente siguen siendo fases posteriores.
 
 ## 1. Objetivo
 

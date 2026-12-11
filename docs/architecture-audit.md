@@ -81,7 +81,7 @@ La caché se usa al componer/rehidratar perfiles de combate. `UpdateDefinition` 
 
 ## 6. Próximas fases recomendadas
 
-1. Conectar propiedad a límites de escritura y repositorios de los dominios existentes; la persistencia JSON v1 del núcleo de `PlayerCharacter` está implementada (PR #18) y el host headless ya usa un documento compartido v6 para personaje y estado temporal de combate; aún no es el guardado integral del mundo.
+1. Conectar propiedad a límites de escritura y repositorios de los dominios existentes; la persistencia JSON v1 del núcleo de `PlayerCharacter` está implementada (PR #18) y el host headless ya usa un documento compartido v6 para personaje y estado temporal de combate (PR #19, CI 356/356); aún no es el guardado integral del mundo.
 2. Conectar los cambios autoritativos de atributos de un personaje ya adjunto con la caché y definir la transición de máximos/valores actuales de recursos.
 3. Diseñar composición de equipo y efectos sin inventar políticas de modificadores.
 4. Coordinar modelo integral del personaje y persistencia versionada/restaurable.

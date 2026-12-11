@@ -25,7 +25,7 @@ El nivel continúa derivándose de la diferencia entre atributos actuales e inic
 ## 3. Formato y atomicidad
 
 - El adaptador independiente `JsonPlayerCharacterRepository` usa un archivo JSON por identidad: `player-{EntityId}.json`. El host headless utiliza `JsonCombatTemporalStateStore` como implementación compartida de ambos puertos; el documento combinado v6 está descrito en [shared-game-save-store-v1.md](shared-game-save-store-v1.md).
-- Esquema actual: v1.
+- Esquema del adaptador independiente: v1. Esquema del documento compartido usado por el host headless: v6.
 - Enumeraciones serializadas como texto; no se aceptan valores numéricos de enumeración.
 - La escritura usa un archivo temporal en el mismo directorio y reemplazo atómico del destino.
 - `LoadAll` devuelve personajes en orden determinista de identidad.

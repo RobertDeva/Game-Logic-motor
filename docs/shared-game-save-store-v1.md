@@ -1,6 +1,6 @@
 # Almacén compartido de guardado — v1.0
 
-**Estado:** `JsonCombatTemporalStateStore` implementa el primer documento de guardado compartido para personaje jugador y estado temporal de combate. No es todavía un guardado completo del mundo.
+**Estado:** `JsonCombatTemporalStateStore` implementa el primer documento de guardado compartido para personaje jugador y estado temporal de combate; PR #19 validada por CI .NET 8 (356/356 pruebas). No es todavía un guardado completo del mundo.
 
 ## 1. Composición
 
