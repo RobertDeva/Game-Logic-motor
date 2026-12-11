@@ -75,18 +75,20 @@ No introducir ECS, event sourcing, un Event Bus global, framework DI complejo ni
 
 ## 5. Estado de la arquitectura de datos
 
-La PR #15 fusionada en `main` incorpora un catálogo de propiedad para las fuentes autoritativas existentes y un grafo de dependencias derivadas. La PR #16 añade `CalculateSelected` y `DerivedStatisticsProjectionCache`: los valores no afectados se conservan y solo se recalculan las salidas invalidadas y sus prerrequisitos. La CI de la PR #16 aprobó 345/345 pruebas. El detalle y los límites están en [authoritative-data-and-derived-dependencies-v1.md](authoritative-data-and-derived-dependencies-v1.md).
+La PR #15 incorpora el catálogo de propiedad y el grafo de dependencias; la PR #16 añade cálculo selectivo y caché por entidad (CI 345/345). La PR #17 incorpora actualización revisionada de definiciones adjuntas (CI 347/347). Las PR #18 y #19 añaden persistencia del personaje y un documento compartido v6 para personaje+combate (CI 353/353 y 356/356). La PR #20 incorpora la transacción atómica de atributos permanentes y estado de combate (CI 357/357).
 
-La caché se usa al componer/rehidratar perfiles de combate. `UpdateDefinition` ya permite cambiar una definición adjunta con un estado de recursos explícito y commit por revisión (PR #17, CI 347/347). Falta integrar el comando de progresión de `PlayerCharacter` y el coste de Almas en esa operación. El catálogo sigue siendo una declaración de arquitectura y aún no intercepta todas las escrituras.
+`CombatantRegistrationService.UpdatePlayerAndCombatant` valida el perfil y el estado de recursos explícito, y `IGameSaveTransactionStore` confirma ambos dominios en una única escritura. Si cualquiera de los snapshots esperados está obsoleto, no se compromete ninguno. El coste de Almas aún no forma parte de la transacción porque no existe todavía un dominio de wallet/progresión económica implementado.
+
+El catálogo de propiedad sigue siendo un manifiesto arquitectónico: aún falta conectarlo a todos los límites de escritura y repositorios. El guardado compartido conserva personaje y combate, pero no el resto del mundo.
 
 ## 6. Próximas fases recomendadas
 
-1. Conectar propiedad a límites de escritura y repositorios de los dominios existentes; la persistencia JSON v1 del núcleo de `PlayerCharacter` está implementada (PR #18) y el host headless ya usa un documento compartido v6 para personaje y estado temporal de combate (PR #19, CI 356/356); aún no es el guardado integral del mundo.
-2. Conectar los cambios autoritativos de atributos de un personaje ya adjunto con la caché y definir la transición de máximos/valores actuales de recursos.
+1. Conectar propiedad a límites de escritura y repositorios de los dominios existentes.
+2. Incorporar saldo/coste de Almas al caso de progresión y a la transacción atómica, respetando la curva aprobada sin recalibrarla.
 3. Diseñar composición de equipo y efectos sin inventar políticas de modificadores.
-4. Coordinar modelo integral del personaje y persistencia versionada/restaurable.
-5. Añadir consistencia y coordinación transaccional multicomponente.
-6. Incorporar cargador de contenido versionado y validado.
+4. Extender snapshots y persistencia a los dominios de personaje que ya existan: energías, habilidades, inventario, equipo y efectos.
+5. Extender el coordinador transaccional a todos los participantes de una operación compuesta, sin imponer una transacción global a todo el juego.
+6. Incorporar cargador de contenido versionado y validado para perfiles de enemigos/jefes.
 7. Después, continuar con scheduler determinista, máquina de estados de acciones, efectos temporizados, resolución espacial y ciclo de mundo.
 
 Cada fase debe preservar las reglas de combate aprobadas y añadir pruebas unitarias e integración headless antes de depender de ella.
