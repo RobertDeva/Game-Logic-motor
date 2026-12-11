@@ -75,11 +75,11 @@ No introducir ECS, event sourcing, un Event Bus global, framework DI complejo ni
 
 ## 5. Estado de la arquitectura de datos
 
-La PR #15 incorpora el catálogo de propiedad y el grafo de dependencias; la PR #16 añade cálculo selectivo y caché por entidad (CI 345/345). La PR #17 incorpora actualización revisionada de definiciones adjuntas (CI 347/347). Las PR #18 y #19 añaden persistencia del personaje y un documento compartido v6 para personaje+combate (CI 353/353 y 356/356). La PR #20 incorpora la transacción atómica de atributos permanentes y estado de combate (CI 357/357). La PR #21 añade el catálogo versionado de perfiles de combatientes (CI 363/363), sin incorporar valores de balance.
+La PR #15 incorpora el catálogo de propiedad y el grafo de dependencias; la PR #16 añade cálculo selectivo y caché por entidad (CI 345/345). La PR #17 incorpora actualización revisionada de definiciones adjuntas (CI 347/347). Las PR #18 y #19 añaden persistencia del personaje y un documento compartido v6 para personaje+combate (CI 353/353 y 356/356). La PR #20 incorpora la transacción atómica de atributos permanentes y estado de combate (CI 357/357). La PR #21 añade el catálogo versionado de perfiles de combatientes (CI 363/363), sin incorporar valores de balance. La PR #22 incorpora guard runtime y pruebas de encapsulación para los propietarios actuales (CI 366/366).
 
 `CombatantRegistrationService.UpdatePlayerAndCombatant` valida el perfil y el estado de recursos explícito, y `IGameSaveTransactionStore` confirma ambos dominios en una única escritura. Si cualquiera de los snapshots esperados está obsoleto, no se compromete ninguno. El coste de Almas aún no forma parte de la transacción porque no existe todavía un dominio de wallet/progresión económica implementado.
 
-El catálogo de propiedad sigue siendo un manifiesto arquitectónico: aún falta conectarlo a todos los límites de escritura y repositorios. El guardado compartido conserva personaje y combate, pero no el resto del mundo.
+El catálogo de propiedad sigue siendo un manifiesto arquitectónico, pero `DataOwnershipGuard` ya valida los propietarios usados por `CombatantRegistrationService` y las pruebas comprueban la ausencia de setters públicos en los objetos autoritativos actuales. Todavía no intercepta todas las escrituras ni cubre dominios futuros. El guardado compartido conserva personaje y combate, pero no el resto del mundo.
 
 ## 6. Próximas fases recomendadas
 
