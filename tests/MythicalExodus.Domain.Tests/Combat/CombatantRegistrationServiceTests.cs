@@ -151,7 +151,7 @@ public sealed class CombatantRegistrationServiceTests
                 100m, 2m);
             var changed = new CombatantDefinition(
                 id, CombatantRole.Enemy,
-                new CharacterAttributes(11, 10, 10, 10, 10, 10, 10, 10),
+                new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99),
                 100m, 2m);
 
             var firstRuntime = new HeadlessCombatRuntime(path, 60m);
