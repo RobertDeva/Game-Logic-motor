@@ -1,5 +1,5 @@
 using MythicalExodus.Domain.Characters;
-using MythicalExodus.Domain.Combat;
+using MythicalExodus.Application.Combat;
 
 namespace MythicalExodus.Application.Persistence;
 
