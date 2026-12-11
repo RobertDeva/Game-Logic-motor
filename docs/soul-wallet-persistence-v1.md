@@ -1,0 +1,25 @@
+# Persistencia de la wallet de Almas — v1.0
+
+**Estado:** agregado de dominio inmutable, repositorio y persistencia JSON v7 implementados.
+
+## 1. Propiedad
+
+La wallet de Almas pertenece al jugador identificado por EntityId. SoulWallet es el propietario del saldo y de su revisión. El repositorio persiste snapshots y no decide recompensas, costes ni fuentes de ingreso.
+
+## 2. Modelo
+
+SoulWallet conserva PlayerId, Balance y Revision. El saldo y la revisión son valores no negativos representados como Int64. TryDebit y TryCredit producen una nueva instancia y nunca mutan el snapshot anterior. Ambos rechazan cantidades no positivas. El débito falla si el saldo es insuficiente; el crédito falla si desbordaría Int64. No se introduce un límite máximo artificial para el saldo.
+
+## 3. Persistencia
+
+JsonCombatTemporalStateStore implementa ISoulWalletRepository como parte del documento compartido. El esquema pasa de v6 a v7 e incorpora SoulWallets, ordenadas de forma determinista por PlayerId.
+
+Los documentos v1–v6 se siguen aceptando. Como esos esquemas no contenían wallets, se restauran con una colección vacía. La primera mutación posterior los escribe en v7 conservando personajes, combatientes, reloj, impactos comprometidos y outbox.
+
+La wallet es inmutable; las consultas no exponen una referencia mutable interna. La escritura conserva la atomicidad de reemplazo del documento compartido.
+
+## 4. Límites deliberados
+
+Esta entrega no implementa fórmula o tabla de coste de nivel, recompensas por enemigos/jefes/comercio/servicios/exploración ni coordinación atómica del débito con el incremento de atributos y el estado de combate. Tampoco define borrado en cascada entre wallet, personaje y estado de combate.
+
+No se modifica ninguna curva de progresión ni se inventa una tasa de ingresos. La siguiente entrega conectará el débito explícito a la transacción de progresión para impedir que un punto de atributo se persista sin su coste.

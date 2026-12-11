@@ -1,6 +1,6 @@
 # Límites de propiedad de datos — v1.0
 
-**Estado:** catálogo de propiedad, guard de validación y pruebas de encapsulación implementados en PR #22; CI .NET 8 satisfactoria (366/366 pruebas).
+**Estado:** catálogo de propiedad y guard de validación extendidos al dominio de Almas; pruebas de encapsulación y dependencias entre ensamblados activas.
 
 ## 1. Propiedad declarada
 
@@ -12,6 +12,7 @@
 | `character.class` | `PlayerCharacter` |
 | `character.attributes` | `PlayerCharacter` |
 | `character.lifecycle` | `PlayerCharacter` |
+| `economy.souls` | `SoulWallet` |
 | `combat.participation` | `ICombatTemporalStateStore` |
 | `combat.vitality` | `ICombatTemporalStateStore` |
 | `combat.posture` | `ICombatTemporalStateStore` |
@@ -25,6 +26,8 @@ La creación del registro rechaza claves duplicadas incluso si ambas declaracion
 `DataOwnershipGuard` comprueba que el propietario esperado coincide con el registro. `CombatantRegistrationService` valida al construirse que los datos temporales que coordina pertenecen a `ICombatTemporalStateStore`; también vuelve a comprobar ese límite antes de cambiar la participación de un combatiente. La actualización conjunta jugador+combate valida las cuatro claves de `PlayerCharacter` (identidad, clase, atributos y ciclo de vida) y rechaza cualquier intento de cambiar clase, baseline inicial o ciclo de vida durante una operación que solo debe modificar atributos permanentes.
 
 Las pruebas de arquitectura verifican además la dirección de referencias entre ensamblados: Domain no depende de otros ensamblados del producto; Application depende de Domain; Infrastructure depende de Application y Domain; Headless es la capa exterior de composición.
+
+La wallet se mantiene inmutable y su repositorio persiste snapshots por identidad; la transacción de progresión todavía debe incorporar su revisión y débito junto con personaje y combate.
 
 El guard es una comprobación de contratos arquitectónicos, no un sistema de permisos ni una sustitución de las API de dominio. La autoridad real continúa protegida por encapsulación: `PlayerCharacter` y `CombatTemporalState` no exponen setters públicos, y las mutaciones temporales se realizan a través de `ICombatTemporalStateStore`.
 

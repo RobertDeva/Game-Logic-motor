@@ -45,6 +45,10 @@ public static class CurrentDataOwnershipCatalog
             new(
                 new AuthoritativeDataKey("combat.logical-time"),
                 new DataOwnerId("ICombatTemporalStateStore"),
-                "Persisted logical combat-time checkpoint.")
+                "Persisted logical combat-time checkpoint."),
+            new(
+                new AuthoritativeDataKey("economy.souls"),
+                new DataOwnerId("SoulWallet"),
+                "Authoritative progression-currency balance and revision.")
         ]);
 }

@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Revisión:** rama main en commit 301f3aea239b0645e02edf85c2765e452f534bda (11 de diciembre de 2026).  
+**Revisión:** rama main en commit 369a17454ee4555364c3cc13b4c2478cf3442121 (11 de diciembre de 2026).  
 **Alcance:** estado de código y documentación comprobados. Esta auditoría distingue capacidades implementadas de dominios y mecánicas todavía ausentes.
 
 ## 1. Resultado ejecutivo
@@ -28,8 +28,9 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Registro de combatientes | Jugador, enemigos y jefes; perfiles multi-barra |
 | Resolución de impactos | Coordinador central con ofensiva, afinidad, defensa, resonancia y consumidores |
 | Tiempo de combate | Reloj lógico, recuperación de Postura y descarga de Deuda |
-| Persistencia de combate | JSON compartido, esquema v6, migraciones de combate v1–v5 |
+| Persistencia de combate | JSON compartido, esquema v7, migraciones v1–v6 |
 | Persistencia de personaje | Identidad, clase, baseline, atributos actuales y ciclo de vida |
+| Wallet de Almas | Saldo inmutable, revisión y persistencia compartida v7; débito transaccional pendiente |
 | Transacción jugador+combate | Commit conjunto con compare-and-swap de ambos snapshots |
 | Catálogo de perfiles de combate | JSON versionado y validado; sin valores de balance codificados en la infraestructura |
 | Propiedad de datos | Catálogo único, guard runtime y pruebas de encapsulación/rutas actuales |
@@ -39,7 +40,7 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Movimiento y evasión espaciales | Pendientes |
 | Reservas runtime de Aura, Maná, Prana y energías superiores | Pendientes |
 | Guardado integral de todos los dominios y del mundo | Pendiente |
-| Economía/wallet de Almas y transacción de coste de progresión | No implementadas como dominio integrado |
+| Débito de progresión | Integración de la wallet en la transacción de personaje+combate pendiente |
 | Event Bus de producción y persistencia mundial | Pendientes |
 
 ## 3. Propiedad de datos y consistencia
@@ -48,10 +49,11 @@ El catálogo actual declara propietarios solo para datos que ya tienen dueño co
 
 - PlayerCharacter: identidad, clase, baseline, atributos permanentes y ciclo de vida.
 - ICombatTemporalStateStore: participación, Vitalidad, Postura, Deuda de Impacto y checkpoint de tiempo lógico.
+- SoulWallet: saldo de Almas y revisión.
 
 El guard valida estas declaraciones en las rutas actuales del registro de combatientes, la actualización de perfil, la participación y la operación conjunta de personaje+combate. La operación de progresión conjunta solo debe cambiar atributos: clase, identidad, baseline inicial y ciclo de vida deben permanecer invariantes. Los nuevos dominios deben declarar su propietario cuando existan; no se asignan propietarios ficticios a inventario, equipo, habilidades, economía o mundo.
 
-La atomicidad actual de personaje+combate usa una sola escritura durable y revisiones esperadas. No incluye saldo/coste de Almas ni otros dominios que todavía no están implementados. La atomicidad de impactos sigue siendo por impacto individual, no por lote global de paso.
+La atomicidad actual de personaje+combate usa una sola escritura durable y revisiones esperadas. La wallet ya está persistida, pero su débito aún no forma parte de la transacción de progresión; equipo, inventario y otros dominios siguen pendientes. La atomicidad de impactos sigue siendo por impacto individual, no por lote global de paso.
 
 ## 4. Estadísticas y composición
 
@@ -61,14 +63,14 @@ El modelo StatModifier/StatModifierSet transporta descripciones inmutables fuera
 
 ## 5. Persistencia y restauración
 
-El documento JSON compartido v6 conserva personajes jugadores y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj.
+El documento JSON compartido v7 conserva personajes jugadores, wallets de Almas y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj.
 
 Límites vigentes: el store es de una instancia/proceso; cada mutación reescribe el documento completo; la outbox ofrece entrega al menos una vez y los sinks externos necesitan idempotencia durable. El documento no representa todavía una partida completa del mundo.
 
 ## 6. Orden de trabajo restante
 
 1. Completar las rutas de propiedad y pruebas de encapsulación cuando se incorporen nuevos dominios.
-2. Diseñar e integrar economía de Almas y su participación en la transacción de progresión, sin modificar la curva aprobada.
+2. Integrar el débito de la wallet en la transacción de progresión, sin modificar la curva aprobada.
 3. Añadir snapshots, persistencia y restauración de los dominios de personaje conforme existan (energías runtime, equipo, inventario, habilidades y efectos).
 4. Extender transacciones a operaciones compuestas concretas con participantes explícitos; no introducir una transacción global para todo el juego.
 5. Ampliar el catálogo versionado a los nuevos tipos de contenido cuando sus modelos estén definidos.

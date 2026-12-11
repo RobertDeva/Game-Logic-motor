@@ -14,11 +14,13 @@ public sealed class DataOwnershipRegistryTests
     {
         var registry = CurrentDataOwnershipCatalog.Create();
 
-        Assert.Equal(9, registry.Definitions.Count);
+        Assert.Equal(10, registry.Definitions.Count);
         Assert.Equal(new DataOwnerId("PlayerCharacter"),
             registry.GetOwner(new AuthoritativeDataKey("character.attributes")));
         Assert.Equal(new DataOwnerId("ICombatTemporalStateStore"),
             registry.GetOwner(new AuthoritativeDataKey("combat.vitality")));
+        Assert.Equal(new DataOwnerId("SoulWallet"),
+            registry.GetOwner(new AuthoritativeDataKey("economy.souls")));
     }
 
     [Fact]
