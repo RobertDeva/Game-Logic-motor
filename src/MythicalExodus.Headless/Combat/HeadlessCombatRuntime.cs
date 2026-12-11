@@ -28,11 +28,7 @@ public sealed class HeadlessCombatRuntime
         var durableStore = new JsonCombatTemporalStateStore(saveFilePath);
         _stateStore = durableStore;
 
-        var restoredTick = _stateStore.GetAllCombatants()
-            .Select(state => state.LastProcessedAt.Tick)
-            .DefaultIfEmpty(0L)
-            .Max();
-        _clock = new ManualGameClock(new SimulationInstant(restoredTick));
+        _clock = new ManualGameClock(_stateStore.CurrentInstant);
 
         var calculationCoordinator = new CalculationCoordinator();
         _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
@@ -128,6 +124,7 @@ public sealed class HeadlessCombatRuntime
         }
 
         _clock.Advance(elapsed);
+        _stateStore.SetCurrentInstant(_clock.Now);
 
         return _stepCoordinator.ProcessCurrentInstant(() =>
         {
