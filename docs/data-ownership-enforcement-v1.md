@@ -22,7 +22,9 @@ La creación del registro rechaza claves duplicadas incluso si ambas declaracion
 
 ## 2. Validación runtime
 
-`DataOwnershipGuard` comprueba que el propietario esperado coincide con el registro. `CombatantRegistrationService` valida al construirse que todos los datos temporales que coordina pertenecen a `ICombatTemporalStateStore` y comprueba la propiedad de atributos permanentes al ejecutar la actualización conjunta jugador+combate.
+`DataOwnershipGuard` comprueba que el propietario esperado coincide con el registro. `CombatantRegistrationService` valida al construirse que los datos temporales que coordina pertenecen a `ICombatTemporalStateStore`; también vuelve a comprobar ese límite antes de cambiar la participación de un combatiente. La actualización conjunta jugador+combate valida las cuatro claves de `PlayerCharacter` (identidad, clase, atributos y ciclo de vida) y rechaza cualquier intento de cambiar clase, baseline inicial o ciclo de vida durante una operación que solo debe modificar atributos permanentes.
+
+Las pruebas de arquitectura verifican además la dirección de referencias entre ensamblados: Domain no depende de otros ensamblados del producto; Application depende de Domain; Infrastructure depende de Application y Domain; Headless es la capa exterior de composición.
 
 El guard es una comprobación de contratos arquitectónicos, no un sistema de permisos ni una sustitución de las API de dominio. La autoridad real continúa protegida por encapsulación: `PlayerCharacter` y `CombatTemporalState` no exponen setters públicos, y las mutaciones temporales se realizan a través de `ICombatTemporalStateStore`.
 
@@ -39,4 +41,6 @@ No se agregan claves de equipo, inventario, habilidades, energías, misiones o m
 
 ## 4. Límites
 
-La validación runtime cubre los límites actuales de registro y actualización de combatientes. No intercepta por sí sola todas las escrituras del repositorio ni sustituye las pruebas de dependencias entre ensamblados. Las futuras áreas deben incorporarse explícitamente.
+La validación runtime cubre los límites actuales de registro, actualización de perfiles, participación y progresión de atributos del jugador. Las pruebas de referencias detectan dependencias en la dirección incorrecta, pero no demuestran por sí solas que toda futura ruta de escritura respete la propiedad.
+
+No existe interceptación global de escrituras y no debe añadirse una capa de permisos genérica para sustituir la encapsulación de dominio. Cada nuevo propietario debe incorporar sus comandos, guardas y pruebas de mutación explícitas.
