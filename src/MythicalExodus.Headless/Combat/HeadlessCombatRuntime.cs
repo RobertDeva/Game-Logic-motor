@@ -126,14 +126,18 @@ public sealed class HeadlessCombatRuntime
     /// Atomically commits a player's permanent attribute change and matching combat
     /// resource/profile update in the shared save document.
     /// </summary>
-    public Result<long> UpdatePlayerAndCombatant(
+    public Result<long> PurchaseAttributePoint(
         PlayerCharacter expectedPlayer,
         PlayerCharacter updatedPlayer,
+        SoulWallet expectedWallet,
+        long soulCost,
         CombatantDefinition updatedDefinition,
         CombatantResourceState updatedResources) =>
-        _combatantRegistration.UpdatePlayerAndCombatant(
+        _combatantRegistration.PurchaseAttributePoint(
             expectedPlayer,
             updatedPlayer,
+            expectedWallet,
+            soulCost,
             updatedDefinition,
             updatedResources);
 

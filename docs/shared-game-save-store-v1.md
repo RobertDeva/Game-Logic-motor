@@ -1,6 +1,6 @@
 # Almacén compartido de guardado — v1.0
 
-**Estado:** `JsonCombatTemporalStateStore` implementa el documento de guardado compartido v7, la persistencia de wallets de Almas y la transacción personaje+combate. No es todavía un guardado completo del mundo.
+**Estado:** `JsonCombatTemporalStateStore` implementa el documento de guardado compartido v7, la persistencia de wallets de Almas y la transacción de progresión personaje+wallet+combate. No es todavía un guardado completo del mundo.
 
 ## 1. Composición
 
@@ -35,19 +35,20 @@ No se descartan los campos anteriores de reloj, estado, IDs comprometidos, outbo
 
 Cada mutación escribe el documento completo a un archivo temporal del mismo directorio, fuerza el contenido al disco y reemplaza atómicamente el destino. Por tanto, una escritura de personaje no deja el archivo con el estado de combate truncado, y una escritura de combate conserva los personajes ya guardados.
 
-La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerCharacterAndCombatant` compromete conjuntamente el snapshot del personaje y el estado temporal de combate en una sola escritura atómica, con compare-and-swap para ambos. La wallet se persiste en el mismo documento, pero su débito todavía no participa en esa transacción; esa integración es la siguiente fase.
+La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerProgression` compromete conjuntamente el snapshot del personaje, el débito de la wallet y el estado temporal de combate en una sola escritura atómica, con compare-and-swap para los tres participantes.
 
 ## 5. Límites
 
-El documento compartido ya incluye saldo y revisión de Almas, pero todavía no incluye equipo, inventario, habilidades, energías runtime, heridas, efectos, compañeros, misiones, reputación, Nemesis ni mundo. `IGameSaveTransactionStore` ya compromete en una operación el cambio de atributos permanentes y el nuevo estado de recursos/combate; falta incorporar el coste de Almas y los demás participantes de progresión.
+El documento compartido ya incluye saldo y revisión de Almas, pero todavía no incluye equipo, inventario, habilidades, energías runtime, heridas, efectos, compañeros, misiones, reputación, Nemesis ni mundo. `IGameSaveTransactionStore` compromete en una operación el punto de atributo comprado, el débito de Almas y el nuevo estado de recursos/combate; los demás participantes de progresión siguen pendientes.
 
 El adaptador `JsonPlayerCharacterRepository` sigue disponible para contextos que quieran persistencia independiente por personaje. El host headless usa el almacén compartido.
 
 ## 6. Validación
 
-- Personaje y combatiente sobreviven juntos a una reconstrucción del runtime.
+- Personaje, wallet y combatiente sobreviven juntos a una reconstrucción del runtime.
 - La rehidratación de combate no reinicializa recursos ni revisión.
 - Las lecturas de personaje devuelven snapshots separados de la instancia interna.
 - La migración v5 → v7 conserva reloj y estado y añade colecciones vacías de personajes/wallets;
 - La migración v6 → v7 conserva los personajes existentes y añade una colección vacía de wallets;
-- Las wallets sobreviven a la reconstrucción del runtime y se cargan en orden determinista.
+- Las wallets sobreviven a la reconstrucción del runtime y se cargan en orden determinista;
+- Una compra de atributo persiste el débito de Almas junto con personaje y combate.

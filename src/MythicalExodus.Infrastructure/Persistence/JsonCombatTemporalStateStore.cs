@@ -188,21 +188,27 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         }
     }
 
-    public bool TryCommitPlayerCharacterAndCombatant(
+    public bool TryCommitPlayerProgression(
         PlayerCharacter expectedCharacter,
         PlayerCharacter updatedCharacter,
+        SoulWallet expectedWallet,
+        SoulWallet updatedWallet,
         CombatTemporalState expectedCombatant,
         CombatTemporalState updatedCombatant)
     {
         ArgumentNullException.ThrowIfNull(expectedCharacter);
         ArgumentNullException.ThrowIfNull(updatedCharacter);
+        ArgumentNullException.ThrowIfNull(expectedWallet);
+        ArgumentNullException.ThrowIfNull(updatedWallet);
         ArgumentNullException.ThrowIfNull(expectedCombatant);
         ArgumentNullException.ThrowIfNull(updatedCombatant);
 
         if (expectedCharacter.Id != updatedCharacter.Id ||
+            expectedWallet.PlayerId != expectedCharacter.Id ||
+            updatedWallet.PlayerId != expectedCharacter.Id ||
             expectedCombatant.EntityId != expectedCharacter.Id ||
             updatedCombatant.EntityId != expectedCharacter.Id)
-            throw new ArgumentException("A character/combatant transaction must preserve one shared entity identity.");
+            throw new ArgumentException("A progression transaction must preserve one shared player identity across character, wallet and combat state.");
 
         if (updatedCombatant.Revision != checked(expectedCombatant.Revision + 1))
             throw new ArgumentException("A character/combatant transaction must advance the combat revision exactly once.", nameof(updatedCombatant));
@@ -211,6 +217,13 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
             expectedCharacter.InitialAttributes != updatedCharacter.InitialAttributes ||
             expectedCharacter.IsActive != updatedCharacter.IsActive)
             throw new ArgumentException("A progression transaction cannot change class, the original attribute baseline, or lifecycle state.", nameof(updatedCharacter));
+
+        if (updatedCharacter.Level != expectedCharacter.Level + 1)
+            throw new ArgumentException("A paid progression transaction must purchase exactly one attribute point.", nameof(updatedCharacter));
+
+        if (updatedWallet.Revision != checked(expectedWallet.Revision + 1) ||
+            updatedWallet.Balance >= expectedWallet.Balance)
+            throw new ArgumentException("A progression transaction must debit the player's Soul wallet and advance its revision exactly once.", nameof(updatedWallet));
 
         foreach (var attribute in Enum.GetValues<CharacterAttribute>())
         {
@@ -224,6 +237,10 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
                 !HasSamePersistedCharacterState(currentCharacter, expectedCharacter))
                 return false;
 
+            if (!_soulWallets.TryGetValue(expectedWallet.PlayerId, out var currentWallet) ||
+                currentWallet != expectedWallet)
+                return false;
+
             if (!_states.TryGetValue(expectedCombatant.EntityId, out var currentCombatant) ||
                 currentCombatant.Revision != expectedCombatant.Revision)
                 return false;
@@ -231,6 +248,10 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
             var updatedPlayers = new Dictionary<EntityId, PlayerCharacter>(_playerCharacters)
             {
                 [updatedCharacter.Id] = ClonePlayerCharacter(updatedCharacter)
+            };
+            var updatedWallets = new Dictionary<EntityId, SoulWallet>(_soulWallets)
+            {
+                [updatedWallet.PlayerId] = updatedWallet
             };
             var updatedStates = new Dictionary<EntityId, CombatTemporalState>(_states)
             {
@@ -242,9 +263,11 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
                 _activeCombatants,
                 _currentInstant,
                 _ticksPerSecond,
-                playerCharacters: updatedPlayers);
+                playerCharacters: updatedPlayers,
+                soulWallets: updatedWallets);
 
             _playerCharacters[updatedCharacter.Id] = updatedPlayers[updatedCharacter.Id];
+            _soulWallets[updatedWallet.PlayerId] = updatedWallet;
             _states[updatedCombatant.EntityId] = updatedCombatant;
             return true;
         }

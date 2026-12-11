@@ -30,8 +30,8 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Tiempo de combate | Reloj lógico, recuperación de Postura y descarga de Deuda |
 | Persistencia de combate | JSON compartido, esquema v7, migraciones v1–v6 |
 | Persistencia de personaje | Identidad, clase, baseline, atributos actuales y ciclo de vida |
-| Wallet de Almas | Saldo inmutable, revisión y persistencia compartida v7; débito transaccional pendiente |
-| Transacción jugador+combate | Commit conjunto con compare-and-swap de ambos snapshots |
+| Wallet de Almas | Saldo inmutable, revisión, persistencia v7 y débito transaccional con progresión |
+| Transacción jugador+wallet+combate | Commit conjunto con compare-and-swap de los tres snapshots |
 | Catálogo de perfiles de combate | JSON versionado y validado; sin valores de balance codificados en la infraestructura |
 | Propiedad de datos | Catálogo único, guard runtime y pruebas de encapsulación/rutas actuales |
 | Modificadores | Descripciones inmutables y colección independiente; evaluación deliberadamente pendiente |
@@ -40,7 +40,7 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Movimiento y evasión espaciales | Pendientes |
 | Reservas runtime de Aura, Maná, Prana y energías superiores | Pendientes |
 | Guardado integral de todos los dominios y del mundo | Pendiente |
-| Débito de progresión | Integración de la wallet en la transacción de personaje+combate pendiente |
+| Débito de progresión | Integrado en PurchaseAttributePoint; el coste se recibe explícitamente |
 | Event Bus de producción y persistencia mundial | Pendientes |
 
 ## 3. Propiedad de datos y consistencia
@@ -53,7 +53,7 @@ El catálogo actual declara propietarios solo para datos que ya tienen dueño co
 
 El guard valida estas declaraciones en las rutas actuales del registro de combatientes, la actualización de perfil, la participación y la operación conjunta de personaje+combate. La operación de progresión conjunta solo debe cambiar atributos: clase, identidad, baseline inicial y ciclo de vida deben permanecer invariantes. Los nuevos dominios deben declarar su propietario cuando existan; no se asignan propietarios ficticios a inventario, equipo, habilidades, economía o mundo.
 
-La atomicidad actual de personaje+combate usa una sola escritura durable y revisiones esperadas. La wallet ya está persistida, pero su débito aún no forma parte de la transacción de progresión; equipo, inventario y otros dominios siguen pendientes. La atomicidad de impactos sigue siendo por impacto individual, no por lote global de paso.
+La atomicidad actual de personaje+combate usa una sola escritura durable y revisiones esperadas. La wallet y el débito se confirman junto con personaje y combate; equipo, inventario y otros dominios siguen pendientes. La atomicidad de impactos sigue siendo por impacto individual, no por lote global de paso.
 
 ## 4. Estadísticas y composición
 
@@ -70,7 +70,7 @@ Límites vigentes: el store es de una instancia/proceso; cada mutación reescrib
 ## 6. Orden de trabajo restante
 
 1. Completar las rutas de propiedad y pruebas de encapsulación cuando se incorporen nuevos dominios.
-2. Integrar el débito de la wallet en la transacción de progresión, sin modificar la curva aprobada.
+2. Implementar la política de coste aprobada y conectarla a PurchaseAttributePoint, sin modificar la curva aprobada.
 3. Añadir snapshots, persistencia y restauración de los dominios de personaje conforme existan (energías runtime, equipo, inventario, habilidades y efectos).
 4. Extender transacciones a operaciones compuestas concretas con participantes explícitos; no introducir una transacción global para todo el juego.
 5. Ampliar el catálogo versionado a los nuevos tipos de contenido cuando sus modelos estén definidos.
