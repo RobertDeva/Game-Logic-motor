@@ -44,7 +44,14 @@ public interface ICombatTemporalStateStore : ICombatantCombatStateSink
     /// already committed ImpactId is a successful no-op; stale revisions reject
     /// the entire batch without changing any combatant.
     /// </summary>
-    bool CommitImpactBatch(Guid impactId, IReadOnlyList<CombatantImpactStateMutation> mutations);
+    bool CommitImpactBatch(
+        Guid impactId,
+        IReadOnlyList<CombatantImpactStateMutation> mutations,
+        CombatImpactResolutionResult resolution);
+
+    IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox();
+
+    bool MarkImpactOutboxDelivered(Guid impactId);
 
     /// <summary>
     /// Commits a temporal update only if the stored revision still matches expectedState.
@@ -62,6 +69,7 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
     private readonly Dictionary<EntityId, CombatTemporalState> _states = [];
     private readonly HashSet<EntityId> _activeCombatants = [];
     private readonly HashSet<Guid> _committedImpactIds = [];
+    private readonly Dictionary<Guid, CombatImpactOutboxEntry> _pendingImpactOutbox = [];
     private SimulationInstant _currentInstant = SimulationInstant.Zero;
 
     public SimulationInstant CurrentInstant
@@ -180,11 +188,15 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
         }
     }
 
-    public bool CommitImpactBatch(Guid impactId, IReadOnlyList<CombatantImpactStateMutation> mutations)
+    public bool CommitImpactBatch(
+        Guid impactId,
+        IReadOnlyList<CombatantImpactStateMutation> mutations,
+        CombatImpactResolutionResult resolution)
     {
         if (impactId == Guid.Empty)
             throw new ArgumentException("An impact transaction requires a stable identifier.", nameof(impactId));
         ArgumentNullException.ThrowIfNull(mutations);
+        ArgumentNullException.ThrowIfNull(resolution);
         if (mutations.Any(mutation => mutation is null))
             throw new ArgumentException("An impact batch cannot contain null mutations.", nameof(mutations));
         if (mutations.Select(mutation => mutation.EntityId).Distinct().Count() != mutations.Count)
@@ -215,8 +227,26 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
             foreach (var update in updates)
                 _states[update.EntityId] = update;
             _committedImpactIds.Add(impactId);
+            _pendingImpactOutbox.Add(impactId, new CombatImpactOutboxEntry(
+                impactId,
+                resolution,
+                mutations.Select(mutation => new CombatantEligibilityUpdate(
+                    mutation.EntityId,
+                    mutation.MuertebenditaEligible)).ToArray()));
             return true;
         }
+    }
+
+    public IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox()
+    {
+        lock (_gate)
+            return Array.AsReadOnly(_pendingImpactOutbox.Values.OrderBy(entry => entry.ImpactId).ToArray());
+    }
+
+    public bool MarkImpactOutboxDelivered(Guid impactId)
+    {
+        lock (_gate)
+            return _pendingImpactOutbox.Remove(impactId);
     }
 
     public bool TryCommit(CombatTemporalState expectedState, CombatTemporalState updatedState)
