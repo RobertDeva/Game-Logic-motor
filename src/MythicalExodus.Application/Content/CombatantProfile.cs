@@ -1,3 +1,4 @@
+using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
