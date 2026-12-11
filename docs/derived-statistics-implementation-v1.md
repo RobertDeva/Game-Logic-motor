@@ -1,6 +1,6 @@
 # Implementación del calculador central de estadísticas derivadas v1.0
 
-**Estado:** calculador puro implementado; sus contratos están integrados con recursos de combate, defensa y Resonancia. La validación post-merge de PR #14 en .NET 8 completó Restore, Build y Tests (328/328 pruebas en esa validación). La integración de movilidad, carga, Artes, estados alterados y exploración sigue pendiente.
+**Estado:** calculador puro implementado; sus contratos están integrados con recursos de combate, defensa y Resonancia. La caché de proyecciones por entidad y el cálculo selectivo por dependencia están integrados en la composición de perfiles de combate. La validación post-merge de la primera fase arquitectónica completó Restore, Build y Tests (337/337 pruebas); la validación de la fase de caché está pendiente de CI.
 **Baseline de diseño:** [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md).
 **Matriz funcional:** [derived-statistics-authoritative-matrix.md](derived-statistics-authoritative-matrix.md).
 
@@ -97,7 +97,7 @@ Validación ejecutada mediante el pipeline .NET 8 del repositorio: Restore, Buil
 | Artes, efectos y exploración | Contratos disponibles; integración de sus consumidores pendiente |
 
 Siguientes tareas:
-1. Añadir revisiones de fuentes y caché de proyecciones con invalidación selectiva; el grafo de dependencias está implementado en la arquitectura v1.
+1. Conectar la actualización de atributos de un personaje ya adjunto con la caché y definir el cambio de máximos/valores actuales de recursos.
 2. Integrar reservas runtime de Aura, Maná, Prana y energías superiores sin regeneración pasiva.
 3. Conectar movilidad, carga, Artes, estados alterados y exploración a sus consumidores autorizados.
 4. Añadir pruebas de integración ampliadas para jugador, enemigos, élites y jefes con perfiles independientes.

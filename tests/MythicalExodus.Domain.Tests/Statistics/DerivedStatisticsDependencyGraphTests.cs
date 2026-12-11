@@ -45,4 +45,21 @@ public sealed class DerivedStatisticsDependencyGraphTests
 
         Assert.Equal(Enum.GetValues<DerivedStatisticId>().Length, graph.Outputs.Count);
     }
+    [Fact]
+    public void BasicEnergyChange_TransitivelyInvalidatesOnlyDependentFusedEnergies()
+    {
+        var attributes = new CharacterAttributes(20, 20, 20, 20, 20, 20, 20, 20);
+        var snapshot = new DerivedStatisticsCalculator().Calculate(attributes);
+        var graph = DerivedStatisticsDependencyGraph.Create(snapshot);
+
+        var affected = graph.GetAffectedOutputs([
+            DerivedStatisticsDependencyGraph.AttributeNode(CharacterAttribute.Strength)
+        ]);
+
+        Assert.Contains(DerivedStatisticsDependencyGraph.StatisticNode(DerivedStatisticId.MaximumAura), affected);
+        Assert.Contains(DerivedStatisticsDependencyGraph.StatisticNode(DerivedStatisticId.MaximumNaturalEnergy), affected);
+        Assert.Contains(DerivedStatisticsDependencyGraph.StatisticNode(DerivedStatisticId.MaximumAbyssalEnergy), affected);
+        Assert.DoesNotContain(DerivedStatisticsDependencyGraph.StatisticNode(DerivedStatisticId.MaximumAstralPower), affected);
+    }
+
 }

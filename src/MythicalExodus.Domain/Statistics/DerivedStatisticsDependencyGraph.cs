@@ -14,20 +14,36 @@ public static class DerivedStatisticsDependencyGraph
         ArgumentNullException.ThrowIfNull(snapshot);
 
         var rules = snapshot.Values.Values
-            .Where(value => value.Id != DerivedStatisticId.JumpHeight)
+            .Where(value => CalculationPrerequisites(value.Id).Count == 0)
             .OrderBy(value => value.Id)
             .Select(value => new DerivedDependencyRule(
                 StatisticNode(value.Id),
                 value.Contributions.Select(contribution => AttributeNode(contribution.Attribute))))
             .ToList();
 
-        // JumpHeight is calculated from JumpSpeed rather than directly from an attribute.
-        rules.Add(new DerivedDependencyRule(
-            StatisticNode(DerivedStatisticId.JumpHeight),
-            [StatisticNode(DerivedStatisticId.JumpSpeed)]));
+        foreach (var value in snapshot.Values.Values.Where(value => CalculationPrerequisites(value.Id).Count > 0))
+        {
+            rules.Add(new DerivedDependencyRule(
+                StatisticNode(value.Id),
+                CalculationPrerequisites(value.Id).Select(StatisticNode)));
+        }
 
         return new DerivedDependencyGraph(rules);
     }
+
+    public static IReadOnlyList<DerivedStatisticId> CalculationPrerequisites(DerivedStatisticId statistic) =>
+        statistic switch
+        {
+            DerivedStatisticId.MaximumNaturalEnergy =>
+                Array.AsReadOnly(new[] { DerivedStatisticId.MaximumAura, DerivedStatisticId.MaximumMana }),
+            DerivedStatisticId.MaximumAstralPower =>
+                Array.AsReadOnly(new[] { DerivedStatisticId.MaximumMana, DerivedStatisticId.MaximumPrana }),
+            DerivedStatisticId.MaximumAbyssalEnergy =>
+                Array.AsReadOnly(new[] { DerivedStatisticId.MaximumPrana, DerivedStatisticId.MaximumAura }),
+            DerivedStatisticId.JumpHeight =>
+                Array.AsReadOnly(new[] { DerivedStatisticId.JumpSpeed }),
+            _ => Array.Empty<DerivedStatisticId>()
+        };
 
     public static DependencyNodeId AttributeNode(CharacterAttribute attribute)
     {
