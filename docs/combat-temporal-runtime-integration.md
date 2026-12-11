@@ -61,30 +61,50 @@ El método:
 
 El llamador es responsable de construir el lote completo y mantener un orden determinista. `RetryTemporalPhase()` reintenta exclusivamente el pase temporal después de conflictos de revisión; nunca vuelve a resolver el lote anterior.
 
-## 5. Consumidores conectados
+## 5. Atomicidad de impactos y outbox
 
-La composición headless registra:
+Cada solicitud de impacto tiene un `ImpactId` estable. Si el llamador reintenta la misma solicitud, debe conservar ese identificador y las revisiones de estado con las que construyó los contextos.
 
-- `CombatantCombatStateConsumer` sobre el almacén JSON compartido, que persiste recursos, deuda y presión pendiente.
-- `MuertebenditaEligibilityConsumer` sobre un sink headless en memoria.
-- `CombatImpactEventConsumer` sobre un sink headless en memoria.
+Cada `CombatantImpactContext` incluye `StateRevision`, que debe corresponder a la revisión autoritativa leída del almacén. El sistema de personajes/runtime debe suministrar esa revisión; el valor predeterminado cero solo es válido para combatientes recién registrados.
 
-Los dos últimos sinks son adaptadores de observación para el host headless. No equivalen todavía al Event Bus persistente del mundo ni a un sistema de ejecución de Muertebendita.
+El coordinador reúne las mutaciones de todos los participantes afectados en un único `CombatantImpactStateBatchConsumerContract`. El almacén valida todas las revisiones antes de modificar nada y persiste en una sola sustitución atómica:
 
-## 6. Límites que permanecen abiertos
+- todos los recursos y valores de Deuda de Impacto de los participantes afectados;
+- el avance de revisión de cada participante;
+- el `ImpactId` ya comprometido, para que un reintento no aplique daño otra vez;
+- el evento de impacto y las actualizaciones de elegibilidad pendientes en la outbox.
+
+Si una revisión está obsoleta, se rechaza el lote completo. No se actualiza ni atacante ni defensor.
+
+La outbox se entrega después del commit. Si falla un consumidor, el mensaje permanece pendiente y `RetryImpactOutbox()` permite reintentar sin volver a aplicar el impacto. Las asignaciones de elegibilidad son repetibles. Todo sink de eventos de producción debe deduplicar por `ImpactId`, ya que puede recibir de nuevo un evento aceptado antes de que se confirme su acuse.
+
+El esquema JSON actual es v5 y conserva lectura de los esquemas 1–4. La outbox, los identificadores comprometidos y los estados de ambos participantes comparten el mismo documento y la misma operación de reemplazo atómico.
+
+Los sinks de memoria del host headless son adaptadores de prueba/observación; no sustituyen al Event Bus del mundo. Un Event Bus de producción debe ofrecer idempotencia duradera por `ImpactId`.
+
+## 6. Consumidores conectados
+
+Cuando el sink de estado es `ICombatTemporalStateStore`, se registra un único consumidor de lote. Este realiza el commit de todos los participantes y luego despacha la outbox a:
+
+- `IMuertebenditaEligibilitySink`, para actualizar la disponibilidad de ejecución;
+- `ICombatImpactEventSink`, para entregar el resultado auditable del impacto.
+
+Cuando se usa un sink de estado no temporal, se conserva la ruta de consumidores individuales de referencia. Esa ruta no ofrece la garantía transaccional multi-combatiente del almacén temporal.
+
+## 7. Límites que permanecen abiertos
 
 1. **No hay scheduler de acciones ni bucle continuo de juego.** `Program.cs` inicializa el host y muestra el estado restaurado; un sistema anfitrión debe invocar `AdvanceAndProcess` con cada paso y su lote de impactos.
-2. **No hay creación de combatientes de contenido real.** El host exige que el sistema de personajes proporcione identidad, recursos y estadísticas derivadas correctas.
-3. **No existe transacción global del lote.** Si se publican varios impactos y una resolución posterior falla, los impactos anteriores ya pueden estar persistidos. Tampoco existe rollback/outbox/idempotencia entre atacante y defensor. Esta sigue siendo la fase independiente de atomicidad.
+2. **No hay creación de combatientes de contenido real.** El host exige que el sistema de personajes proporcione identidad, recursos, estadísticas derivadas y `StateRevision` autoritativos.
+3. **La atomicidad es por impacto, no por lote completo.** Si se resuelven varios impactos y una resolución posterior falla, los impactos anteriores ya están comprometidos. El llamador debe conservar el orden determinista y reanudar desde el siguiente impacto pendiente.
 4. **El adaptador JSON coordina una sola instancia del proceso.** No ofrece bloqueo entre procesos ni entre varias instancias del store; cada mutación reescribe el documento completo. Es una implementación durable de referencia, no la solución final de persistencia para un mundo de gran escala.
 5. **Falta validación con contenido real** de jugador, enemigos normales, élites, jefes y colosos, incluidos encuentros con varios impactos en un mismo tick y cargas durante encuentros.
 
-## 7. Criterio de cierre de la integración temporal
+## 8. Criterio de cierre de la integración temporal
 
-La composición y el checkpoint del host ya están implementados y cubiertos por pruebas. La fase se cerrará por completo cuando:
+La composición, el checkpoint del host, el commit atómico por impacto y la outbox durable están implementados y cubiertos por pruebas. La integración temporal se cerrará por completo cuando:
 
 - el scheduler real del juego invoque el host una vez por paso lógico;
-- los sistemas de personajes registren, activen y desactiven combatientes con datos derivados autoritativos;
+- los sistemas de personajes registren, activen y desactiven combatientes con datos derivados y revisiones autoritativas;
 - los lotes de impactos provengan del sistema real de acciones;
-- las pruebas end-to-end cubran todos los perfiles de combate y guardado/carga durante encuentros;
-- la atomicidad de impactos esté resuelta por el mecanismo transaccional/outbox que corresponda.
+- los sinks de producción implementen deduplicación duradera por `ImpactId`;
+- las pruebas end-to-end cubran todos los perfiles de combate y guardado/carga durante encuentros.
