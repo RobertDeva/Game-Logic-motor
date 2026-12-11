@@ -1,6 +1,6 @@
 # Persistencia de la wallet de Almas — v1.0
 
-**Estado:** agregado de dominio inmutable, repositorio y persistencia JSON v7 implementados.
+**Estado:** agregado de dominio inmutable, repositorio y persistencia JSON v8 implementados.
 
 ## 1. Propiedad
 
@@ -12,7 +12,7 @@ SoulWallet conserva PlayerId, Balance y Revision. El saldo y la revisión son va
 
 ## 3. Persistencia
 
-JsonCombatTemporalStateStore implementa ISoulWalletRepository como parte del documento compartido. El esquema pasa de v6 a v7 e incorpora SoulWallets, ordenadas de forma determinista por PlayerId.
+JsonCombatTemporalStateStore implementa ISoulWalletRepository como parte del documento compartido. El esquema pasa de v7 a v8 e incorpora PlayerEnergyStates, conservando SoulWallets, ordenadas de forma determinista por PlayerId.
 
 Los documentos v1–v6 se siguen aceptando. Como esos esquemas no contenían wallets, se restauran con una colección vacía. La primera mutación posterior los escribe en v7 conservando personajes, combatientes, reloj, impactos comprometidos y outbox.
 
