@@ -85,7 +85,7 @@ El catálogo de propiedad sigue siendo un manifiesto arquitectónico, pero `Data
 
 1. Conectar propiedad a límites de escritura y repositorios de los dominios existentes.
 2. Incorporar saldo/coste de Almas al caso de progresión y a la transacción atómica, respetando la curva aprobada sin recalibrarla.
-3. Extender el sistema de modificadores, que ya compone operaciones explícitas y ordenadas sobre estadísticas derivadas (PR #23), con duración/stacking solo cuando se aprueben esas reglas.
+3. Aprobar política de composición de modificadores. El modelo de descripciones y su colección independiente existen (PR #23); no hay evaluador ni reglas de stacking hasta que se definan funcionalmente.
 4. Extender snapshots y persistencia a los dominios de personaje que ya existan: energías, habilidades, inventario, equipo y efectos.
 5. Extender el coordinador transaccional a todos los participantes de una operación compuesta, sin imponer una transacción global a todo el juego.
 6. Extender el catálogo versionado de contenido, que ya valida perfiles de entrada al combate (PR #21), a armas, equipo, habilidades, efectos y demás tipos de contenido cuando sus modelos existan.

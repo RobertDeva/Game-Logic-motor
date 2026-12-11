@@ -1,52 +1,42 @@
 # Modificadores independientes de atributos — v1.0
 
-**Estado:** modelo inmutable y composición de estadísticas derivadas integrados en la entrada de combate. No se han añadido modificadores de balance a perfiles reales.
+**Estado:** modelo inmutable de modificadores y colección por definición de combatiente implementados. La evaluación y composición siguen deliberadamente pendientes hasta que se aprueben las reglas funcionales.
 
 ## 1. Separación de fuentes
 
-`CharacterAttributes` continúa siendo la fuente de atributos permanentes. `DerivedStatisticsCalculator` produce el snapshot base puro. `StatModifierSet` contiene ajustes separados procedentes de fuentes como equipo, efectos o contenido.
+`CharacterAttributes` continúa siendo la fuente de atributos permanentes. `DerivedStatisticsCalculator` produce el snapshot base puro. `StatModifier` describe un ajuste separado, con identidad, fuente, estadística objetivo, operación declarada y magnitud.
 
-Los modificadores no escriben en `PlayerCharacter.Attributes` ni alteran el snapshot base. Se aplican después de recuperar el snapshot desde `DerivedStatisticsProjectionCache`; por tanto, un cambio de modificadores no fuerza a recalcular las fórmulas base de los ocho atributos.
+`StatModifierSet` permite agrupar descripciones inmutables sin modificar atributos ni valores derivados. `CombatantDefinition` puede transportar el conjunto recibido desde sus sistemas propietarios. El registro de combatientes no evalúa los modificadores ni altera los contratos estadísticos por ellos.
 
-## 2. Modelo
+## 2. Contratos existentes
 
-Cada `StatModifier` declara:
+- `StatId` identifica una estadística por nombre estable.
+- `StatValue` conserva valores base y efectivos sin calcular uno a partir del otro.
+- `StatModifierOperation` declara el vocabulario inicial: plana, porcentaje aditivo, multiplicador y sustitución.
+- `StatModifier` conserva ID, fuente, objetivo, operación y valor.
+- `StatModifierSet` rechaza IDs duplicados y ofrece orden de almacenamiento determinista por identidad.
 
-- ID estable del modificador;
-- ID de su fuente;
-- estadística derivada objetivo;
-- operación;
-- magnitud;
-- orden explícito.
+El orden de almacenamiento no es un orden de evaluación. Las operaciones son etiquetas declarativas, no una política matemática ya aprobada.
 
-Operaciones disponibles:
+## 3. Decisiones no implementadas
 
-| Operación | Resultado |
-|---|---|
-| `AddFlat` | valor actual + magnitud |
-| `AddPercentage` | valor actual + (valor actual × magnitud) |
-| `Multiply` | valor actual × magnitud |
-| `Override` | magnitud como nuevo valor |
+No se decide todavía:
 
-En `AddPercentage`, `0.10` representa +10 %. Las operaciones se ejecutan secuencialmente por orden ascendente; empates se resuelven por ID ordinal. El orden es parte del dato suministrado por el propietario de los modificadores.
+- el orden de aplicación de operaciones;
+- si porcentajes se suman entre sí o se aplican secuencialmente;
+- si varios modificadores se acumulan, excluyen, sustituyen o limitan;
+- cómo se resuelven varios modificadores Override;
+- caps mínimos/máximos;
+- redondeo intermedio o final;
+- prioridad, stacking groups o procedencia compuesta;
+- duración, expiración, activación, pausa o eliminación.
 
-## 3. Política deliberadamente explícita
+El documento [statistics-and-modifiers-foundation.md](statistics-and-modifiers-foundation.md) establece expresamente que no debe escribirse un evaluador hasta que estas reglas estén respaldadas por el diseño funcional. Esta entrega respeta esa restricción.
 
-No se introducen grupos de acumulación, límites máximos/mínimos, redondeo, prioridades implícitas, duración ni reglas de eliminación. El sistema propietario debe construir el conjunto de modificadores y su orden. Los efectos temporales futuros podrán retirar sus modificadores cuando expiren; el scheduler/efectos todavía no se implementa aquí.
+## 4. Integración actual
 
-No se cambian fórmulas de estadísticas base ni valores de balance.
+`CombatantDefinition` acepta un `StatModifierSet` opcional para transportar los datos de sus propietarios. `CombatantRegistrationService` continúa proyectando únicamente el snapshot base del calculador. La colección no se persiste en el estado temporal de combate: el sistema propietario debe reconstruir la definición y sus modificadores al rehidratar.
 
-## 4. Integración
+## 5. Siguiente decisión
 
-`CombatantDefinition` acepta un `StatModifierSet` opcional. `CombatantRegistrationService`:
-
-1. obtiene el snapshot base de la caché selectiva;
-2. compone los modificadores explícitos;
-3. proyecta el resultado a los contratos de consumidores;
-4. construye los recursos con los máximos efectivos.
-
-La rehidratación debe recibir la misma definición y conjunto de modificadores desde sus propietarios. Los modificadores no se duplican dentro del estado temporal de combate.
-
-## 5. Trazabilidad y pruebas
-
-Cada estadística modificada conserva el valor base, el valor final y la secuencia de aplicaciones con entrada/salida por modificador. Las pruebas cubren orden determinista, operaciones, valores no modificados, rechazo de IDs duplicados y la integración con máximos de recursos sin alterar atributos permanentes.
+Antes de implementar el evaluador deben aprobarse orden, stacking, porcentajes, sustituciones, límites y redondeo. Después se podrá añadir un compositor separado que conserve el snapshot base y produzca una proyección efectiva trazable, sin mutar `CharacterAttributes`.

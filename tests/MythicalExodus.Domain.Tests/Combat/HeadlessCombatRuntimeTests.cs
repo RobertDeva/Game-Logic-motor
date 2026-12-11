@@ -321,23 +321,20 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
-    public void CombatantModifiersChangeDerivedCombatContractsWithoutChangingPrimaryAttributes()
+    public void CombatantDefinitionRetainsModifierDescriptionsWithoutApplyingUnapprovedRules()
     {
         var path = CreateTemporaryPath();
         try
         {
             var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             var attributes = new CharacterAttributes(10, 11, 12, 13, 14, 15, 16, 17);
-            var baseSnapshot = new DerivedStatisticsCalculator().Calculate(attributes);
-            var modifiers = new StatModifierSet([
-                new StatModifier(
-                    new ContentId("modifier.vitality-bonus"),
-                    new ContentId("equipment.test-armor"),
-                    DerivedStatisticId.MaximumVitality,
-                    StatModifierOperation.AddFlat,
-                    75m,
-                    order: 10)
-            ]);
+            var modifier = new StatModifier(
+                EntityId.New(),
+                EntityId.New(),
+                new StatId("MaximumVitality"),
+                StatModifierOperation.Flat,
+                75m);
+            var modifiers = new StatModifierSet([modifier]);
             var definition = new CombatantDefinition(
                 EntityId.New(),
                 CombatantRole.Enemy,
@@ -345,16 +342,16 @@ public sealed class HeadlessCombatRuntimeTests
                 100m,
                 2m,
                 modifiers: modifiers);
+            var baseSnapshot = new DerivedStatisticsCalculator().Calculate(attributes);
 
             runtime.RegisterCombatant(definition);
 
             var state = Assert.Single(runtime.AllCombatants);
-            var expectedMaximum = baseSnapshot.Get(DerivedStatisticId.MaximumVitality) + 75m;
-            Assert.Equal(expectedMaximum, state.ResourceStatistics.MaximumVitality.Value);
-            Assert.Equal(expectedMaximum, state.Resources.Vitality.CurrentBar!.Maximum);
-            Assert.Equal(attributes, definition.Attributes);
+            Assert.Same(modifiers, definition.Modifiers);
+            Assert.Single(definition.Modifiers.Modifiers);
             Assert.Equal(baseSnapshot.Get(DerivedStatisticId.MaximumVitality),
-                new DerivedStatisticsCalculator().Calculate(attributes).Get(DerivedStatisticId.MaximumVitality));
+                state.ResourceStatistics.MaximumVitality.Value);
+            Assert.Equal(attributes, definition.Attributes);
         }
         finally
         {
