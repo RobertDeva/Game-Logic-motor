@@ -196,6 +196,9 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         ArgumentNullException.ThrowIfNull(energyState);
         lock (_gate)
         {
+            if (_playerEnergyStates.ContainsKey(energyState.PlayerId))
+                throw new InvalidOperationException("An authoritative energy state already exists. Use TryUpdateEnergyState for revision-checked transitions.");
+
             var updated = new Dictionary<EntityId, PlayerEnergyState>(_playerEnergyStates)
             {
                 [energyState.PlayerId] = energyState
