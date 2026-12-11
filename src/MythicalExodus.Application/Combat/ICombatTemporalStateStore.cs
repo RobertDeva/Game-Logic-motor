@@ -114,6 +114,9 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
             if (!_states.TryGetValue(entityId, out var current))
                 throw new KeyNotFoundException($"Combatant '{entityId}' is not registered in the temporal state store.");
 
+            if (isActive && currentInstant.Tick < current.LastProcessedAt.Tick)
+                throw new InvalidOperationException("A combatant cannot be reactivated before its last processed instant.");
+
             var wasActive = _activeCombatants.Contains(entityId);
             if (wasActive == isActive)
                 return;
