@@ -176,7 +176,7 @@ public sealed class JsonCombatTemporalStateStoreTests
                     defenderResources.Value, 0.1m, 40m, false)
             };
 
-            Assert.False(store.CommitImpactBatch(Guid.NewGuid(), staleBatch));
+            Assert.False(store.CommitImpactBatch(Guid.NewGuid(), staleBatch, CreateImpactResolution(attacker.Resources)));
             var currentAttacker = Assert.Single(store.GetAllCombatants().Where(x => x.EntityId == attacker.EntityId));
             var currentDefender = Assert.Single(store.GetAllCombatants().Where(x => x.EntityId == defender.EntityId));
             Assert.Equal(attacker.Resources.Posture, currentAttacker.Resources.Posture);
@@ -217,13 +217,13 @@ public sealed class JsonCombatTemporalStateStoreTests
                     defenderResources.Value, 0.1m, 40m, true)
             };
 
-            Assert.True(store.CommitImpactBatch(impactId, batch));
+            Assert.True(store.CommitImpactBatch(impactId, batch, CreateImpactResolution(defender.Resources)));
             Assert.True(store.CommitImpactBatch(impactId, new[]
             {
                 new CombatantImpactStateMutation(
                     attacker.EntityId, CombatantRole.Player, 1,
                     attacker.Resources, 0.9m, 0m, false)
-            }));
+            }, CreateImpactResolution(defender.Resources)));
 
             var reloaded = new JsonCombatTemporalStateStore(path);
             var restoredAttacker = Assert.Single(reloaded.GetAllCombatants().Where(x => x.EntityId == attacker.EntityId));
@@ -259,6 +259,29 @@ public sealed class JsonCombatTemporalStateStoreTests
         {
             DeleteTemporaryDirectory(path);
         }
+    }
+
+    private static CombatImpactResolutionResult CreateImpactResolution(CombatantResourceState state)
+    {
+        var offense = new OffensiveDamageCalculationResult([
+            new OffensiveDamageComponentResult("test", 1m, 1m, 1m, 1m, 1m, 1m, 1m, 1m)
+        ]);
+        var impact = new CombatImpactResult(state, 0m, 0m, 0m, 0, EntityId.New());
+        return new CombatImpactResolutionResult(
+            offense,
+            Array.Empty<EnergyAffinityResult>(),
+            null,
+            null,
+            impact,
+            null,
+            0m,
+            0m,
+            false,
+            0m,
+            0m,
+            0m,
+            0m,
+            0m);
     }
 
     private static CombatTemporalState CreateTemporalUpdate(
