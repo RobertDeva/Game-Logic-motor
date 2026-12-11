@@ -48,7 +48,7 @@ dotnet test --no-build
 
 - [Almacén compartido de guardado v1.0](docs/shared-game-save-store-v1.md): documento JSON v7 que conserva personajes, wallets de Almas y estado temporal de combate.
 
-- [Transacción atómica de personaje y combate v1.0](docs/atomic-character-combat-transactions-v1.md): commit conjunto con control de revisión y transición explícita de recursos.
+- [Transacción atómica de progresión, wallet y combate v1.0](docs/atomic-character-combat-transactions-v1.md): commit conjunto de atributo, débito de Almas y recursos con control de revisión.
 
 - [Catálogo versionado de perfiles de combatientes v1.0](docs/versioned-combatant-content-catalog-v1.md): perfiles inmutables JSON para enemigos/jefes y validación de contenido sin fijar balance.
 

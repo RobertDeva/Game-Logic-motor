@@ -28,7 +28,7 @@ Por tanto, cada incremento permanente de un atributo aumenta el nivel exactament
 
 TryIncreaseAttribute aplica un único punto permanente y devuelve el nuevo nivel o un error tipado. Rechaza atributos desconocidos y atributos que ya alcanzaron 99.
 
-Esta operación **no cobra Almas**. La capa de aplicación ya puede coordinar el incremento con la actualización de estadísticas/recursos de combate mediante `UpdatePlayerAndCombatant`, que confirma ambos dominios en una sola transacción. El saldo y coste de Almas aún no tienen un dominio implementado y deben incorporarse a esa misma transacción cuando se construya la progresión económica. No debe permitirse que el personaje gane un punto si el gasto no puede confirmarse, ni que se pierdan Almas si el incremento falla.
+Esta operación **no cobra Almas**. La capa de aplicación coordina la compra mediante `PurchaseAttributePoint`: recibe el coste explícito, genera un nuevo snapshot de wallet con `SoulWallet.TryDebit` y confirma personaje, wallet y recursos de combate mediante una única transacción. La política que calcula el coste se mantiene separada de este caso de uso. No debe permitirse que el personaje gane un punto si el gasto no puede confirmarse, ni que se pierdan Almas si el incremento falla.
 
 ## 4. Persistencia
 

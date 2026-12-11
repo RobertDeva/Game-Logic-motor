@@ -1,45 +1,48 @@
-# Transacción atómica de personaje y combate — v1.0
+# Transacción atómica de progresión, wallet y combate — v1.0
 
-**Estado:** implementada en `IGameSaveTransactionStore` y validada mediante CI .NET 8 (357/357 pruebas).
+**Estado:** la transacción de progresión confirma personaje, wallet de Almas y estado de combate en una única escritura del documento compartido v7.
 
 ## 1. Propósito
 
 Una operación de progresión puede cambiar simultáneamente:
 
-- atributos permanentes del `PlayerCharacter`;
+- un punto de atributo permanente del `PlayerCharacter`;
+- el débito correspondiente de la wallet de Almas;
 - máximos derivados y estado actual de recursos del combatiente;
 - contratos derivados que se consumen al resolver impactos.
 
-No debe persistirse primero el personaje y después el combate, porque una interrupción dejaría ambos dominios en versiones incompatibles.
+No debe persistirse primero el personaje, después la wallet y finalmente el combate, porque una interrupción dejaría los tres dominios en versiones incompatibles.
 
 ## 2. Contrato de transacción
 
-`IGameSaveTransactionStore.TryCommitPlayerCharacterAndCombatant` recibe snapshots esperados y actualizados de ambos dominios. `JsonCombatTemporalStateStore` implementa la operación con una única escritura atómica del documento v7.
+`IGameSaveTransactionStore.TryCommitPlayerProgression` recibe snapshots esperados y actualizados de personaje, wallet y combatiente. `JsonCombatTemporalStateStore` implementa la operación con una única escritura atómica del documento v7.
 
 La operación valida:
 
-1. una misma identidad para personaje y combatiente;
+1. una misma identidad para personaje, wallet y combatiente;
 2. que clase, baseline inicial y ciclo de vida del personaje no cambien;
-3. que ningún atributo permanente disminuya;
-4. que la revisión del estado de combate avance exactamente una vez;
-5. que el snapshot esperado del personaje siga siendo el almacenado;
-6. que la revisión de combate esperada siga vigente.
+3. que el personaje aumente exactamente un nivel mediante un único punto de atributo;
+4. que la wallet pertenezca al mismo jugador, reduzca el saldo y avance su revisión exactamente una vez;
+5. que la revisión del estado de combate avance exactamente una vez;
+6. que los tres snapshots esperados sigan siendo los almacenados.
 
-Si cualquiera de los dos snapshots está obsoleto, devuelve `false` y no persiste ninguno de los cambios.
+Si cualquiera de los tres snapshots está obsoleto, devuelve `false` y no persiste ninguno de los cambios.
 
 ## 3. Coordinación de aplicación
 
-`CombatantRegistrationService.UpdatePlayerAndCombatant`:
+`CombatantRegistrationService.PurchaseAttributePoint`:
 
 - valida que la definición corresponda al jugador actualizado;
+- valida que la wallet pertenezca al jugador y calcula un débito inmutable usando el coste explícito recibido;
+- rechaza saldo insuficiente antes de intentar el commit;
 - recalcula solo las estadísticas afectadas mediante la caché selectiva;
 - exige que el llamador suministre el nuevo `CombatantResourceState` con identificadores y máximos compatibles;
 - conserva Deuda de Impacto y tiempo lógico;
 - crea la siguiente revisión;
-- compromete personaje y combate mediante el puerto transaccional;
+- compromete personaje, wallet y combate mediante el puerto transaccional;
 - actualiza la composición en memoria solo después del commit exitoso.
 
-`HeadlessCombatRuntime.UpdatePlayerAndCombatant` expone este caso de uso.
+`HeadlessCombatRuntime.PurchaseAttributePoint` expone este caso de uso.
 
 ## 4. Política de recursos
 
@@ -49,13 +52,15 @@ No se permite cambiar clase, baseline, ciclo de vida ni política de Deuda media
 
 ## 5. Límites
 
-La wallet de Almas ya se persiste en el documento compartido v7, pero su débito todavía no participa en esta transacción. Tampoco se incluyen inventario, equipo, habilidades ni otros dominios. Cuando exista el dominio de progresión económica, su saldo y gasto deberán incorporarse al mismo límite transaccional para que un nivel no pueda concederse sin cobrar su coste ni cobrarse sin concederlo.
+La política que calcula el coste de cada nivel se mantiene separada y debe entregar un coste explícito a esta operación. Esta transacción no decide la curva ni el balance. Tampoco incluye inventario, equipo, habilidades ni otros dominios.
 
 La implementación durable sigue siendo single-process/single-instance. La coordinación entre procesos requiere un mecanismo de almacenamiento con compare-and-swap distribuido.
 
 ## 6. Pruebas
 
-- Commit exitoso de atributos y recursos en una sola operación.
+- Commit exitoso de un punto de atributo, débito de Almas y transición de recursos en una sola operación.
+- Rechazo por saldo insuficiente sin mutar ninguno de los tres dominios.
+- Rechazo de una wallet obsoleta sin commit parcial.
 - Persistencia y restauración de ambos dominios.
 - Rechazo de reintento con snapshot obsoleto.
 - Ausencia de commit parcial cuando el personaje ya cambió.
