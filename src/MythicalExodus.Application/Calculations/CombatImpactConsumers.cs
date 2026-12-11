@@ -63,17 +63,25 @@ public sealed class CombatantImpactStateBatchConsumer
     : ICalculationConsumer<CombatantImpactStateBatchConsumerContract>
 {
     private readonly ICombatTemporalStateStore _store;
+    private readonly CombatImpactOutboxDispatcher _outboxDispatcher;
 
-    public CombatantImpactStateBatchConsumer(ICombatTemporalStateStore store) =>
+    public CombatantImpactStateBatchConsumer(
+        ICombatTemporalStateStore store,
+        IMuertebenditaEligibilitySink eligibilitySink,
+        ICombatImpactEventSink eventSink)
+    {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _outboxDispatcher = new CombatImpactOutboxDispatcher(store, eligibilitySink, eventSink);
+    }
 
     public string ConsumerId => "combatant.authoritative-impact-batch";
 
     public void Consume(CombatantImpactStateBatchConsumerContract contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        if (!_store.CommitImpactBatch(contract.ImpactId, contract.Mutations))
+        if (!_store.CommitImpactBatch(contract.ImpactId, contract.Mutations, contract.Resolution))
             throw new CombatImpactCommitConflictException(contract.ImpactId);
+        _outboxDispatcher.DispatchPending();
     }
 }
 
@@ -108,7 +116,8 @@ public sealed class MuertebenditaEligibilityConsumer
 /// <summary>Port to the domain-event or combat-event publication mechanism.</summary>
 public interface ICombatImpactEventSink
 {
-    void Publish(CombatImpactResolutionResult impact);
+    /// <summary>Must be idempotent: repeated delivery of the same ImpactId cannot duplicate effects.</summary>
+    void Publish(Guid impactId, CombatImpactResolutionResult impact);
 }
 
 /// <summary>
@@ -128,7 +137,7 @@ public sealed class CombatImpactEventConsumer
     public void Consume(CombatImpactResolvedConsumerContract contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        _sink.Publish(contract.Resolution);
+        _sink.Publish(contract.ImpactId, contract.Resolution);
     }
 }
 
@@ -153,20 +162,19 @@ public static class CombatImpactConsumerRegistration
         {
             coordinator.RegisterConsumer(
                 CombatImpactResolutionCoordinator.CombatantStateBatchProducerId,
-                new CombatantImpactStateBatchConsumer(temporalStore));
+                new CombatantImpactStateBatchConsumer(temporalStore, eligibilitySink, eventSink));
         }
         else
         {
             coordinator.RegisterConsumer(
                 CombatImpactResolutionCoordinator.CombatantStateProducerId,
                 new CombatantCombatStateConsumer(stateSink));
+            coordinator.RegisterConsumer(
+                CombatImpactResolutionCoordinator.CombatantStateProducerId,
+                new MuertebenditaEligibilityConsumer(eligibilitySink));
+            coordinator.RegisterConsumer(
+                CombatImpactResolutionCoordinator.ResolvedImpactProducerId,
+                new CombatImpactEventConsumer(eventSink));
         }
-
-        coordinator.RegisterConsumer(
-            CombatImpactResolutionCoordinator.CombatantStateProducerId,
-            new MuertebenditaEligibilityConsumer(eligibilitySink));
-        coordinator.RegisterConsumer(
-            CombatImpactResolutionCoordinator.ResolvedImpactProducerId,
-            new CombatImpactEventConsumer(eventSink));
     }
 }
