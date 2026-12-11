@@ -14,7 +14,7 @@ No debe persistirse primero el personaje y después el combate, porque una inter
 
 ## 2. Contrato de transacción
 
-`IGameSaveTransactionStore.TryCommitPlayerCharacterAndCombatant` recibe snapshots esperados y actualizados de ambos dominios. `JsonCombatTemporalStateStore` implementa la operación con una única escritura atómica del documento v6.
+`IGameSaveTransactionStore.TryCommitPlayerCharacterAndCombatant` recibe snapshots esperados y actualizados de ambos dominios. `JsonCombatTemporalStateStore` implementa la operación con una única escritura atómica del documento v7.
 
 La operación valida:
 
@@ -49,7 +49,7 @@ No se permite cambiar clase, baseline, ciclo de vida ni política de Deuda media
 
 ## 5. Límites
 
-La transacción todavía no incluye el coste de Almas, inventario, equipo, habilidades ni otros dominios. Cuando exista el dominio de progresión económica, su saldo y gasto deberán incorporarse al mismo límite transaccional para que un nivel no pueda concederse sin cobrar su coste ni cobrarse sin concederlo.
+La wallet de Almas ya se persiste en el documento compartido v7, pero su débito todavía no participa en esta transacción. Tampoco se incluyen inventario, equipo, habilidades ni otros dominios. Cuando exista el dominio de progresión económica, su saldo y gasto deberán incorporarse al mismo límite transaccional para que un nivel no pueda concederse sin cobrar su coste ni cobrarse sin concederlo.
 
 La implementación durable sigue siendo single-process/single-instance. La coordinación entre procesos requiere un mecanismo de almacenamiento con compare-and-swap distribuido.
 

@@ -1,17 +1,18 @@
 # Almacén compartido de guardado — v1.0
 
-**Estado:** `JsonCombatTemporalStateStore` implementa el documento de guardado compartido y la transacción personaje+combate; PR #20 validada por CI .NET 8 (357/357 pruebas). No es todavía un guardado completo del mundo.
+**Estado:** `JsonCombatTemporalStateStore` implementa el documento de guardado compartido v7, la persistencia de wallets de Almas y la transacción personaje+combate. No es todavía un guardado completo del mundo.
 
 ## 1. Composición
 
 `HeadlessCombatRuntime` construye una sola instancia de `JsonCombatTemporalStateStore` y la utiliza mediante dos puertos:
 
 - `ICombatTemporalStateStore` para recursos, Deuda de Impacto, reloj lógico, revisiones y outbox;
-- `IPlayerCharacterRepository` para identidad, clase, baseline, atributos permanentes y ciclo de vida.
+- `IPlayerCharacterRepository` para identidad, clase, baseline, atributos permanentes y ciclo de vida;
+- `ISoulWalletRepository` para el saldo y la revisión de la wallet de Almas.
 
-El runtime expone el segundo puerto como `PlayerCharacters`. Ambos dominios conservan sus propietarios y contratos; comparten el documento durable, no el modelo de dominio.
+El runtime expone los puertos como `PlayerCharacters` y `SoulWallets`. Cada dominio conserva sus propietarios y contratos; comparten el documento durable, no el modelo de dominio.
 
-## 2. Esquema v6
+## 2. Esquema v7
 
 El documento contiene:
 
@@ -19,25 +20,26 @@ El documento contiene:
 - tick lógico y tasa de ticks;
 - combatientes y sus recursos/estadísticas temporales;
 - IDs de impactos comprometidos y outbox pendiente;
-- personajes jugadores con identidad, clase, ciclo de vida, baseline y atributos actuales.
+- personajes jugadores con identidad, clase, ciclo de vida, baseline y atributos actuales;
+- wallets de Almas por jugador, con saldo Int64 y revisión.
 
 Las colecciones se serializan en orden determinista. Los personajes se clonan al guardar y al cargar, por lo que el repositorio no expone una referencia mutable interna.
 
 ## 3. Migración
 
-El cargador acepta los esquemas de combate v1, v2, v3, v4 y v5 existentes. Los documentos anteriores no contienen personajes y se interpretan con una colección de personajes vacía. La primera mutación posterior los escribe con el esquema v6 y el campo `PlayerCharacters`.
+El cargador acepta los esquemas v1 a v6 existentes. Los documentos v1–v5 se interpretan sin personajes ni wallets; los documentos v6 conservan personajes y se interpretan con una colección de wallets vacía. La primera mutación posterior los escribe con el esquema v7 y los campos `PlayerCharacters` y `SoulWallets`.
 
-No se descartan los campos anteriores de reloj, estado, IDs comprometidos ni outbox. Las migraciones existentes de v1–v5 se conservan.
+No se descartan los campos anteriores de reloj, estado, IDs comprometidos, outbox ni personajes. Las migraciones existentes de v1–v6 se conservan.
 
 ## 4. Atomicidad y concurrencia
 
 Cada mutación escribe el documento completo a un archivo temporal del mismo directorio, fuerza el contenido al disco y reemplaza atómicamente el destino. Por tanto, una escritura de personaje no deja el archivo con el estado de combate truncado, y una escritura de combate conserva los personajes ya guardados.
 
-La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerCharacterAndCombatant` ya compromete conjuntamente el snapshot del personaje y el estado temporal de combate en una sola escritura atómica, con compare-and-swap para ambos. Esto no incluye todavía el coste de Almas ni otros dominios; ver [atomic-character-combat-transactions-v1.md](atomic-character-combat-transactions-v1.md).
+La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerCharacterAndCombatant` compromete conjuntamente el snapshot del personaje y el estado temporal de combate en una sola escritura atómica, con compare-and-swap para ambos. La wallet se persiste en el mismo documento, pero su débito todavía no participa en esa transacción; esa integración es la siguiente fase.
 
 ## 5. Límites
 
-El documento compartido no incluye todavía saldo de Almas, equipo, inventario, habilidades, energías runtime, heridas, efectos, compañeros, misiones, reputación, Nemesis ni mundo. `IGameSaveTransactionStore` ya compromete en una operación el cambio de atributos permanentes y el nuevo estado de recursos/combate; falta incorporar el coste de Almas y los demás participantes de progresión.
+El documento compartido ya incluye saldo y revisión de Almas, pero todavía no incluye equipo, inventario, habilidades, energías runtime, heridas, efectos, compañeros, misiones, reputación, Nemesis ni mundo. `IGameSaveTransactionStore` ya compromete en una operación el cambio de atributos permanentes y el nuevo estado de recursos/combate; falta incorporar el coste de Almas y los demás participantes de progresión.
 
 El adaptador `JsonPlayerCharacterRepository` sigue disponible para contextos que quieran persistencia independiente por personaje. El host headless usa el almacén compartido.
 
@@ -46,4 +48,6 @@ El adaptador `JsonPlayerCharacterRepository` sigue disponible para contextos que
 - Personaje y combatiente sobreviven juntos a una reconstrucción del runtime.
 - La rehidratación de combate no reinicializa recursos ni revisión.
 - Las lecturas de personaje devuelven snapshots separados de la instancia interna.
-- La migración v5 → v6 conserva el reloj y añade una colección de personajes vacía.
+- La migración v5 → v7 conserva reloj y estado y añade colecciones vacías de personajes/wallets;
+- La migración v6 → v7 conserva los personajes existentes y añade una colección vacía de wallets;
+- Las wallets sobreviven a la reconstrucción del runtime y se cargan en orden determinista.

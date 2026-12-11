@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Estado:** catálogo de propiedad (PR #15), caché/cálculo selectivo (PR #16), actualización transaccional de definiciones adjuntas (PR #17), persistencia del personaje (PR #18) y documento compartido personaje+combate v6 (PR #19) implementados; CI .NET 8 de PR #19 satisfactoria (356/356 pruebas). El guardado integral del mundo y las transacciones multicomponente siguen siendo fases posteriores.
+**Estado:** catálogo de propiedad (PR #15), caché/cálculo selectivo (PR #16), actualización transaccional de definiciones adjuntas (PR #17), persistencia del personaje (PR #18) y documento compartido personaje+combate+wallet v7 (PR #19) implementados; CI .NET 8 de PR #19 satisfactoria (356/356 pruebas). El guardado integral del mundo y las transacciones multicomponente siguen siendo fases posteriores.
 
 ## 1. Objetivo
 
@@ -33,10 +33,12 @@ El código implementa `CurrentDataOwnershipCatalog`, que construye un `DataOwner
 | `character.identity` | `PlayerCharacter` | Identidad estable del jugador |
 | `character.class` | `PlayerCharacter` | Clase permanente |
 | `character.attributes` | `PlayerCharacter` | Ocho atributos permanentes actuales |
+| `character.lifecycle` | `PlayerCharacter` | Ciclo de vida activo/retirado |
 | `combat.vitality` | `ICombatTemporalStateStore` | Vitalidad segmentada durante combate |
 | `combat.posture` | `ICombatTemporalStateStore` | Postura durante combate |
 | `combat.impact-debt` | `ICombatTemporalStateStore` | Deuda de Impacto y metadatos temporales asociados |
 | `combat.logical-time` | `ICombatTemporalStateStore` | Checkpoint del reloj lógico de combate |
+| `economy.souls` | `SoulWallet` | Saldo autoritativo de Almas y revisión |
 
 Este catálogo documenta y valida la unicidad de las declaraciones; no intercepta automáticamente todas las escrituras. La siguiente fase debe conectar los límites de escritura de cada dominio a sus comandos/repositorios, sin crear un gestor global que pueda mutar datos ajenos.
 
@@ -46,7 +48,8 @@ Este catálogo documenta y valida la unicidad de las declaraciones; no intercept
 - `DerivedStatisticsCalculator` es la autoridad matemática de las 54 estadísticas derivadas desde los ocho atributos.
 - `CombatantRegistrationService` compone las estadísticas y recursos necesarios para combate.
 - El almacén temporal de combate no pasa a ser dueño de atributos, clase, equipo, inventario ni progresión.
-- No se declara todavía un dueño implementado para equipo, inventario, progresión, habilidades, efectos, mundo o misiones; esos subsistemas no deben recibir propietarios ficticios antes de existir.
+- `SoulWallet` es el propietario del saldo de Almas; `ISoulWalletRepository` persiste sus snapshots sin apropiarse de las reglas de ingreso o gasto.
+- No se declara todavía un dueño implementado para equipo, inventario, habilidades, efectos, mundo o misiones; esos subsistemas no deben recibir propietarios ficticios antes de existir.
 
 ## 4. Dependencias de estadísticas derivadas
 
@@ -92,11 +95,11 @@ Las operaciones que modifiquen varios dominios deberán tener un coordinador de 
 
 ## 8. Persistencia y restauración
 
-El almacén JSON de combate conserva exclusivamente estado temporal de combate y su checkpoint. Sigue sin ser el guardado completo del personaje o del mundo.
+El documento JSON compartido conserva estado temporal de combate, personaje jugador y wallet de Almas. Sigue sin ser el guardado completo del personaje o del mundo.
 
 La arquitectura objetivo debe persistir las fuentes autoritativas y el estado dinámico propiedad de cada dominio, con esquema versionado y migraciones. Las proyecciones derivadas se reconstruyen después de restaurar las fuentes. La rehidratación de combate ya existente debe seguir adjuntando definiciones sin reinicializar Vitalidad, Postura, Deuda, revisión ni reloj.
 
-No se cambia el formato JSON actual en esta fase.
+El formato compartido evolucionó a v7 para incorporar la wallet; las proyecciones derivadas siguen reconstruyéndose desde sus fuentes autoritativas.
 
 ## 9. Modificadores
 

@@ -8,7 +8,7 @@ Construir en C# un núcleo de reglas de juego independiente de cualquier motor g
 
 ## Estado
 
-El núcleo incluye identidad y ciclo de vida de entidades, atributos del jugador, 54 estadísticas derivadas tipadas, recursos segmentados, perfiles autoritativos de combatientes, contextos de impacto, resolución centralizada de impactos, recuperación temporal, persistencia del estado de combate y host headless. El jugador se registra desde PlayerCharacter; enemigos y jefes se registran mediante perfiles de contenido con sus propios máximos y barras de Vitalidad. El scheduler de acciones, la máquina de estados/cancelaciones, la simulación espacial y el guardado completo del mundo/personajes siguen pendientes.
+El núcleo incluye identidad y ciclo de vida de entidades, atributos del jugador, 54 estadísticas derivadas tipadas, recursos segmentados, perfiles autoritativos de combatientes, contextos de impacto, resolución centralizada de impactos, recuperación temporal, persistencia compartida de personaje, combate y wallet de Almas, y host headless. El jugador se registra desde PlayerCharacter; enemigos y jefes se registran mediante perfiles de contenido con sus propios máximos y barras de Vitalidad. El scheduler de acciones, la máquina de estados/cancelaciones, la simulación espacial y el guardado completo del mundo/personajes siguen pendientes.
 
 ## Requisitos
 
@@ -46,13 +46,14 @@ dotnet test --no-build
 
 - [Persistencia del personaje jugador v1.0](docs/player-character-persistence-v1.md): puerto de persistencia, esquema JSON versionado, restauración del baseline y límites del guardado actual.
 
-- [Almacén compartido de guardado v1.0](docs/shared-game-save-store-v1.md): documento JSON v6 que conserva juntos personajes jugadores y estado temporal de combate.
+- [Almacén compartido de guardado v1.0](docs/shared-game-save-store-v1.md): documento JSON v7 que conserva personajes, wallets de Almas y estado temporal de combate.
 
 - [Transacción atómica de personaje y combate v1.0](docs/atomic-character-combat-transactions-v1.md): commit conjunto con control de revisión y transición explícita de recursos.
 
 - [Catálogo versionado de perfiles de combatientes v1.0](docs/versioned-combatant-content-catalog-v1.md): perfiles inmutables JSON para enemigos/jefes y validación de contenido sin fijar balance.
 
 - [Límites de propiedad de datos v1.0](docs/data-ownership-enforcement-v1.md): propietarios únicos, guard runtime y pruebas de encapsulación.
+- [Persistencia de la wallet de Almas v1.0](docs/soul-wallet-persistence-v1.md): saldo autoritativo inmutable, revisiones y guardado JSON v7 con migración desde v1–v6.
 - [Verificación de límites arquitectónicos v1.0](docs/architecture-boundary-enforcement-v1.md): pruebas automatizadas de dependencias entre ensamblados y rutas actuales de escritura.
 
 - [Modificadores independientes de atributos v1.0](docs/independent-stat-modifiers-v1.md): modificadores ordenados, trazables y separados de atributos permanentes.
