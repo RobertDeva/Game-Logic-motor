@@ -52,6 +52,8 @@ dotnet test --no-build
 
 - [Catálogo versionado de perfiles de combatientes v1.0](docs/versioned-combatant-content-catalog-v1.md): perfiles inmutables JSON para enemigos/jefes y validación de contenido sin fijar balance.
 
+- [Límites de propiedad de datos v1.0](docs/data-ownership-enforcement-v1.md): propietarios únicos, guard runtime y pruebas de encapsulación.
+
 ## Documentos de diseño
 
 - [Implementación del calculador central de estadísticas derivadas v1.0](docs/derived-statistics-implementation-v1.md): contrato, curva aislada, 54 salidas tipadas, trazabilidad de contribuciones y pruebas automatizadas.

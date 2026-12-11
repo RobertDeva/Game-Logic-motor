@@ -4,6 +4,7 @@ using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Application.Statistics;
 using MythicalExodus.Application.Persistence;
+using MythicalExodus.Application.Architecture;
 
 namespace MythicalExodus.Application.Combat;
 
@@ -19,6 +20,7 @@ public sealed class CombatantRegistrationService
     private readonly Func<SimulationInstant> _currentInstant;
     private readonly DerivedStatisticsProjectionCache _statisticsProjectionCache;
     private readonly IGameSaveTransactionStore? _saveTransactionStore;
+    private readonly DataOwnershipGuard _ownershipGuard;
     private readonly DerivedStatisticsContractFactory _contractFactory;
     private readonly CombatantResourceFactory _resourceFactory;
     private readonly Dictionary<EntityId, CombatantComposition> _definitions = [];
@@ -31,12 +33,15 @@ public sealed class CombatantRegistrationService
         DerivedStatisticsContractFactory? contractFactory = null,
         CombatantResourceFactory? resourceFactory = null,
         DerivedStatisticsProjectionCache? statisticsProjectionCache = null,
-        IGameSaveTransactionStore? saveTransactionStore = null)
+        IGameSaveTransactionStore? saveTransactionStore = null,
+        DataOwnershipGuard? ownershipGuard = null)
     {
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
         _currentInstant = currentInstant ?? throw new ArgumentNullException(nameof(currentInstant));
         _statisticsProjectionCache = statisticsProjectionCache ?? new DerivedStatisticsProjectionCache(statisticsCalculator);
         _saveTransactionStore = saveTransactionStore ?? stateStore as IGameSaveTransactionStore;
+        _ownershipGuard = ownershipGuard ?? CurrentDataOwnershipCatalog.CreateGuard();
+        EnsureCombatStateOwnership();
         _contractFactory = contractFactory ?? new DerivedStatisticsContractFactory();
         _resourceFactory = resourceFactory ?? new CombatantResourceFactory();
     }
@@ -46,6 +51,7 @@ public sealed class CombatantRegistrationService
     {
         ArgumentNullException.ThrowIfNull(definition);
 
+        EnsureCombatStateOwnership();
         lock (_gate)
         {
             if (_definitions.ContainsKey(definition.EntityId))
@@ -74,6 +80,7 @@ public sealed class CombatantRegistrationService
     public void AttachRestored(CombatantDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        EnsureCombatStateOwnership();
 
         lock (_gate)
         {
@@ -114,6 +121,7 @@ public sealed class CombatantRegistrationService
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(updatedResources);
+        EnsureCombatStateOwnership();
 
         lock (_gate)
         {
@@ -193,6 +201,10 @@ public sealed class CombatantRegistrationService
         ArgumentNullException.ThrowIfNull(updatedPlayer);
         ArgumentNullException.ThrowIfNull(updatedDefinition);
         ArgumentNullException.ThrowIfNull(updatedResources);
+        EnsureCombatStateOwnership();
+        _ownershipGuard.EnsureOwner(
+            new AuthoritativeDataKey("character.attributes"),
+            new DataOwnerId("PlayerCharacter"));
 
         if (_saveTransactionStore is null)
         {
@@ -356,6 +368,16 @@ public sealed class CombatantRegistrationService
         var configuredSuffix = configuredBars.Skip(configuredBars.Count - actualBars.Count).ToArray();
         return configuredSuffix.Select(bar => bar.Id).SequenceEqual(actualBars.Select(bar => bar.Id)) &&
                configuredSuffix.Select(bar => bar.Maximum).SequenceEqual(actualBars.Select(bar => bar.Maximum));
+    }
+
+    private void EnsureCombatStateOwnership()
+    {
+        var owner = new DataOwnerId("ICombatTemporalStateStore");
+        _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("combat.participation"), owner);
+        _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("combat.vitality"), owner);
+        _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("combat.posture"), owner);
+        _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("combat.impact-debt"), owner);
+        _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("combat.logical-time"), owner);
     }
 
     private CombatantComposition Compose(CombatantDefinition definition)

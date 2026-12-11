@@ -79,7 +79,7 @@ La PR #15 incorpora el catálogo de propiedad y el grafo de dependencias; la PR 
 
 `CombatantRegistrationService.UpdatePlayerAndCombatant` valida el perfil y el estado de recursos explícito, y `IGameSaveTransactionStore` confirma ambos dominios en una única escritura. Si cualquiera de los snapshots esperados está obsoleto, no se compromete ninguno. El coste de Almas aún no forma parte de la transacción porque no existe todavía un dominio de wallet/progresión económica implementado.
 
-El catálogo de propiedad sigue siendo un manifiesto arquitectónico: aún falta conectarlo a todos los límites de escritura y repositorios. El guardado compartido conserva personaje y combate, pero no el resto del mundo.
+El catálogo de propiedad sigue siendo un manifiesto arquitectónico, pero `DataOwnershipGuard` ya valida los propietarios usados por `CombatantRegistrationService` y las pruebas comprueban la ausencia de setters públicos en los objetos autoritativos actuales. Todavía no intercepta todas las escrituras ni cubre dominios futuros. El guardado compartido conserva personaje y combate, pero no el resto del mundo.
 
 ## 6. Próximas fases recomendadas
 

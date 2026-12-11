@@ -21,6 +21,14 @@ public static class CurrentDataOwnershipCatalog
                 new DataOwnerId("PlayerCharacter"),
                 "Current permanent primary attributes."),
             new(
+                new AuthoritativeDataKey("character.lifecycle"),
+                new DataOwnerId("PlayerCharacter"),
+                "Active/retired lifecycle state of the player character."),
+            new(
+                new AuthoritativeDataKey("combat.participation"),
+                new DataOwnerId("ICombatTemporalStateStore"),
+                "Whether a persisted combatant participates in the active encounter."),
+            new(
                 new AuthoritativeDataKey("combat.vitality"),
                 new DataOwnerId("ICombatTemporalStateStore"),
                 "Current segmented Vitality during combat."),
