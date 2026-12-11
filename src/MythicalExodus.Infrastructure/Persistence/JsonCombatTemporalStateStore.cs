@@ -266,7 +266,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
             {
                 [updatedState.EntityId] = updatedState
             };
-            Persist(updated, _activeCombatants, _currentInstant);
+            Persist(updated, _activeCombatants, _currentInstant, _ticksPerSecond);
             _states[updatedState.EntityId] = updatedState;
             return true;
         }
