@@ -451,7 +451,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
             document.CommittedImpactIds?.ToHashSet() ?? [],
             document.PendingImpactOutbox?.ToList() ?? [],
             new SimulationInstant(restoredTick),
-            document.SchemaVersion == CurrentSchemaVersion ? document.TicksPerSecond : null);
+            document.SchemaVersion >= 3 ? document.TicksPerSecond : null);
     }
 
     private void Persist(
