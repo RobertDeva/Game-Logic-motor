@@ -49,6 +49,10 @@ public static class CurrentDataOwnershipCatalog
             new(
                 new AuthoritativeDataKey("economy.souls"),
                 new DataOwnerId("SoulWallet"),
-                "Authoritative progression-currency balance and revision.")
+                "Authoritative progression-currency balance and revision."),
+            new(
+                new AuthoritativeDataKey("player.energy"),
+                new DataOwnerId("PlayerEnergyState"),
+                "Current and maximum player energy pools with unlock state and revision.")
         ]);
 }

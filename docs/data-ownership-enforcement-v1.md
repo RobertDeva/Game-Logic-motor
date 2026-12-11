@@ -13,6 +13,7 @@
 | `character.attributes` | `PlayerCharacter` |
 | `character.lifecycle` | `PlayerCharacter` |
 | `economy.souls` | `SoulWallet` |
+| `player.energy` | `PlayerEnergyState` |
 | `combat.participation` | `ICombatTemporalStateStore` |
 | `combat.vitality` | `ICombatTemporalStateStore` |
 | `combat.posture` | `ICombatTemporalStateStore` |
