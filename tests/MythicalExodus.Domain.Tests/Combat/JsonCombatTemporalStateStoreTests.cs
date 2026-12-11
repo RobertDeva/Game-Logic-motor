@@ -177,8 +177,8 @@ public sealed class JsonCombatTemporalStateStoreTests
             };
 
             Assert.False(store.CommitImpactBatch(Guid.NewGuid(), staleBatch, CreateImpactResolution(attacker.Resources)));
-            var currentAttacker = Assert.Single(store.GetAllCombatants().Where(x => x.EntityId == attacker.EntityId));
-            var currentDefender = Assert.Single(store.GetAllCombatants().Where(x => x.EntityId == defender.EntityId));
+            var currentAttacker = Assert.Single(store.GetAllCombatants(), x => x.EntityId == attacker.EntityId);
+            var currentDefender = Assert.Single(store.GetAllCombatants(), x => x.EntityId == defender.EntityId);
             Assert.Equal(attacker.Resources.Posture, currentAttacker.Resources.Posture);
             Assert.Equal(defender.Resources.Posture, currentDefender.Resources.Posture);
             Assert.Equal(0.2m, currentAttacker.ImpactDebt);
@@ -226,8 +226,8 @@ public sealed class JsonCombatTemporalStateStoreTests
             }, CreateImpactResolution(defender.Resources)));
 
             var reloaded = new JsonCombatTemporalStateStore(path);
-            var restoredAttacker = Assert.Single(reloaded.GetAllCombatants().Where(x => x.EntityId == attacker.EntityId));
-            var restoredDefender = Assert.Single(reloaded.GetAllCombatants().Where(x => x.EntityId == defender.EntityId));
+            var restoredAttacker = Assert.Single(reloaded.GetAllCombatants(), x => x.EntityId == attacker.EntityId);
+            var restoredDefender = Assert.Single(reloaded.GetAllCombatants(), x => x.EntityId == defender.EntityId);
             Assert.Equal(1, restoredAttacker.Revision);
             Assert.Equal(1, restoredDefender.Revision);
             Assert.Equal(80m, restoredAttacker.Resources.Posture.Current);
