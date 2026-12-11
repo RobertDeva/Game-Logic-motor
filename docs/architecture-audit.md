@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Revisión:** rama main en commit cc0952fbda25605c6b78f064f003e8f2a17e7e53 (11 de diciembre de 2026).  
+**Revisión:** rama main en commit c632bb42fcd85cbd5411c83f8672ec5c7a56b3d9 (11 de diciembre de 2026).  
 **Alcance:** estado de código y documentación comprobados. Esta auditoría distingue capacidades implementadas de dominios y mecánicas todavía ausentes.
 
 ## 1. Resultado ejecutivo
@@ -28,7 +28,7 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Registro de combatientes | Jugador, enemigos y jefes; perfiles multi-barra |
 | Resolución de impactos | Coordinador central con ofensiva, afinidad, defensa, resonancia y consumidores |
 | Tiempo de combate | Reloj lógico, recuperación de Postura y descarga de Deuda |
-| Persistencia de combate | JSON compartido, esquema v7, migraciones v1–v6 |
+| Persistencia de combate | JSON compartido, esquema v8, migraciones v1–v7 |
 | Persistencia de personaje | Identidad, clase, baseline, atributos actuales y ciclo de vida |
 | Wallet de Almas | Saldo inmutable, revisión, persistencia v7 y débito transaccional con progresión |
 | Transacción jugador+wallet+combate | Commit conjunto con compare-and-swap de los tres snapshots |
@@ -38,7 +38,7 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Scheduler y máquina de estados de acciones | Pendientes |
 | Hitboxes, colisiones y consultas geométricas | Pendientes |
 | Movimiento y evasión espaciales | Pendientes |
-| Estado runtime de energías | PlayerEnergyState implementado con seis pools, gasto, desbloqueo y reposición explícita; persistencia/transacción pendientes |
+| Estado runtime de energías | PlayerEnergyState implementado y persistido en v8; compare-and-swap de progresión pendiente |
 | Guardado integral de todos los dominios y del mundo | Pendiente |
 | Coste de progresión | ProgressionCostCalculator aplica el 90 % del coste original por nivel y conserva la curva base para trazabilidad |
 | Débito de progresión | Integrado en PurchaseAttributePoint; coste calculado desde el nivel objetivo |
@@ -64,7 +64,7 @@ ProgressionCostCalculator implementa el 90 % uniforme del coste original por niv
 
 ## 5. Persistencia y restauración
 
-El documento JSON compartido v7 conserva personajes jugadores, wallets de Almas y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj. PlayerEnergyState todavía no está integrado en el documento compartido.
+El documento JSON compartido v8 conserva personajes jugadores, wallets de Almas, PlayerEnergyState y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj. PlayerEnergyState ya está integrado en el documento compartido, pero aún no participa en la transacción de progresión.
 
 Límites vigentes: el store es de una instancia/proceso; cada mutación reescribe el documento completo; la outbox ofrece entrega al menos una vez y los sinks externos necesitan idempotencia durable. El documento no representa todavía una partida completa del mundo.
 
@@ -72,7 +72,7 @@ Límites vigentes: el store es de una instancia/proceso; cada mutación reescrib
 
 1. Completar las rutas de propiedad y pruebas de encapsulación cuando se incorporen nuevos dominios.
 2. Validar la tasa neta de ingresos para el objetivo de 40–60 horas al nivel 100 y simular recompensas de enemigos normales/especiales; no cambiar la curva sin aprobación.
-3. Persistir y coordinar transaccionalmente PlayerEnergyState; después añadir snapshots de equipo, inventario, habilidades y efectos.
+3. Incorporar PlayerEnergyState al compare-and-swap de la transacción de progresión; después añadir snapshots de equipo, inventario, habilidades y efectos.
 4. Extender transacciones a operaciones compuestas concretas con participantes explícitos; no introducir una transacción global para todo el juego.
 5. Ampliar el catálogo versionado a los nuevos tipos de contenido cuando sus modelos estén definidos.
 6. Implementar scheduler determinista y máquina de estados de acciones sobre contratos ya existentes.
