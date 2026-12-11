@@ -244,7 +244,7 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
-    public void Player_progression_and_combat_resource_transition_commit_as_one_save_transaction()
+    public void Player_progression_wallet_and_combat_resource_transition_commit_as_one_save_transaction()
     {
         var path = CreateTemporaryPath();
         try
@@ -305,6 +305,7 @@ public sealed class HeadlessCombatRuntimeTests
                 expectedCombatant.Resources.Vitality.CurrentBar.Maximum);
             Assert.Equal(updatedPlayer.Attributes, runtime.PlayerCharacters.Load(player.Id)!.Attributes);
             Assert.Equal(expectedWallet.Balance - soulCost, runtime.SoulWallets.LoadWallet(player.Id)!.Balance);
+            Assert.Equal(expectedWallet.Revision + 1, runtime.SoulWallets.LoadWallet(player.Id)!.Revision);
 
             // Reusing any stale participant snapshot must fail without a partial commit.
             var staleRetry = runtime.PurchaseAttributePoint(

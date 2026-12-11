@@ -61,6 +61,6 @@ La implementación durable sigue siendo single-process/single-instance. La coord
 - Commit exitoso de un punto de atributo, débito de Almas y transición de recursos en una sola operación.
 - Rechazo por saldo insuficiente sin mutar ninguno de los tres dominios.
 - Rechazo de una wallet obsoleta sin commit parcial.
-- Persistencia y restauración de ambos dominios.
+- Persistencia y restauración de los tres dominios.
 - Rechazo de reintento con snapshot obsoleto.
 - Ausencia de commit parcial cuando el personaje ya cambió.

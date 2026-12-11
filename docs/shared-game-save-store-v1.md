@@ -45,7 +45,7 @@ El adaptador `JsonPlayerCharacterRepository` sigue disponible para contextos que
 
 ## 6. Validación
 
-- Personaje y combatiente sobreviven juntos a una reconstrucción del runtime.
+- Personaje, wallet y combatiente sobreviven juntos a una reconstrucción del runtime.
 - La rehidratación de combate no reinicializa recursos ni revisión.
 - Las lecturas de personaje devuelven snapshots separados de la instancia interna.
 - La migración v5 → v7 conserva reloj y estado y añade colecciones vacías de personajes/wallets;
