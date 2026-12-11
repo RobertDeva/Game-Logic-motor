@@ -76,7 +76,7 @@ El coordinador reúne las mutaciones de todos los participantes afectados en un 
 
 Si una revisión está obsoleta, se rechaza el lote completo. No se actualiza ni atacante ni defensor.
 
-La outbox se entrega después del commit. Si falla un consumidor, el mensaje permanece pendiente y `RetryImpactOutbox()` permite reintentar sin volver a aplicar el impacto. Las asignaciones de elegibilidad son repetibles. Todo sink de eventos de producción debe deduplicar por `ImpactId`, ya que puede recibir de nuevo un evento aceptado antes de que se confirme su acuse.
+La outbox se entrega después del commit. Si falla un consumidor, el mensaje permanece pendiente y `RetryImpactOutbox()` permite reintentar sin volver a aplicar el impacto. Las asignaciones de elegibilidad son repetibles. Todo sink de eventos de producción debe deduplicar por `ImpactId`, ya que puede recibir de nuevo un evento aceptado antes de que se confirme su acuse. Si la entrega pendiente hizo que `AdvanceAndProcess` devolviera fallo, una vez vaciada la outbox el host debe ejecutar también `RetryTemporalPhase()` para completar el intervalo lógico que quedó pendiente.
 
 El esquema JSON actual es v5 y conserva lectura de los esquemas 1–4. La outbox, los identificadores comprometidos y los estados de ambos participantes comparten el mismo documento y la misma operación de reemplazo atómico.
 
