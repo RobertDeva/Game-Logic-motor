@@ -1,0 +1,117 @@
+# Arquitectura de datos autoritativos y dependencias derivadas — v1.0
+
+**Proyecto:** Mythical Exodus  
+**Repositorio:** RobertDeva/Game-Logic-motor  
+**Estado:** primera base ejecutable integrada en la rama de arquitectura. El catálogo de propiedad y el grafo de invalidación están implementados; la persistencia integral y la coordinación transaccional multicomponente siguen siendo fases posteriores.
+
+## 1. Objetivo
+
+Establecer una regla verificable para dos preguntas que deben tener respuesta antes de ampliar los subsistemas:
+
+1. ¿Qué componente es la autoridad para modificar cada dato?
+2. ¿Qué proyecciones derivadas quedan obsoletas cuando cambia un dato autoritativo?
+
+Esta base no reemplaza entidades, calculadores, contratos de consumidores ni el almacén temporal existentes. Añade metadatos explícitos para poder evolucionarlos sin duplicar propiedad ni recalcular indiscriminadamente.
+
+## 2. Capas de datos
+
+| Clase | Significado | Política |
+|---|---|---|
+| Autoritativo | Dato cuya modificación tiene un único dueño | Se modifica mediante el dueño del dato |
+| Derivado | Resultado calculado a partir de fuentes autoritativas | Se reconstruye desde sus dependencias |
+| Dinámico | Estado que cambia durante la simulación | Su subsistema propietario controla las transiciones |
+| Proyección de ejecución | Vista/snapshot preparada para un consumidor | Es descartable y debe poder invalidarse/reconstruirse |
+
+No se declara que todo el personaje esté ya dentro de un agregado persistente. El repositorio todavía tiene fuentes autoritativas separadas, descritas a continuación.
+
+## 3. Propiedad autoritativa actualmente registrada
+
+El código implementa `CurrentDataOwnershipCatalog`, que construye un `DataOwnershipRegistry` inmutable. El registro rechaza cualquier clave declarada más de una vez, incluso si las dos declaraciones nombran al mismo dueño. Las claves desconocidas no adquieren un dueño implícito.
+
+| Clave | Dueño actual | Alcance |
+|---|---|---|
+| `character.identity` | `PlayerCharacter` | Identidad estable del jugador |
+| `character.class` | `PlayerCharacter` | Clase permanente |
+| `character.attributes` | `PlayerCharacter` | Ocho atributos permanentes actuales |
+| `combat.vitality` | `ICombatTemporalStateStore` | Vitalidad segmentada durante combate |
+| `combat.posture` | `ICombatTemporalStateStore` | Postura durante combate |
+| `combat.impact-debt` | `ICombatTemporalStateStore` | Deuda de Impacto y metadatos temporales asociados |
+| `combat.logical-time` | `ICombatTemporalStateStore` | Checkpoint del reloj lógico de combate |
+
+Este catálogo documenta y valida la unicidad de las declaraciones; no intercepta automáticamente todas las escrituras. La siguiente fase debe conectar los límites de escritura de cada dominio a sus comandos/repositorios, sin crear un gestor global que pueda mutar datos ajenos.
+
+### Propiedad que permanece separada
+
+- `CombatantDefinition` es una entrada de composición suministrada por el sistema propietario de personaje/contenido/encuentro.
+- `DerivedStatisticsCalculator` es la autoridad matemática de las 54 estadísticas derivadas desde los ocho atributos.
+- `CombatantRegistrationService` compone las estadísticas y recursos necesarios para combate.
+- El almacén temporal de combate no pasa a ser dueño de atributos, clase, equipo, inventario ni progresión.
+- No se declara todavía un dueño implementado para equipo, inventario, progresión, habilidades, efectos, mundo o misiones; esos subsistemas no deben recibir propietarios ficticios antes de existir.
+
+## 4. Dependencias de estadísticas derivadas
+
+Se incorporó un grafo inmutable formado por reglas explícitas `DerivedDependencyRule`. Cada regla relaciona una salida derivada con las entradas de las que depende. El grafo construye un índice inverso y ofrece `GetAffectedOutputs`.
+
+Cuando cambia una entrada:
+
+1. Se identifica su nodo de dependencia.
+2. Se buscan únicamente las salidas que dependen de ese nodo.
+3. Cada salida afectada se trata como una entrada modificada para encontrar dependencias transitivas.
+4. Se devuelve un conjunto único y ordenado de salidas afectadas.
+
+El grafo no ejecuta fórmulas, no modifica snapshots y no altera el balance. Su responsabilidad es describir el alcance de la invalidación.
+
+### Integración con las 54 estadísticas
+
+`DerivedStatisticsDependencyGraph.Create(snapshot)` obtiene las dependencias directas de las trazas reales de contribución de `DerivedStatisticsCalculator`. Así, la matriz de atributos no se duplica en una segunda tabla manual.
+
+Hay una dependencia derivada adicional explícita: `JumpHeight` depende de `JumpSpeed`, porque el calculador obtiene la altura a partir de la velocidad de salto. Por ello, invalidar `JumpSpeed` invalida también `JumpHeight`.
+
+Los valores fijos sin contribuciones ni dependencias declaradas no se marcan como afectados por cambios de atributos.
+
+## 5. Reglas de composición preservadas
+
+- `DerivedStatisticsCalculator` sigue siendo la autoridad matemática de base.
+- Las contribuciones Principal/Secundaria y su trazabilidad se conservan.
+- La curva derivada no se mezcla con la curva ofensiva.
+- `StatModifier` continúa siendo una descripción inmutable: no se inventan reglas de acumulación, prioridad, duración, expiración ni redondeo.
+- Equipo y efectos temporales no se suman todavía a la composición de las 54 estadísticas.
+- Los valores derivados no se convierten en datos autoritativos ni se guardan como sustituto de sus fuentes.
+
+## 6. Consistencia y límites
+
+La invalidación selectiva es una capacidad de planificación, no una transacción. No cambia la garantía actual de atomicidad por impacto ni convierte el outbox en entrega exactamente una vez.
+
+Las operaciones que modifiquen varios dominios deberán tener un coordinador de caso de uso con participantes y límites de commit explícitos. No se debe introducir una transacción global para toda la simulación ni publicar eventos como sustituto de una escritura autoritativa.
+
+## 7. Persistencia y restauración
+
+El almacén JSON de combate conserva exclusivamente estado temporal de combate y su checkpoint. Sigue sin ser el guardado completo del personaje o del mundo.
+
+La arquitectura objetivo debe persistir las fuentes autoritativas y el estado dinámico propiedad de cada dominio, con esquema versionado y migraciones. Las proyecciones derivadas se reconstruyen después de restaurar las fuentes. La rehidratación de combate ya existente debe seguir adjuntando definiciones sin reinicializar Vitalidad, Postura, Deuda, revisión ni reloj.
+
+No se cambia el formato JSON actual en esta fase.
+
+## 8. Secuencia de implementación pendiente
+
+1. **Propiedad y límites de escritura:** conectar el catálogo con comandos/repositorios de los dominios que ya existen; identificar y eliminar rutas de mutación cruzada.
+2. **Composición e invalidación runtime:** mantener revisiones de fuentes, cachear proyecciones por entidad y recalcular únicamente salidas afectadas.
+3. **Modificadores:** componer equipo y efectos solo después de aprobar orden, acumulación, sustitución, exclusiones, duración y redondeo.
+4. **Modelo integral del personaje:** coordinar atributos, progresión, recursos, equipo, inventario y habilidades sin transferir propiedad entre dominios.
+5. **Persistencia integral:** contratos de guardado, esquemas versionados, migraciones, restauración y validación de integridad.
+6. **Operaciones multicomponente:** commits coordinados y pruebas de fallo/recuperación.
+7. **Contenido versionado:** cargar perfiles con validación explícita sin hardcodear balance.
+8. **Integración general:** consumidores, host headless y documentación reconciliados.
+
+## 9. Pruebas incorporadas
+
+- Rechazo de dos reglas para una misma salida.
+- Invalidación directa y transitiva, con resultado determinista.
+- Terminación ante ciclos defensivos en la descripción del grafo.
+- Construcción de las dependencias de estadísticas desde las contribuciones del calculador.
+- Invalidación transitiva de altura al cambiar la velocidad de salto.
+- Unicidad del catálogo de propiedad y ausencia de dueño implícito para claves desconocidas.
+
+## 10. Criterio de cierre de esta primera entrega
+
+Esta entrega establece las primitivas verificables de propiedad e invalidación. **No cierra por sí sola la arquitectura completa.** La aceptación global requiere completar las fases de escritura, composición runtime, persistencia, consistencia e integración descritas arriba y verificar que los criterios generales se cumplen con pruebas de extremo a extremo.

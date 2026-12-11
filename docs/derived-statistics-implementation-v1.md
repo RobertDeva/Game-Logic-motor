@@ -1,6 +1,6 @@
 # Implementación del calculador central de estadísticas derivadas v1.0
 
-**Estado:** calculador puro implementado; compilación y pruebas automatizadas superadas en GitHub Actions (.NET 8, 270/270 pruebas en el conjunto completo del repositorio). La integración de consumidores sigue pendiente. Los consumidores de combate todavía no se han migrado.
+**Estado:** calculador puro implementado; sus contratos están integrados con recursos de combate, defensa y Resonancia. La validación post-merge de PR #14 en .NET 8 completó Restore, Build y Tests (328/328 pruebas en esa validación). La integración de movilidad, carga, Artes, estados alterados y exploración sigue pendiente.
 **Baseline de diseño:** [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md).
 **Matriz funcional:** [derived-statistics-authoritative-matrix.md](derived-statistics-authoritative-matrix.md).
 
@@ -83,13 +83,24 @@ La suite cubre:
 
 Validación ejecutada mediante el pipeline .NET 8 del repositorio: Restore, Build y Test completados correctamente; 270 pruebas aprobadas, 0 fallidas. Ejecución: [GitHub Actions](https://github.com/RobertDeva/Game-Logic-motor/actions/runs/48279368130).
 
-## 7. Integración pendiente
+## 7. Estado de integración de consumidores
 
-Tras validar esta pieza:
-1. Adaptar `DefensiveDamageCalculator` para consumir defensa plana y absorción derivadas, conservando el límite común de mitigación ordinaria del 60 %.
-2. Suministrar `MaximumVitality`, `MaximumPosture` y `PostureRecoveryRate` a los contratos de recursos y recuperación sin duplicar cálculos.
-3. Suministrar `PostureStability` y `PostureBreakPowerRating` a Resonancia; definir una única etapa para `PostureBreakResistance`.
-4. Conectar movilidad, carga, Artes, estados alterados y exploración en sus subsistemas respectivos.
-5. Añadir pruebas de integración de jugador, enemigo normal, élite y jefe. Los enemigos seguirán utilizando perfiles propios y no el límite de 5.000 PV del jugador.
+| Área | Estado comprobado |
+|---|---|
+| Vitalidad máxima, Postura máxima y recuperación | Consumidas por los contratos/fábricas de recursos y el sistema temporal de combate |
+| Defensa plana y absorción | Consumidas por `DefensiveDamageCalculator`, con límite ordinario conjunto del 60 % |
+| Estabilidad, potencia y resistencia a ruptura | Integradas en el pipeline de Resonancia conforme a sus contratos específicos |
+| Ofensiva | El daño permanece bajo `OffensiveDamageCalculator`; no se duplica el bono universal de Voluntad en la estadística de Artes |
+| Energías básicas/superiores | Máximos derivados disponibles; reservas runtime todavía pendientes |
+| Movilidad, esquiva y salto | Contratos disponibles; integración con acciones y geometría pendiente |
+| Capacidad de carga/equipamiento | Contratos disponibles; integración con equipamiento pendiente |
+| Artes, efectos y exploración | Contratos disponibles; integración de sus consumidores pendiente |
 
-**Criterio de cierre de esta fase:** compilación y pruebas automatizadas correctas para el calculador puro. La auditoría integral de estadísticas derivadas seguirá abierta hasta completar la integración de consumidores y sus pruebas.
+Siguientes tareas:
+1. Añadir revisiones de fuentes y caché de proyecciones con invalidación selectiva; el grafo de dependencias está implementado en la arquitectura v1.
+2. Integrar reservas runtime de Aura, Maná, Prana y energías superiores sin regeneración pasiva.
+3. Conectar movilidad, carga, Artes, estados alterados y exploración a sus consumidores autorizados.
+4. Añadir pruebas de integración ampliadas para jugador, enemigos, élites y jefes con perfiles independientes.
+5. Mantener la separación entre fórmulas del jugador y perfiles de balance de enemigos.
+
+**Criterio de cierre global:** todos los consumidores previstos deben estar integrados y probados; la aceptación del calculador puro no equivale al cierre de esta auditoría.

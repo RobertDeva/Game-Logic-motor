@@ -292,7 +292,7 @@ El repositorio contiene una curva de escalado ofensivo versionada v1.0, con tram
 | Defensa | Defensa plana y absorción derivadas integradas en el pipeline central, junto a resistencias de contenido y límite común del 60 % |
 | Ofensiva | Calculador ofensivo y Voluntad integrados; críticos y contraataques solo aplican multiplicadores cuando el sistema upstream confirma el evento |
 | Resonancia | Estabilidad, Ruptura y resistencia a ruptura consumidas por el pipeline de impacto |
-| Recuperación de Postura | Tasa normal derivada disponible; bajo presión se usa 0,5 %/s fijo. La conexión al reloj lógico sigue pendiente |
+| Recuperación de Postura | Tasa normal derivada disponible; bajo presión se usa el 10 % de la tasa normal individual. La recuperación temporal está conectada al reloj lógico; la integración con el scheduler real sigue pendiente |
 | Reservas de Aura, Maná y Prana | Estadísticas derivadas disponibles en contratos; integración de reservas runtime pendiente |
 | Movilidad, esquiva, salto y velocidades | Contratos derivados disponibles; integración con el sistema de acciones/movimiento pendiente |
 | Capacidad de carga y equipamiento | Contratos derivados disponibles; integración con el subsistema de equipamiento pendiente |

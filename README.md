@@ -42,6 +42,8 @@ dotnet test --no-build
 - Las reglas importantes se cubren con pruebas automatizadas.
 - Se priorizan cohesión alta, acoplamiento bajo, contratos explícitos y cambios pequeños.
 
+- [Arquitectura de datos autoritativos y dependencias derivadas v1.0](docs/authoritative-data-and-derived-dependencies-v1.md): catálogo de propiedad actual, grafo de invalidación selectiva y secuencia de integración.
+
 ## Documentos de diseño
 
 - [Implementación del calculador central de estadísticas derivadas v1.0](docs/derived-statistics-implementation-v1.md): contrato, curva aislada, 54 salidas tipadas, trazabilidad de contribuciones y pruebas automatizadas.

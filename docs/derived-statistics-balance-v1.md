@@ -1,7 +1,7 @@
 # Balance matemático de atributos y estadísticas derivadas — v1.0
 
 **Proyecto:** Mythical Exodus  
-**Estado:** baseline matemático de diseño consolidado; simulación analítica superada; integración y validación en runtime pendientes.  
+**Estado:** baseline matemático de diseño consolidado y simulación analítica superada. La integración runtime está parcialmente completada; ver el estado por consumidor en `derived-statistics-implementation-v1.md`.  
 **Fecha:** 2026-12-09  
 **Autoridad funcional:** `derived-statistics-authoritative-matrix.md`, `combat-design-decisions.md` y decisiones de combate posteriores.  
 **Propósito:** cerrar presupuestos, límites y fórmulas de las estadísticas derivadas sin alterar la matriz de atributos ni duplicar cálculos que ya tienen una autoridad implementada.
@@ -16,7 +16,7 @@
 - Vitalidad máxima del jugador: **500–5.000 PV**. Los 5.000 PV son el máximo cuando los ocho atributos alcanzan 99.
 - Poder físico básico: 25 antes de arma, movimiento y escalado.
 - Postura máxima base: 100.
-- Recuperación de Postura: tasa normal de 5–8 % de Postura máxima por segundo; bajo presión, tasa fija de 0,5 %/s sin bonificaciones de atributos. Ambas aplican la penalización por Vitalidad y continuidad temporal de COMBAT-001.
+- Recuperación de Postura: tasa normal de 5–8 % de Postura máxima por segundo; bajo presión, el 10 % de la tasa normal individual (0,5–0,8 %/s para tasas normales de 5–8 %/s). Ambas aplican la penalización por Vitalidad y continuidad temporal de COMBAT-001.
 - Capacidad de carga base: 60 unidades.
 - Aura, Maná y Prana parten de 0 en el origen matemático y no se regeneran pasivamente.
 - No existe una estadística ni barra de resistencia física.
@@ -138,7 +138,7 @@ Matriz: Vitalidad Principal; Agilidad Secundaria.
 
 `TasaNormal = 5 %/s + 2,4 %/s × F(Vitalidad) + 0,6 %/s × F(Agilidad)`
 
-Rango normal: 5–8 % de Postura máxima por segundo. Bajo presión se aplica una tasa fija de 0,5 %/s, sin bonificaciones de atributos. Ambas tasas se multiplican por la curva continua de Vitalidad inferior al 80 %, según COMBAT-001 y `posture-pressure-and-recovery.md`; no se vuelve a implementar aquí.
+Rango normal: 5–8 % de Postura máxima por segundo. Bajo presión se aplica el 10 % de la tasa normal individual, por lo que la tasa correspondiente queda entre 0,5 %/s y 0,8 %/s. Ambas tasas se multiplican por la curva continua de Vitalidad inferior al 80 %, según COMBAT-001 y `posture-pressure-and-recovery.md`; no se vuelve a implementar aquí.
 
 ### 6.3 Estabilidad postural
 
@@ -484,18 +484,16 @@ Reglas:
 
 ## 16. Estado de implementación y siguientes tareas
 
-**Completado en la fase de balance:** reconstrucción de la matriz y decisiones de referencia; selección de presupuestos y límites; definición de fórmulas; simulación analítica de extremos, clases iniciales, construcciones especializadas/equilibradas y encuentros representativos; documentación de autoridades para evitar doble contabilización.
+**Completado en la fase de balance:** reconstrucción de la matriz y decisiones de referencia; selección de presupuestos y límites; definición de fórmulas; simulación analítica de extremos, clases iniciales, construcciones especializadas/equilibradas y encuentros representativos.
 
-**Implementación iniciada:** el calculador central puro y sus pruebas unitarias están desarrollados en la rama `feature/derived-statistics-calculator-v1`. La implementación se describe en [derived-statistics-implementation-v1.md](derived-statistics-implementation-v1.md). El pipeline de integración continua está verificando el código; los consumidores todavía no han sido migrados.
+**Implementado e integrado:** calculador puro de 54 salidas; contratos tipados; consumos de Vitalidad/Postura/recuperación; defensa plana y absorción; estabilidad y potencia/resistencia a ruptura en Resonancia. El estado por consumidor y sus límites se mantiene en [derived-statistics-implementation-v1.md](derived-statistics-implementation-v1.md).
 
-**No se considera completado:** integración de estadísticas con recursos, ofensiva, defensa, Resonancia, movimiento, carga, Artes, estados alterados y exploración; pruebas de integración; simulación de encuentros con equipamiento y contenido completo; playtest.
+**Pendiente:** reservas runtime de energías; consumidores de movilidad, carga, Artes, efectos y exploración; perfiles especializados de estadísticas de enemigos; validación con contenido completo, simulaciones equipadas y playtest.
 
 Siguiente fase técnica:
-1. Completar Build y Test del calculador central en CI y corregir cualquier divergencia.
-2. Integrar defensa plana y absorción con el calculador defensivo, conservando el límite común del 60 %.
-3. Conectar Vitalidad máxima, Postura máxima y recuperación derivada a los recursos y al sistema temporal.
-4. Conectar Estabilidad, resistencia a ruptura y potencia de ruptura con Resonancia y el proceso de ejecución, sin duplicar responsabilidades.
-5. Integrar movilidad, carga, Artes, estados alterados y exploración.
-6. Añadir pruebas de integración para jugador, enemigo normal, élite y jefe.
-7. Recalibrar únicamente presupuestos/curvas si las pruebas revelan problemas; no alterar la matriz sin una decisión de diseño.
+1. Conectar revisiones de fuentes y caché de proyecciones con el grafo de invalidación.
+2. Integrar las reservas runtime de energías básicas y superiores.
+3. Integrar movilidad, carga, Artes, estados alterados y exploración.
+4. Añadir pruebas de integración para jugador, enemigo normal, élite y jefe.
+5. Validar perfiles y encuentros completos sin alterar la matriz ni las fórmulas aprobadas salvo decisión explícita de diseño.
 
