@@ -34,7 +34,7 @@ public sealed class CombatantRegistrationServiceTests
             Assert.Equal(0L, context.Value.StateRevision);
             Assert.Equal(context.Value.Resources.Vitality.CurrentBar!.Maximum,
                 new DerivedStatisticsCalculator().Calculate(player.Attributes)[DerivedStatisticId.MaximumVitality].Value);
-            Assert.Equal(1, runtime.ActiveCombatants.Count);
+            Assert.Single(runtime.ActiveCombatants);
         }
         finally
         {
