@@ -11,7 +11,17 @@ public interface IGameClock
 /// <summary>Advances simulation time explicitly; it never reads the machine clock.</summary>
 public sealed class ManualGameClock : IGameClock
 {
-    public SimulationInstant Now { get; private set; } = SimulationInstant.Zero;
+    public ManualGameClock() : this(SimulationInstant.Zero)
+    {
+    }
+
+    /// <summary>Restores the logical timeline from the last durable simulation instant.</summary>
+    public ManualGameClock(SimulationInstant initialInstant)
+    {
+        Now = initialInstant;
+    }
+
+    public SimulationInstant Now { get; private set; }
 
     public void Advance(SimulationDuration duration)
     {
