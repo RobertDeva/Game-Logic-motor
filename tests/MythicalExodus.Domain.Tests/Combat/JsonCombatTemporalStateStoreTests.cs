@@ -236,6 +236,13 @@ public sealed class JsonCombatTemporalStateStoreTests
             Assert.Equal(0.1m, restoredDefender.ImpactDebt);
             Assert.False(restoredAttacker.PressureReceivedSinceLastUpdate);
             Assert.True(restoredDefender.PressureReceivedSinceLastUpdate);
+
+            var pending = Assert.Single(reloaded.GetPendingImpactOutbox());
+            Assert.Equal(impactId, pending.ImpactId);
+            Assert.Equal(2, pending.EligibilityUpdates.Count);
+            Assert.Equal(0m, pending.Resolution.DamageAfterActionCap);
+            Assert.True(reloaded.MarkImpactOutboxDelivered(impactId));
+            Assert.Empty(new JsonCombatTemporalStateStore(path).GetPendingImpactOutbox());
         }
         finally
         {
