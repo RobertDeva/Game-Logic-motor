@@ -11,7 +11,7 @@
 - `ISoulWalletRepository` para el saldo y la revisión de la wallet de Almas;
 - `IPlayerEnergyStateRepository` para las seis energías, sus cantidades actuales, máximos, desbloqueos y revisión.
 
-El runtime expone los puertos como `PlayerCharacters`, `SoulWallets` y `PlayerEnergies`. Cada dominio conserva sus propietarios y contratos; comparten el documento durable, no el modelo de dominio.
+El runtime expone los puertos como `PlayerCharacters`, `SoulWallets` y `PlayerEnergies`, y ofrece `PlayerEnergyStateService` como límite de mutación runtime. Cada dominio conserva sus propietarios y contratos; comparten el documento durable, no el modelo de dominio.
 
 ## 2. Esquema v8
 
@@ -54,5 +54,5 @@ El adaptador `JsonPlayerCharacterRepository` sigue disponible para contextos que
 - La migración v6 → v7 conserva los personajes existentes y añade una colección vacía de wallets;
 - Las wallets sobreviven a la reconstrucción del runtime y se cargan en orden determinista;
 - Una compra de atributo calcula el coste desde el nivel general objetivo y persiste el débito de Almas junto con personaje y combate;
-- Cuando existe PlayerEnergyState, la compra exige su snapshot esperado, conserva las cantidades actuales explícitas, valida los nuevos máximos derivados y confirma el estado de energía junto con los demás participantes;
+- Cuando existe PlayerEnergyState, la compra exige su snapshot esperado, conserva las cantidades actuales explícitas, valida los nuevos máximos derivados y confirma el estado de energía junto con los demás participantes; las mutaciones ordinarias usan `TryUpdateEnergyState` con compare-and-swap y el guardado inicial no puede sobrescribir un estado existente;
 - PlayerEnergyState sobrevive a la reconstrucción del runtime sin reinicializar cantidades ni desbloqueos.
