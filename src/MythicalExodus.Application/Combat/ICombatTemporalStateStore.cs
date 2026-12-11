@@ -10,6 +10,11 @@ namespace MythicalExodus.Application.Combat;
 /// </summary>
 public interface ICombatTemporalStateStore : ICombatantCombatStateSink
 {
+    SimulationInstant CurrentInstant { get; }
+
+    /// <summary>Persists the host's monotonic logical clock checkpoint.</summary>
+    void SetCurrentInstant(SimulationInstant instant);
+
     IReadOnlyList<CombatTemporalState> GetAllCombatants();
 
     IReadOnlyList<CombatTemporalState> GetActiveCombatants();
@@ -49,6 +54,26 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
     private readonly object _gate = new();
     private readonly Dictionary<EntityId, CombatTemporalState> _states = [];
     private readonly HashSet<EntityId> _activeCombatants = [];
+    private SimulationInstant _currentInstant = SimulationInstant.Zero;
+
+    public SimulationInstant CurrentInstant
+    {
+        get
+        {
+            lock (_gate)
+                return _currentInstant;
+        }
+    }
+
+    public void SetCurrentInstant(SimulationInstant instant)
+    {
+        lock (_gate)
+        {
+            if (instant.Tick < _currentInstant.Tick)
+                throw new InvalidOperationException("The persisted combat clock cannot move backwards.");
+            _currentInstant = instant;
+        }
+    }
 
     public IReadOnlyList<CombatTemporalState> GetAllCombatants()
     {
