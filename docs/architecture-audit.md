@@ -75,9 +75,9 @@ No introducir ECS, event sourcing, un Event Bus global, framework DI complejo ni
 
 ## 5. Estado de la arquitectura de datos
 
-La PR #15 fusionada en `main` incorpora un catálogo de propiedad para las fuentes autoritativas existentes y un grafo de dependencias derivadas basado en las trazas del calculador. La siguiente entrega añade `CalculateSelected` y `DerivedStatisticsProjectionCache`: los valores no afectados se conservan y solo se recalculan las salidas invalidadas y sus prerrequisitos. El detalle y los límites están en [authoritative-data-and-derived-dependencies-v1.md](authoritative-data-and-derived-dependencies-v1.md).
+La PR #15 fusionada en `main` incorpora un catálogo de propiedad para las fuentes autoritativas existentes y un grafo de dependencias derivadas. La PR #16 añade `CalculateSelected` y `DerivedStatisticsProjectionCache`: los valores no afectados se conservan y solo se recalculan las salidas invalidadas y sus prerrequisitos. La CI de la PR #16 aprobó 345/345 pruebas. El detalle y los límites están en [authoritative-data-and-derived-dependencies-v1.md](authoritative-data-and-derived-dependencies-v1.md).
 
-La caché se usa al componer/rehidratar perfiles de combate. Todavía falta conectar los cambios de atributos de un personaje ya adjunto con la transición explícita de máximos de recursos. El catálogo sigue siendo una declaración de arquitectura y aún no intercepta todas las escrituras.
+La caché se usa al componer/rehidratar perfiles de combate y su API de actualización selectiva está implementada. Todavía falta conectar los cambios de atributos de un personaje ya adjunto con la transición explícita de máximos de recursos. El catálogo sigue siendo una declaración de arquitectura y aún no intercepta todas las escrituras.
 
 ## 6. Próximas fases recomendadas
 
