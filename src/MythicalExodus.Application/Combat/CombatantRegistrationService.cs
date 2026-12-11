@@ -84,8 +84,9 @@ public sealed class CombatantRegistrationService
                 throw new InvalidOperationException(
                     $"The restored Impact Debt policy for '{definition.EntityId}' does not match its authoritative character definition.");
             if (restored.Resources.Posture.Maximum != composition.Resources.Posture.Maximum ||
-                !restored.Resources.Vitality.Bars.Select(bar => bar.Maximum)
-                    .SequenceEqual(composition.Resources.Vitality.Bars.Select(bar => bar.Maximum)))
+                !MatchesRemainingVitalityProfile(
+                    restored.Resources.Vitality,
+                    composition.Resources.Vitality))
                 throw new InvalidOperationException(
                     $"The restored Vitality/Posture profile for '{definition.EntityId}' does not match its authoritative encounter definition.");
 
@@ -160,6 +161,25 @@ public sealed class CombatantRegistrationService
     {
         lock (_gate)
             return _definitions.ContainsKey(entityId);
+    }
+
+    private static bool MatchesRemainingVitalityProfile(
+        VitalityTrack restored,
+        VitalityTrack configured)
+    {
+        var actualMaximums = restored.Bars.Select(bar => bar.Maximum).ToArray();
+        var configuredMaximums = configured.Bars.Select(bar => bar.Maximum).ToArray();
+
+        // Consumed bars are permanently removed from the active track. A restored
+        // track must therefore be a suffix of the original encounter profile.
+        if (actualMaximums.Length > configuredMaximums.Length)
+            return false;
+        if (actualMaximums.Length == 0)
+            return true;
+
+        return configuredMaximums
+            .Skip(configuredMaximums.Length - actualMaximums.Length)
+            .SequenceEqual(actualMaximums);
     }
 
     private CombatantComposition Compose(CombatantDefinition definition)
