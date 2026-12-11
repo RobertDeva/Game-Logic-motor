@@ -82,7 +82,13 @@ Antes de resolver cada impacto, el runtime continúa refrescando los campos temp
 
 La identidad persistente no se confunde con la participación temporal en un encuentro.
 
-## 7. Límites explícitos
+## 7. Actualización de una definición adjunta
+
+`CombatantRegistrationService.UpdateDefinition` y `HeadlessCombatRuntime.UpdateCombatantDefinition` aceptan la nueva definición autoritativa y un `CombatantResourceState` con los valores actuales y máximos resultantes. El servicio valida que las barras de Vitalidad sean el sufijo permitido del perfil, que conserven sus identificadores y máximos configurados, y que Postura conserve su identificador y máximo. Después actualiza estadísticas de recursos y estado temporal en un único `TryCommit` con revisión esperada. Un conflicto no cambia el estado ni la composición adjunta.
+
+El servicio no decide si una subida de atributo rellena Vitalidad, conserva el valor absoluto o conserva un porcentaje. El sistema propietario debe construir explícitamente la transición y suministrarla. Los cambios de política de Deuda o de rol no se permiten mediante esta operación.
+
+## 8. Límites explícitos
 
 Esta fase no implementa todavía:
 
@@ -96,6 +102,6 @@ Esta fase no implementa todavía:
 
 Los atributos suministrados a CombatantDefinition son la entrada actual del calculador general. Los máximos de Vitalidad/Postura de enemigos pueden configurarse por contenido sin alterar fórmulas de jugador ni las reglas de combate aprobadas.
 
-## 8. Pruebas
+## 9. Pruebas
 
 Las pruebas de integración cubren creación de jugador desde PlayerCharacter, derivación de recursos desde atributos reales, registro de enemigo con perfil propio, registro de jefe con varias barras, rehidratación sin reinicializar recursos, rechazo de definiciones duplicadas y contextos sin definición, y rechazo de perfiles restaurados incompatibles.

@@ -2,6 +2,7 @@ using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Resources;
 using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Headless.Combat;
 
@@ -165,6 +166,91 @@ public sealed class CombatantRegistrationServiceTests
                 () => restoredRuntime.AttachRestoredCombatant(changed));
 
             Assert.Contains("resource-statistics contract", exception.Message);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Updating_attached_player_definition_commits_explicit_resource_transition_atomically()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+            runtime.RegisterCombatant(definition);
+
+            var before = runtime.CreateImpactContext(player.Id).Value;
+            var oldVitalityCurrent = before.Resources.Vitality.CurrentBar!.Current;
+            var oldPostureCurrent = before.Resources.Posture.Current;
+
+            Assert.True(player.TryIncreaseAttribute(CharacterAttribute.Strength).IsSuccess);
+            var updatedDefinition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+            var contracts = new DerivedStatisticsContractFactory().Create(
+                new DerivedStatisticsCalculator().Calculate(player.Attributes));
+            var newProfile = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+            var updatedResources = new CombatantResourceState(
+                new VitalityTrack(new[]
+                {
+                    new ResourcePool(
+                        newProfile.Vitality.CurrentBar!.Id,
+                        oldVitalityCurrent,
+                        newProfile.Vitality.CurrentBar.Maximum)
+                }),
+                new ResourcePool(
+                    newProfile.Posture.Id,
+                    oldPostureCurrent,
+                    newProfile.Posture.Maximum));
+
+            var update = runtime.UpdateCombatantDefinition(updatedDefinition, updatedResources);
+
+            Assert.True(update.IsSuccess);
+            Assert.Equal(before.StateRevision + 1, update.Value);
+            var after = runtime.CreateImpactContext(player.Id).Value;
+            Assert.Equal(player.Attributes, after.Attributes);
+            Assert.Equal(oldVitalityCurrent, after.Resources.Vitality.CurrentBar!.Current);
+            Assert.True(after.Resources.Vitality.CurrentBar.Maximum > before.Resources.Vitality.CurrentBar.Maximum);
+            Assert.Equal(oldPostureCurrent, after.Resources.Posture.Current);
+            Assert.Equal(newProfile.Posture.Maximum, after.Resources.Posture.Maximum);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Updating_attached_definition_rejects_implicit_resource_capacity_transition()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+
+            var before = runtime.CreateImpactContext(player.Id).Value;
+            Assert.True(player.TryIncreaseAttribute(CharacterAttribute.Strength).IsSuccess);
+            var updatedDefinition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+
+            var update = runtime.UpdateCombatantDefinition(updatedDefinition, before.Resources);
+
+            Assert.True(update.IsFailure);
+            Assert.Equal("combatant.resource_transition_mismatch", update.Error!.Code);
+            var after = runtime.CreateImpactContext(player.Id).Value;
+            Assert.Equal(before.StateRevision, after.StateRevision);
+            Assert.Equal(before.Attributes, after.Attributes);
+            Assert.Equal(before.Resources, after.Resources);
         }
         finally
         {

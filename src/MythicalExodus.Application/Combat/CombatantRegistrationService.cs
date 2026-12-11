@@ -98,13 +98,88 @@ public sealed class CombatantRegistrationService
         }
     }
 
+    /// <summary>
+    /// Updates an attached definition and its resource capacities as one revision-checked
+    /// state commit. The caller must supply the new resource values explicitly; this
+    /// operation never decides whether current Vitality or Posture is preserved or refilled.
+    /// </summary>
+    public Result<long> UpdateDefinition(
+        CombatantDefinition definition,
+        CombatantResourceState updatedResources)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(updatedResources);
+
+        lock (_gate)
+        {
+            if (!_definitions.TryGetValue(definition.EntityId, out var currentComposition))
+            {
+                return Result<long>.Failure(new GameError(
+                    "combatant.definition_not_attached",
+                    "The combatant has no attached definition to update."));
+            }
+
+            if (!_stateStore.TryGet(definition.EntityId, out var currentState) || currentState is null)
+            {
+                return Result<long>.Failure(new GameError(
+                    "combatant.temporal_state_missing",
+                    "The combatant has no temporal state to update."));
+            }
+
+            if (definition.Role != currentComposition.Definition.Role)
+            {
+                return Result<long>.Failure(new GameError(
+                    "combatant.role_change_not_supported",
+                    "An attached combatant cannot change its role during a definition update."));
+            }
+
+            if (definition.ImpactDebtCapacity != currentState.DebtCapacity ||
+                definition.ImpactDebtDecayTimeSeconds != currentState.DebtDecayTimeSeconds)
+            {
+                return Result<long>.Failure(new GameError(
+                    "combatant.impact_debt_policy_change_not_supported",
+                    "Impact Debt policy cannot change during an attached combatant definition update."));
+            }
+
+            var composition = Compose(definition);
+            if (updatedResources.Posture.Id != composition.Resources.Posture.Id ||
+                updatedResources.Posture.Maximum != composition.Resources.Posture.Maximum ||
+                !MatchesRemainingVitalityProfile(updatedResources.Vitality, composition.Resources.Vitality))
+            {
+                return Result<long>.Failure(new GameError(
+                    "combatant.resource_transition_mismatch",
+                    "The supplied Vitality/Posture state must use the updated profile's resource identifiers and maximums."));
+            }
+
+            var updatedState = new CombatTemporalState(
+                definition.EntityId,
+                updatedResources,
+                composition.Contracts.Resources,
+                currentState.ImpactDebt,
+                currentState.DebtCapacity,
+                currentState.DebtDecayTimeSeconds,
+                currentState.LastProcessedAt,
+                currentState.PressureReceivedSinceLastUpdate,
+                checked(currentState.Revision + 1));
+
+            if (!_stateStore.TryCommit(currentState, updatedState))
+            {
+                return Result<long>.Failure(new GameError(
+                    "combatant.revision_conflict",
+                    "The combatant changed before the definition update could be committed. Refresh and retry."));
+            }
+
+            _definitions[definition.EntityId] = composition with { Resources = updatedResources };
+            return Result<long>.Success(updatedState.Revision);
+        }
+    }
+
     /// <summary>Builds a fresh impact context from the attached definition and latest stored state.</summary>
     public Result<CombatantImpactContext> CreateImpactContext(EntityId entityId)
     {
-        CombatantComposition? composition;
         lock (_gate)
         {
-            if (!_definitions.TryGetValue(entityId, out composition))
+            if (!_definitions.TryGetValue(entityId, out var composition))
             {
                 return Result<CombatantImpactContext>.Failure(new GameError(
                     "combatant.definition_not_attached",
@@ -117,30 +192,30 @@ public sealed class CombatantRegistrationService
                     "combatant.not_active",
                     "The combatant is persisted but is not active in the current encounter."));
             }
-        }
 
-        if (!_stateStore.TryGet(entityId, out var state) || state is null)
-        {
-            return Result<CombatantImpactContext>.Failure(new GameError(
-                "combatant.temporal_state_missing",
-                "The combatant has no registered temporal state."));
-        }
+            if (!_stateStore.TryGet(entityId, out var state) || state is null)
+            {
+                return Result<CombatantImpactContext>.Failure(new GameError(
+                    "combatant.temporal_state_missing",
+                    "The combatant has no registered temporal state."));
+            }
 
-        return Result<CombatantImpactContext>.Success(new CombatantImpactContext(
-            entityId,
-            composition.Definition.Role,
-            composition.Definition.Attributes,
-            state.Resources,
-            composition.Contracts.Defense,
-            composition.Contracts.Resonance,
-            composition.Contracts.Offense,
-            composition.Definition.HasShield,
-            composition.Definition.EquipmentAbsorptionLog,
-            composition.Definition.GuardAlignmentLog,
-            state.ImpactDebt,
-            state.DebtCapacity,
-            state.DebtDecayTimeSeconds,
-            state.Revision));
+            return Result<CombatantImpactContext>.Success(new CombatantImpactContext(
+                entityId,
+                composition.Definition.Role,
+                composition.Definition.Attributes,
+                state.Resources,
+                composition.Contracts.Defense,
+                composition.Contracts.Resonance,
+                composition.Contracts.Offense,
+                composition.Definition.HasShield,
+                composition.Definition.EquipmentAbsorptionLog,
+                composition.Definition.GuardAlignmentLog,
+                state.ImpactDebt,
+                state.DebtCapacity,
+                state.DebtDecayTimeSeconds,
+                state.Revision));
+        }
     }
 
     /// <summary>Changes encounter participation while keeping the profile cache coherent.</summary>
@@ -169,19 +244,19 @@ public sealed class CombatantRegistrationService
         VitalityTrack restored,
         VitalityTrack configured)
     {
-        var actualMaximums = restored.Bars.Select(bar => bar.Maximum).ToArray();
-        var configuredMaximums = configured.Bars.Select(bar => bar.Maximum).ToArray();
+        var actualBars = restored.Bars;
+        var configuredBars = configured.Bars;
 
         // Consumed bars are permanently removed from the active track. A restored
         // track must therefore be a suffix of the original encounter profile.
-        if (actualMaximums.Length > configuredMaximums.Length)
+        if (actualBars.Count > configuredBars.Count)
             return false;
-        if (actualMaximums.Length == 0)
+        if (actualBars.Count == 0)
             return true;
 
-        return configuredMaximums
-            .Skip(configuredMaximums.Length - actualMaximums.Length)
-            .SequenceEqual(actualMaximums);
+        var configuredSuffix = configuredBars.Skip(configuredBars.Count - actualBars.Count).ToArray();
+        return configuredSuffix.Select(bar => bar.Id).SequenceEqual(actualBars.Select(bar => bar.Id)) &&
+               configuredSuffix.Select(bar => bar.Maximum).SequenceEqual(actualBars.Select(bar => bar.Maximum));
     }
 
     private CombatantComposition Compose(CombatantDefinition definition)

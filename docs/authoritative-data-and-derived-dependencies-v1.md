@@ -73,7 +73,7 @@ Los valores fijos sin contribuciones ni dependencias declaradas no se marcan com
 
 `DerivedStatisticsProjectionCache` mantiene un snapshot por entidad, sus atributos fuente, revisión y grafo de dependencias. Al cambiar uno o varios atributos, calcula el conjunto afectado, ejecuta `CalculateSelected` para ese conjunto y conserva los objetos de valor no afectados. Si los atributos no cambian, no recalcula ninguna salida ni avanza la revisión. `CombatantRegistrationService` utiliza el cache al componer perfiles nuevos y al rehidratar perfiles.
 
-La caché es una proyección reconstruible, no una fuente autoritativa ni persistente. La API de actualización está implementada y probada; la integración de cambios de atributos de un personaje ya adjunto con la transición de máximos de recursos queda pendiente, porque esa transición debe preservar una política de Vitalidad/Postura explícita y no puede inventarse aquí.
+La caché es una proyección reconstruible, no una fuente autoritativa ni persistente. `CombatantRegistrationService.UpdateDefinition` permite actualizar una definición ya adjunta junto con un `CombatantResourceState` explícito: valida identificadores y máximos de las barras, construye el siguiente estado y lo confirma mediante `ICombatTemporalStateStore.TryCommit` con control de revisión. No rellena ni conserva automáticamente valores; el llamador debe proporcionar los valores actuales y los nuevos máximos. Así la transición queda atómica sin imponer una política de Vitalidad/Postura no aprobada.
 
 ## 6. Reglas de composición preservadas
 
@@ -101,7 +101,7 @@ No se cambia el formato JSON actual en esta fase.
 ## 9. Secuencia de implementación pendiente
 
 1. **Propiedad y límites de escritura:** conectar el catálogo con comandos/repositorios de los dominios que ya existen; identificar y eliminar rutas de mutación cruzada.
-2. **Actualización autoritativa de personajes:** conectar el cambio de atributos del personaje adjunto con la caché y definir la transición explícita de máximos/valores actuales de recursos.
+2. **Actualización autoritativa de personajes:** conectar `PlayerCharacter.TryIncreaseAttribute` y el commit del coste de Almas con `UpdateDefinition`, de modo que la operación de progresión coordine el cambio permanente de atributos y la transición explícita de recursos.
 3. **Modificadores:** componer equipo y efectos solo después de aprobar orden, acumulación, sustitución, exclusiones, duración y redondeo.
 4. **Modelo integral del personaje:** coordinar atributos, progresión, recursos, equipo, inventario y habilidades sin transferir propiedad entre dominios.
 5. **Persistencia integral:** contratos de guardado, esquemas versionados, migraciones, restauración y validación de integridad.
@@ -116,6 +116,7 @@ No se cambia el formato JSON actual en esta fase.
 - Terminación ante ciclos defensivos en la descripción del grafo.
 - Construcción de las dependencias de estadísticas desde las contribuciones del calculador.
 - Invalidación transitiva de altura al cambiar la velocidad de salto.
+- Actualización de perfiles adjuntos con transición explícita de recursos, validación de capacidades y commit por revisión.
 - Unicidad del catálogo de propiedad y ausencia de dueño implícito para claves desconocidas.
 
 ## 11. Criterio de cierre de esta primera entrega
