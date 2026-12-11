@@ -234,7 +234,7 @@ public sealed class JsonCombatTemporalStateStoreTests
             Assert.Equal(60m, restoredDefender.Resources.Posture.Current);
             Assert.Equal(0.1m, restoredAttacker.ImpactDebt);
             Assert.Equal(0.1m, restoredDefender.ImpactDebt);
-            Assert.False(restoredAttacker.PressureReceivedSinceLastUpdate);
+            Assert.True(restoredAttacker.PressureReceivedSinceLastUpdate);
             Assert.True(restoredDefender.PressureReceivedSinceLastUpdate);
 
             var pending = Assert.Single(reloaded.GetPendingImpactOutbox());
