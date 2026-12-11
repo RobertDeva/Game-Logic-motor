@@ -1,6 +1,6 @@
 # Integración autoritativa de combatientes — v1.0
 
-**Estado:** integrada en `main` mediante PR #14 (`94e11011482775437ba98bb737406579e4ff89f2`). La CI post-merge de .NET 8 completó Restore, Build y Tests correctamente (328/328 pruebas en esa validación).
+**Estado:** composición y rehidratación integradas en `main` mediante PR #14; actualización de definiciones adjuntas y recursos con commit por revisión incorporada en PR #17. La CI .NET 8 de PR #17 completó Restore, Build y Tests correctamente (347/347 pruebas).
 **Alcance:** jugador, enemigos y jefes; estadísticas derivadas, recursos iniciales, registro, rehidratación y creación de contextos de impacto.
 
 ## 1. Fuente de autoridad

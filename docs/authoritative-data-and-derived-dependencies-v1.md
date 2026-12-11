@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Estado:** catálogo de propiedad e invalidación fusionados en `main` mediante PR #15; caché de proyecciones y cálculo selectivo implementados en PR #16, con CI .NET 8 satisfactoria (345/345 pruebas). La persistencia integral y la coordinación transaccional multicomponente siguen siendo fases posteriores.
+**Estado:** catálogo de propiedad (PR #15), caché/cálculo selectivo (PR #16) y actualización transaccional de definiciones adjuntas (PR #17) implementados; CI .NET 8 de PR #17 satisfactoria (347/347 pruebas). La persistencia integral y la coordinación transaccional entre dominios siguen siendo fases posteriores.
 
 ## 1. Objetivo
 
