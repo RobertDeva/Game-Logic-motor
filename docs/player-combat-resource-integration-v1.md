@@ -1,54 +1,101 @@
-# Integración de recursos de combate del jugador — v1.0
+# Integración autoritativa de combatientes — v1.0
 
-**Estado:** implementación inicial integrada en `main`; contrato de entrada migrado a `DerivedStatisticsConsumerContracts.V1`.  
-**Alcance:** Vitalidad máxima, Postura máxima y tasa base de recuperación de Postura.
+**Estado:** composición autoritativa de perfiles de combate integrada en HeadlessCombatRuntime; la CI de la rama determina su aceptación final.
+**Alcance:** jugador, enemigos y jefes; estadísticas derivadas, recursos iniciales, registro, rehidratación y creación de contextos de impacto.
 
-## Autoridad de los valores
+## 1. Fuente de autoridad
 
-La fuente de los máximos y de la tasa base es `DerivedStatisticsCalculator`, proyectada por `DerivedStatisticsContractFactory` en `ResourceStatisticsContract`.
+La entidad propietaria sigue siendo la fuente de identidad y atributos:
 
-- `MaximumVitality`: máximo de Vitalidad del jugador.
-- `MaximumPosture`: máximo de Postura.
-- `PostureRecoveryRate`: tasa base en porcentaje por segundo.
-- Aura, Maná, Prana y energías superiores ya forman parte del mismo contrato, pero todavía no tienen reservas runtime integradas.
+- PlayerCharacter aporta el identificador estable, la clase permanente y los ocho atributos actuales del jugador.
+- Los sistemas de contenido/encuentros aportan CombatantDefinition para enemigos y jefes: identidad, rol, atributos de cálculo, perfil de barras de Vitalidad, Postura y parámetros de Deuda de Impacto.
+- DerivedStatisticsCalculator calcula las 54 estadísticas derivadas desde los atributos.
+- DerivedStatisticsContractFactory proyecta el resultado en contratos tipados por subsistema.
+- CombatantRegistrationService compone esa información con el estado temporal persistente.
 
-Los consumidores no reciben atributos primarios ni vuelven a calcular las estadísticas derivadas.
+No se crean copias mutables de los atributos del personaje dentro del almacén temporal. El almacén conserva los recursos actuales y metadatos temporales de combate; la definición de personaje/encuentro sigue siendo externa y autoritativa.
 
-## Inicialización
+## 2. Definición de combatiente
 
-`PlayerCombatResourceFactory` consume exclusivamente `ResourceStatisticsContract` y construye:
+CombatantDefinition representa los datos necesarios para incorporar una entidad a un encuentro:
 
-- Una barra inicial de Vitalidad, llena hasta su máximo derivado.
-- Una reserva independiente de Postura, llena hasta su máximo derivado.
-- Identificadores de recurso proporcionados por la capa que crea la entidad.
+- EntityId estable.
+- CombatantRole (Player o Enemy; los jefes utilizan el perfil Enemy con varias barras).
+- CharacterAttributes.
+- Capacidad y tiempo de descarga de Deuda de Impacto, configurados explícitamente.
+- Máximos opcionales de barras de Vitalidad.
+- Máximo opcional de Postura.
+- Indicadores contextuales de escudo, absorción de equipo y alineación de guardia.
 
-La fábrica es específica del jugador. Los perfiles de enemigos, enemigos resistentes y jefes conservan sus propias barras y máximos definidos por arquetipo/fase; no se les aplica el límite de Vitalidad del jugador.
+CombatantDefinition.ForPlayer(PlayerCharacter, ...) crea la definición del jugador desde su identidad y atributos reales y rechaza un personaje retirado.
 
-## Recuperación
+Los perfiles de enemigos y jefes se suministran desde contenido. No se fuerza el máximo de Vitalidad del jugador a los enemigos, ni se impone una cantidad universal de barras. Si no se declaran máximos de Vitalidad específicos, se usa una barra con el máximo derivado. Si se declara un perfil, cada valor define una barra independiente, permitiendo fases y barras múltiples.
 
-`DerivedPostureRecoveryCalculator` consume `ResourceStatisticsContract` y conecta la tasa derivada con `PostureRecoveryCalculator`:
+La configuración de capacidad/tiempo de Deuda se exige explícitamente para evitar inventar parámetros de balance.
 
-1. Lee `PostureRecoveryRate`, cuyo tipo genérico ya expresa la unidad `PercentPerSecondUnit`.
-2. Convierte explícitamente el porcentaje 5–8 a la fracción 0,05–0,08 requerida por la regla temporal.
-3. Calcula la Vitalidad actual y máxima sumando todas las barras del combatiente.
-4. Utiliza el máximo de Postura del estado dinámico.
-5. Delega el cálculo temporal de COMBAT-001: recuperación normal derivada del 5–8 %/s o tasa fija de 0,5 %/s bajo presión, aplicando a ambas la penalización compuesta por Vitalidad inferior al 80 %.
+## 3. Creación de recursos
 
-La integración no introduce regeneración pasiva de Vitalidad ni de energías. Solo calcula la recuperación de Postura ya aprobada.
+CombatantResourceFactory crea recursos iniciales con identificadores deterministas derivados del EntityId:
 
-## Separación de responsabilidades
+- Una o más barras de Vitalidad, todas inicialmente llenas.
+- Una reserva independiente de Postura, inicialmente llena.
+- Máximos derivados por defecto o configurados explícitamente por el perfil de encuentro.
 
-- `DerivedStatisticsCalculator`: determina máximos y tasa base desde atributos.
-- `DerivedStatisticsContractFactory`: valida IDs/unidades y crea las vistas contractuales por subsistema.
-- `ResourceStatisticsContract`: expone únicamente los valores que necesita el subsistema de recursos.
-- `PlayerCombatResourceFactory`: inicializa el estado de recursos del jugador.
-- `DerivedPostureRecoveryCalculator`: adapta la tasa contractual y delega la regla temporal.
-- `PostureRecoveryCalculator` y `PostureRecoveryApplier`: conservan cálculo y aplicación de recuperación.
+La fábrica valida que exista al menos una barra y que cada máximo sea positivo. VitalityTrack conserva sus invariantes de barras ordenadas y CombatantResourceState conserva la separación Vitalidad/Postura.
 
-## Validación
+PlayerCombatResourceFactory permanece disponible como adaptador específico anterior. El flujo general del runtime utiliza CombatantResourceFactory.
 
-La integración inicial fue fusionada en la PR #3. Esta PR migra sus dos consumidores al contrato tipado y añade pruebas que verifican la proyección completa de las 54 estadísticas, la validación de unidades y la continuidad del comportamiento de recursos.
+## 4. Registro y rehidratación
 
-## Fuera de alcance
+CombatantRegistrationService.Register:
 
-Esta integración no migra todavía defensa, absorción, resonancia, movilidad, carga ni el ciclo completo de impacto. Tampoco cambia la política de Vitalidad de enemigos ni la estructura de barras múltiples de jefes.
+1. Calcula estadísticas derivadas desde los atributos.
+2. Construye contratos tipados.
+3. Crea recursos iniciales desde el contrato y el perfil.
+4. Crea CombatTemporalState con deuda inicial cero y el instante lógico actual.
+5. Registra el estado en el almacén autoritativo.
+6. Conserva la composición inmutable necesaria para crear contextos de impacto.
+
+AttachRestored conecta una definición reconstruida desde el sistema propietario con un estado temporal ya cargado. No reinicia Vitalidad, Postura, Deuda, revisión ni instante. Rechaza perfiles incompatibles cuando no coinciden los contratos de recursos, la política de Deuda o los máximos de barras/Postura persistidos.
+
+El almacén JSON sigue persistiendo el estado temporal. La identidad, atributos y contenido completo del personaje/encuentro deben rehidratarse desde el sistema de guardado de mundo/personajes y adjuntarse mediante AttachRestoredCombatant.
+
+## 5. Contextos de impacto
+
+HeadlessCombatRuntime.CreateImpactContext(EntityId) produce un contexto solo si:
+
+- la definición autoritativa está adjunta;
+- existe el estado temporal persistido;
+- el combatiente participa actualmente en el encuentro.
+
+El contexto reúne rol, atributos, contratos ofensivos/defensivos/de resonancia, recursos actuales, deuda, capacidad, tiempo de descarga y revisión vigente. Las estadísticas derivadas se calculan una vez al componer la definición y se conservan en una composición inmutable; no se recalculan en cada consulta.
+
+Antes de resolver cada impacto, el runtime continúa refrescando los campos temporales desde el almacén, de modo que solicitudes creadas con snapshots previos no sobrescriban cambios secuenciales.
+
+## 6. Ciclo de vida
+
+- RegisterCombatant(CombatantDefinition) crea un combatiente nuevo.
+- AttachRestoredCombatant(CombatantDefinition) reanuda la definición de una entidad cuyo estado temporal fue cargado.
+- SetCombatantActive(id, false) conserva el estado, pero lo excluye del encuentro y de pases temporales.
+- SetCombatantActive(id, true) reactiva el estado en el instante actual y avanza su revisión.
+- CreateImpactContext(id) no permite crear contextos para entidades inactivas o sin definición adjunta.
+
+La identidad persistente no se confunde con la participación temporal en un encuentro.
+
+## 7. Límites explícitos
+
+Esta fase no implementa todavía:
+
+- almacenamiento autoritativo completo de todos los datos de personaje, inventario, equipo y progresión;
+- carga de perfiles de enemigo/jefe desde archivos de contenido validados;
+- scheduler de acciones, cancelaciones o máquina de estados de acciones;
+- hitboxes, movimiento, geometría o detección espacial;
+- perfiles separados de balance/curvas de estadísticas para NPC y enemigos, si el diseño futuro los requiere;
+- reservas runtime de Aura, Maná, Prana y energías superiores;
+- Event Bus de producción ni deduplicación durable fuera del contrato outbox existente.
+
+Los atributos suministrados a CombatantDefinition son la entrada actual del calculador general. Los máximos de Vitalidad/Postura de enemigos pueden configurarse por contenido sin alterar fórmulas de jugador ni las reglas de combate aprobadas.
+
+## 8. Pruebas
+
+Las pruebas de integración cubren creación de jugador desde PlayerCharacter, derivación de recursos desde atributos reales, registro de enemigo con perfil propio, registro de jefe con varias barras, rehidratación sin reinicializar recursos, rechazo de definiciones duplicadas y contextos sin definición, y rechazo de perfiles restaurados incompatibles.

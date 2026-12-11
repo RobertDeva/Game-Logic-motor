@@ -8,7 +8,7 @@ Construir en C# un núcleo de reglas de juego independiente de cualquier motor g
 
 ## Estado
 
-El núcleo ya contiene contratos fundamentales para identidad, ciclo de vida de entidades, atributos primarios, estadísticas, modificadores, recursos, reloj lógico y aleatoriedad determinista. La primera entidad de jugador implementa clase permanente, atributos iniciales y cálculo de nivel. Los sistemas de combate y demás mecánicas del GDD se incorporarán progresivamente, sin convertir hipótesis de balance en reglas definitivas.
+El núcleo incluye identidad y ciclo de vida de entidades, atributos del jugador, 54 estadísticas derivadas tipadas, recursos segmentados, perfiles autoritativos de combatientes, contextos de impacto, resolución centralizada de impactos, recuperación temporal, persistencia del estado de combate y host headless. El jugador se registra desde PlayerCharacter; enemigos y jefes se registran mediante perfiles de contenido con sus propios máximos y barras de Vitalidad. El scheduler de acciones, la máquina de estados/cancelaciones, la simulación espacial y el guardado completo del mundo/personajes siguen pendientes.
 
 ## Requisitos
 
@@ -64,6 +64,7 @@ dotnet test --no-build
 - [Afinidades energéticas](docs/energy-affinity-system.md): matriz dirigida de seis energías, relaciones recíprocas y multiplicadores confirmados.
 - [Presión y recuperación de Postura](docs/posture-pressure-and-recovery.md): conversión directa Vitalidad→Postura, resonancia de bloqueos, recuperación temporal y descarga de Deuda mediante reloj lógico; el host headless ya está compuesto, mientras la integración con el scheduler y la validación con contenido real siguen pendientes.
 - [Integración temporal del combate](docs/combat-temporal-runtime-integration.md): composición del host headless, checkpoint/restauración del reloj, ciclo de vida de combatientes y orden impactos→tiempo.
+- [Integración autoritativa de combatientes](docs/player-combat-resource-integration-v1.md): definición, registro, creación de recursos, perfiles multi-barra y rehidratación.
 - [Resolución integral de impactos](docs/combat-impact-resolution-v1.md): flujo central para ataques normales, Artes de Combate y ataques enemigos, con ofensiva, afinidad, defensa, bloqueos, resonancia, Vitalidad, Postura y consumidores.
 - [Arquitectura de coordinación y contratos](docs/calculation-coordination-architecture-v1.md): separación de calculadores, coordinadores de caso de uso, contratos tipados y consumidores.
 - [Decisiones funcionales de combate](docs/combat-design-decisions.md): registro autoritativo de reglas aprobadas y pendientes.
