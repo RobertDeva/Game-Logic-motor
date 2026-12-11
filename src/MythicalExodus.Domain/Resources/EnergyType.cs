@@ -1,3 +1,3 @@
 namespace MythicalExodus.Domain.Resources;
 
-public enum EnergyType { Aura, Mana, Prana, NaturalEnergy, AstralPower, AbyssalEnergy }
+public enum PlayerEnergyType { Aura, Mana, Prana, NaturalEnergy, AstralPower, AbyssalEnergy }
