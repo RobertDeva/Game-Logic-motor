@@ -116,13 +116,13 @@ El formato compartido evolucionó a v8 para incorporar PlayerEnergyState, conser
 
 ## 12. Secuencia de implementación pendiente
 
-1. **Propiedad y límites de escritura:** conectar el catálogo con comandos/repositorios de los dominios que ya existen; identificar y eliminar rutas de mutación cruzada.
+1. **Propiedad y límites de escritura:** cubiertos para las rutas actuales de personaje, combate, Almas y energía; ampliar guardas y pruebas cuando se incorporen nuevos dominios.
 2. **Actualización autoritativa de personajes:** implementada para personaje, débito de Almas, recursos de combate y energías cuando existe PlayerEnergyState, mediante `PurchaseAttributePoint` y compare-and-swap. La transición de cantidades/máximos sigue siendo explícita; no se infiere curación ni relleno.
 3. **Modificadores:** componer equipo y efectos solo después de aprobar orden, acumulación, sustitución, exclusiones, duración y redondeo.
 4. **Modelo integral del personaje:** coordinar atributos, progresión, recursos, equipo, inventario y habilidades sin transferir propiedad entre dominios.
 5. **Persistencia integral:** contratos de guardado, esquemas versionados, migraciones, restauración y validación de integridad.
 6. **Operaciones multicomponente:** progresión y commits de impacto ya tienen límites atómicos; extender el patrón a nuevas operaciones concretas con pruebas de fallo/recuperación.
-7. **Contenido versionado:** cargar perfiles con validación explícita sin hardcodear balance.
+7. **Contenido versionado:** catálogo JSON v1 de perfiles de combate implementado; extenderlo a nuevos tipos de contenido cuando sus modelos estén definidos.
 8. **Integración general:** consumidores, host headless y documentación reconciliados.
 
 ## 13. Pruebas incorporadas

@@ -11,7 +11,7 @@ La solución conserva cuatro ensamblados de producto: Domain, Application, Infra
 
 La arquitectura ya dispone de catálogo de propiedad, grafo de dependencias derivadas, cálculo selectivo, caché por entidad, persistencia de personaje, wallet y energías, documento de guardado compartido v8, commit atómico de personaje+wallet+combate+energías cuando existe estado energético, catálogo JSON versionado de perfiles de combatientes y modelo independiente de modificadores. Las PR #15–#30 incorporaron estas capacidades por incrementos; la PR #23 dejó los modificadores como datos declarativos sin evaluador, respetando decisiones de stacking y redondeo todavía no aprobadas.
 
-El último commit de main tiene un workflow .NET completado con resultado success. El estado de pruebas vigente debe verificarse en cada nuevo commit mediante CI; no se infiere a partir de cifras históricas de PR.
+El commit de merge de la PR #30 tiene el workflow .NET post-merge completado con resultado success; la validación de la PR fue 419/419 pruebas, 0 errores y 0 warnings. El estado de pruebas debe verificarse en cada nuevo commit mediante CI.
 
 ## 2. Estado de capacidades
 
