@@ -1,7 +1,9 @@
 using MythicalExodus.Application.Calculations;
 using MythicalExodus.Application.Characters;
+using MythicalExodus.Application.Persistence;
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Application.Time;
+using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Infrastructure.Persistence;
@@ -34,7 +36,7 @@ public sealed class HeadlessCombatRuntime
         _playerCharacters = durableStore;
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
-        _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now);
+        _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: durableStore);
 
         var calculationCoordinator = new CalculationCoordinator();
         _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
@@ -113,6 +115,21 @@ public sealed class HeadlessCombatRuntime
         CombatantDefinition definition,
         CombatantResourceState updatedResources) =>
         _combatantRegistration.UpdateDefinition(definition, updatedResources);
+
+    /// <summary>
+    /// Atomically commits a player's permanent attribute change and matching combat
+    /// resource/profile update in the shared save document.
+    /// </summary>
+    public Result<long> UpdatePlayerAndCombatant(
+        PlayerCharacter expectedPlayer,
+        PlayerCharacter updatedPlayer,
+        CombatantDefinition updatedDefinition,
+        CombatantResourceState updatedResources) =>
+        _combatantRegistration.UpdatePlayerAndCombatant(
+            expectedPlayer,
+            updatedPlayer,
+            updatedDefinition,
+            updatedResources);
 
     /// <summary>
     /// Creates a fresh combat context using the latest persisted resources,

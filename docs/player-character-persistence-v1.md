@@ -56,7 +56,7 @@ Esta entrega persiste únicamente los campos que ya existen en `PlayerCharacter`
 - reservas de Aura, Maná, Prana y energías superiores;
 - heridas, efectos temporales y estados fuera del combate;
 - compañeros, misiones, reputación, Nemesis y mundo;
-- coordinación atómica entre el documento del personaje y el guardado temporal de combate.
+- transacción atómica del coste de Almas y de otros dominios de progresión. El almacén compartido ya compromete atributos permanentes y estado de combate juntos mediante `IGameSaveTransactionStore`.
 
 Por tanto, no debe presentarse como guardado completo del personaje ni del mundo. La siguiente fase debe incorporar los dominios existentes mediante sus propios snapshots y un coordinador de guardado, sin transferir propiedad ni duplicar datos derivados.
 

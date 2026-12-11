@@ -48,6 +48,8 @@ dotnet test --no-build
 
 - [Almacén compartido de guardado v1.0](docs/shared-game-save-store-v1.md): documento JSON v6 que conserva juntos personajes jugadores y estado temporal de combate.
 
+- [Transacción atómica de personaje y combate v1.0](docs/atomic-character-combat-transactions-v1.md): commit conjunto con control de revisión y transición explícita de recursos.
+
 ## Documentos de diseño
 
 - [Implementación del calculador central de estadísticas derivadas v1.0](docs/derived-statistics-implementation-v1.md): contrato, curva aislada, 54 salidas tipadas, trazabilidad de contribuciones y pruebas automatizadas.

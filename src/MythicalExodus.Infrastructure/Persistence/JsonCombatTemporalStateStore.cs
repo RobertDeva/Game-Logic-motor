@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using MythicalExodus.Application.Characters;
 using MythicalExodus.Application.Combat;
+using MythicalExodus.Application.Persistence;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
@@ -16,7 +17,7 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// temporal state. Every mutation writes the complete versioned document through a same-directory
 /// atomic replacement. Separate instances and processes are not coordinated by this adapter.
 /// </summary>
-public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository
+public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, IGameSaveTransactionStore
 {
     private const int CurrentSchemaVersion = 6;
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
@@ -146,6 +147,77 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
             return true;
         }
     }
+
+    public bool TryCommitPlayerCharacterAndCombatant(
+        PlayerCharacter expectedCharacter,
+        PlayerCharacter updatedCharacter,
+        CombatTemporalState expectedCombatant,
+        CombatTemporalState updatedCombatant)
+    {
+        ArgumentNullException.ThrowIfNull(expectedCharacter);
+        ArgumentNullException.ThrowIfNull(updatedCharacter);
+        ArgumentNullException.ThrowIfNull(expectedCombatant);
+        ArgumentNullException.ThrowIfNull(updatedCombatant);
+
+        if (expectedCharacter.Id != updatedCharacter.Id ||
+            expectedCombatant.EntityId != expectedCharacter.Id ||
+            updatedCombatant.EntityId != expectedCharacter.Id)
+            throw new ArgumentException("A character/combatant transaction must preserve one shared entity identity.");
+
+        if (updatedCombatant.Revision != checked(expectedCombatant.Revision + 1))
+            throw new ArgumentException("A character/combatant transaction must advance the combat revision exactly once.", nameof(updatedCombatant));
+
+        if (expectedCharacter.Class != updatedCharacter.Class ||
+            expectedCharacter.InitialAttributes != updatedCharacter.InitialAttributes ||
+            expectedCharacter.IsActive != updatedCharacter.IsActive)
+            throw new ArgumentException("A progression transaction cannot change class, the original attribute baseline, or lifecycle state.", nameof(updatedCharacter));
+
+        foreach (var attribute in Enum.GetValues<CharacterAttribute>())
+        {
+            if (updatedCharacter.Attributes[attribute] < expectedCharacter.Attributes[attribute])
+                throw new ArgumentException("A progression transaction cannot reduce a permanent character attribute.", nameof(updatedCharacter));
+        }
+
+        lock (_gate)
+        {
+            if (!_playerCharacters.TryGetValue(expectedCharacter.Id, out var currentCharacter) ||
+                !HasSamePersistedCharacterState(currentCharacter, expectedCharacter))
+                return false;
+
+            if (!_states.TryGetValue(expectedCombatant.EntityId, out var currentCombatant) ||
+                currentCombatant.Revision != expectedCombatant.Revision)
+                return false;
+
+            var updatedPlayers = new Dictionary<EntityId, PlayerCharacter>(_playerCharacters)
+            {
+                [updatedCharacter.Id] = ClonePlayerCharacter(updatedCharacter)
+            };
+            var updatedStates = new Dictionary<EntityId, CombatTemporalState>(_states)
+            {
+                [updatedCombatant.EntityId] = updatedCombatant
+            };
+
+            Persist(
+                updatedStates,
+                _activeCombatants,
+                _currentInstant,
+                _ticksPerSecond,
+                playerCharacters: updatedPlayers);
+
+            _playerCharacters[updatedCharacter.Id] = updatedPlayers[updatedCharacter.Id];
+            _states[updatedCombatant.EntityId] = updatedCombatant;
+            return true;
+        }
+    }
+
+    private static bool HasSamePersistedCharacterState(
+        PlayerCharacter current,
+        PlayerCharacter expected) =>
+        current.Id == expected.Id &&
+        current.Class == expected.Class &&
+        current.InitialAttributes == expected.InitialAttributes &&
+        current.Attributes == expected.Attributes &&
+        current.IsActive == expected.IsActive;
 
     public decimal? TicksPerSecond
     {
