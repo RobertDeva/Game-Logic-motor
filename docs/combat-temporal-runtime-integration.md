@@ -1,110 +1,76 @@
 # Integración temporal del combate — Mythical Exodus
 
-**Estado:** la composición del host headless ya está implementada. `HeadlessCombatRuntime` conecta el reloj lógico, el almacén JSON durable, los consumidores de impactos, el coordinador central de resolución y `CombatSimulationStepCoordinator`. La ejecución de un juego completo con scheduler de acciones, contenido real de enemigos y ciclo de mundo sigue pendiente.
+**Estado:** host headless, persistencia temporal, resolución de impactos, outbox y registro autoritativo de combatientes implementados. El scheduler de acciones, el ciclo completo del mundo y la máquina de estados de acciones siguen pendientes.
 
 ## 1. Composición real del host
 
-`HeadlessCombatRuntime` se encuentra en `src/MythicalExodus.Headless/Combat/HeadlessCombatRuntime.cs`. Su constructor recibe la ruta del archivo de guardado y los ticks por segundo configurados por el host.
+HeadlessCombatRuntime compone JsonCombatTemporalStateStore, ManualGameClock, CalculationCoordinator y sus consumidores, CombatImpactResolutionCoordinator, CombatTemporalCoordinator, CombatSimulationStepCoordinator y CombatantRegistrationService. Todos comparten el mismo almacén temporal y el reloj lógico del host.
 
-Durante la composición:
-
-1. Abre `JsonCombatTemporalStateStore` y restaura el checkpoint global del reloj lógico.
-2. Crea `ManualGameClock` en el instante restaurado, sin consultar el reloj de pared.
-3. Crea un único `CalculationCoordinator` y registra los consumidores de estado, elegibilidad de Muertebendita y eventos de impacto.
-4. Pasa la misma instancia durable de `JsonCombatTemporalStateStore` como sink de estado de los impactos.
-5. Crea `CombatImpactResolutionCoordinator` para resolver impactos.
-6. Crea `CombatTemporalCoordinator` y `CombatSimulationStepCoordinator` sobre el mismo reloj y el mismo almacén.
-
-El host no inventa un tick rate. El llamador debe suministrar una frecuencia positiva.
+El llamador suministra una frecuencia positiva de ticks por segundo. El runtime no consulta el reloj de pared para reglas de juego.
 
 ## 2. Checkpoint y restauración del tiempo
 
-El documento JSON usa el esquema 5 e incluye `CurrentTick` y `TicksPerSecond` globales además del último tick procesado de cada combatiente.
+El documento JSON usa esquema 5 e incluye CurrentTick y TicksPerSecond globales además del último tick procesado de cada combatiente.
 
-- Cada avance del host actualiza el checkpoint global antes de resolver el lote de impactos.
-- Al reiniciar, el reloj comienza en el checkpoint global, incluso si no hay combatientes activos o si algunos permanecen inactivos.
-- Los archivos de esquema 1 se siguen aceptando: el checkpoint inicial se migra al mayor `LastProcessedTick` disponible y todos los combatientes antiguos se consideran activos.
-- El checkpoint es monotónico; el almacén rechaza que retroceda.
-- La frecuencia de ticks se fija al abrir el runtime y queda ligada al archivo de guardado. Reabrirlo con una frecuencia distinta se rechaza, porque alteraría la duración real representada por los ticks.
-- Los documentos de esquema 1–4 siguen aceptándose; el esquema 1 migra el checkpoint al mayor `LastProcessedTick`, y los archivos anteriores que no tenían frecuencia deben adoptar la frecuencia suministrada al abrirse por primera vez. Los documentos anteriores a v5 no contienen identificadores de impactos comprometidos ni outbox pendiente.
+- Cada avance actualiza el checkpoint global antes de resolver el lote.
+- Al reiniciar, el reloj comienza en el checkpoint global aunque no haya combatientes activos.
+- Los esquemas 1–4 siguen aceptándose mediante las migraciones existentes.
+- El checkpoint es monotónico y la frecuencia queda ligada al archivo de guardado.
+- Los documentos anteriores a v5 no contienen IDs de impactos comprometidos ni outbox pendiente.
 
-Esto evita reiniciar el reloj a cero y provocar `combat.temporal.clock_moved_backwards` después de cargar una partida.
+## 3. Ciclo de vida y registro autoritativo
 
-## 3. Ciclo de vida de los combatientes
+Hay dos niveles de entrada:
 
-El almacén distingue entre estado persistente y participación activa:
+- RegisterCombatant(CombatTemporalState) es el punto de bajo nivel para escenarios y adaptadores que ya construyeron el estado temporal.
+- RegisterCombatant(CombatantDefinition) es el camino autoritativo normal: deriva estadísticas, construye recursos y registra la entidad en el instante lógico actual.
+- AttachRestoredCombatant(CombatantDefinition) adjunta la definición reconstruida desde el guardado de personajes/encuentros a un estado temporal que el store ya restauró. No reinicializa recursos.
+- SetCombatantActive(id, false) conserva el estado pero lo excluye del encuentro.
+- SetCombatantActive(id, true) reactiva el estado en el instante actual y actualiza la revisión.
 
-- `RegisterCombatant(state)` registra un combatiente nuevo como activo. El estado debe usar el instante lógico actual del host.
-- `SetCombatantActive(id, false)` lo excluye de los pases temporales, pero conserva su estado persistente.
-- `SetCombatantActive(id, true)` lo reactiva y establece su nuevo punto de partida temporal en el instante lógico actual. Así no recibe recuperación retroactiva por el tiempo que estuvo fuera del encuentro.
-- Los impactos solo se aceptan si atacante y defensor están registrados y activos.
+CombatantDefinition.ForPlayer(PlayerCharacter, ...) toma la identidad y los atributos actuales del jugador. Para enemigos y jefes, la capa de contenido suministra rol, atributos usados por el calculador, máximos de Vitalidad por barra, máximo de Postura y política de Deuda. Un jefe usa CombatantRole.Enemy y un perfil de varias barras; no se introduce un rol nuevo que cambie la semántica existente.
 
-Los combatientes inactivos conservan sus recursos, deuda, estadísticas, revisión e indicador de presión. La reactivación conserva el indicador de presión pendiente, pero reinicia el punto temporal.
+CombatantResourceFactory usa máximos derivados cuando el perfil no especifica barras. Los perfiles explícitos permiten que enemigos y jefes mantengan sus propias escalas de Vitalidad. La capacidad y el tiempo de Deuda son obligatorios en la definición para no fijar balance no aprobado.
+
+CreateImpactContext(entityId) genera un contexto solo para una entidad activa cuya definición esté adjunta. Reúne atributos, rol, contratos ofensivos/defensivos/de resonancia, recursos actuales, deuda y revisión. Las estadísticas derivadas se calculan al componer el perfil y se reutilizan; el estado temporal se lee de nuevo al solicitar cada contexto.
+
+Después de reiniciar, el host debe reconstruir las definiciones desde el guardado autoritativo de personajes/contenido y llamar AttachRestoredCombatant para cada entidad que vaya a participar. El archivo temporal de combate no pretende ser el guardado completo del mundo.
 
 ## 4. Procesamiento de un paso lógico
 
-El punto de entrada del host es:
+El punto de entrada permanece:
 
-```csharp
+~~~~csharp
 var result = runtime.AdvanceAndProcess(
     SimulationDuration.FromTicks(ticksForThisStep),
     orderedImpactRequests);
-```
+~~~~
 
-El método:
+El método valida que el avance sea positivo y que los participantes estén activos; avanza el reloj y persiste el checkpoint; resuelve las solicitudes en el orden determinista suministrado refrescando recursos, deuda y revisión desde el almacén antes de cada impacto; y solo después de completar correctamente el lote ejecuta una vez recuperación de Postura y descarga de Deuda.
 
-1. Valida que el avance sea positivo y que todos los participantes estén activos.
-2. Avanza el reloj lógico y persiste el checkpoint global.
-3. Resuelve las solicitudes en el orden suministrado por el llamador. Antes de cada resolución refresca recursos, deuda y revisión de atacante y defensor desde el almacén autoritativo, por lo que varios impactos del mismo paso pueden afectar secuencialmente al mismo combatiente aunque las solicitudes se hayan construido con el snapshot inicial.
-4. Solo después de completar correctamente el lote ejecuta una vez recuperación de Postura y descarga de Deuda de Impacto.
-5. Devuelve los resultados de impacto y el resumen del pase temporal.
+El llamador sigue siendo responsable de construir el lote completo y mantener un orden determinista. El runtime refresca datos temporales; atributos, defensa, ofensiva, equipo y demás datos derivados deben proceder de la definición autoritativa adjunta.
 
-El llamador es responsable de construir el lote completo y mantener un orden determinista. Los datos derivados de atributos, defensa y equipamiento deben seguir correspondiendo a los combatientes; el runtime solo refresca los campos temporales y recursos que cambian por los impactos. `RetryTemporalPhase()` reintenta exclusivamente el pase temporal después de conflictos de revisión; nunca vuelve a resolver el lote anterior.
+RetryTemporalPhase reintenta exclusivamente la fase temporal y nunca vuelve a resolver impactos ya comprometidos.
 
 ## 5. Atomicidad de impactos y outbox
 
-Cada solicitud de impacto tiene un `ImpactId` estable. Si el llamador reintenta la misma solicitud, debe conservar ese identificador y las revisiones de estado con las que construyó los contextos.
+Cada solicitud tiene un ImpactId estable. El almacén valida las revisiones de todos los participantes afectados antes de modificar cualquiera y persiste en una operación atómica los recursos y Deuda de Impacto, revisiones, ImpactId comprometido, resultado y actualizaciones pendientes de elegibilidad en outbox.
 
-Cada `CombatantImpactContext` incluye `StateRevision`, que debe corresponder a la revisión autoritativa leída del almacén. El sistema de personajes/runtime debe suministrar esa revisión; el valor predeterminado cero solo es válido para combatientes recién registrados.
+La entrega de outbox es al menos una vez. Si un consumidor falla, RetryImpactOutbox reintenta la notificación sin aplicar daño otra vez. Los sinks de producción deben deduplicar duraderamente por ImpactId.
 
-El coordinador reúne las mutaciones de todos los participantes afectados en un único `CombatantImpactStateBatchConsumerContract`. El almacén valida todas las revisiones antes de modificar nada y persiste en una sola sustitución atómica:
+La atomicidad es por impacto, no por lote completo. Si un impacto posterior falla, los anteriores ya permanecen comprometidos.
 
-- todos los recursos y valores de Deuda de Impacto de los participantes afectados;
-- el avance de revisión de cada participante;
-- el `ImpactId` ya comprometido, para que un reintento no aplique daño otra vez;
-- el evento de impacto y las actualizaciones de elegibilidad pendientes en la outbox.
+## 6. Límites que permanecen abiertos
 
-Si una revisión está obsoleta, se rechaza el lote completo. No se actualiza ni atacante ni defensor.
+1. No existe todavía scheduler de acciones ni bucle continuo de juego.
+2. El guardado temporal no contiene el modelo completo de personajes, equipo, progresión ni contenido del mundo. El sistema propietario debe reconstruir esos datos y adjuntarlos al cargar.
+3. Los perfiles de enemigos/jefes se reciben como definiciones de Application; falta el cargador de contenido validado y los perfiles finales de cada encuentro.
+4. No existe máquina de estados/cancelaciones de acciones.
+5. No se implementan hitboxes, movimiento ni validación geométrica/espacial.
+6. La atomicidad es por impacto, no por lote completo.
+7. El adaptador JSON coordina una sola instancia del proceso y reescribe el documento completo por mutación; es persistencia durable de referencia, no el almacenamiento final para un mundo de gran escala.
+8. Los sinks headless son adaptadores de observación en memoria, no el Event Bus de producción.
 
-La outbox se entrega después del commit. Si falla un consumidor, el mensaje permanece pendiente y `RetryImpactOutbox()` permite reintentar sin volver a aplicar el impacto. Las asignaciones de elegibilidad son repetibles. Todo sink de eventos de producción debe deduplicar por `ImpactId`, ya que puede recibir de nuevo un evento aceptado antes de que se confirme su acuse. Si la entrega pendiente hizo que `AdvanceAndProcess` devolviera fallo, una vez vaciada la outbox el host debe ejecutar también `RetryTemporalPhase()` para completar el intervalo lógico que quedó pendiente.
+## 7. Criterio de cierre de la integración autoritativa
 
-El esquema JSON actual es v5 y conserva lectura de los esquemas 1–4. La outbox, los identificadores comprometidos y los estados de ambos participantes comparten el mismo documento y la misma operación de reemplazo atómico.
-
-Los sinks de memoria del host headless son adaptadores de prueba/observación; no sustituyen al Event Bus del mundo. Un Event Bus de producción debe ofrecer idempotencia duradera por `ImpactId`.
-
-## 6. Consumidores conectados
-
-Cuando el sink de estado es `ICombatTemporalStateStore`, se registra un único consumidor de lote. Este realiza el commit de todos los participantes y luego despacha la outbox a:
-
-- `IMuertebenditaEligibilitySink`, para actualizar la disponibilidad de ejecución;
-- `ICombatImpactEventSink`, para entregar el resultado auditable del impacto.
-
-Cuando se usa un sink de estado no temporal, se conserva la ruta de consumidores individuales de referencia. Esa ruta no ofrece la garantía transaccional multi-combatiente del almacén temporal.
-
-## 7. Límites que permanecen abiertos
-
-1. **No hay scheduler de acciones ni bucle continuo de juego.** `Program.cs` inicializa el host y muestra el estado restaurado; un sistema anfitrión debe invocar `AdvanceAndProcess` con cada paso y su lote de impactos.
-2. **No hay creación de combatientes de contenido real.** El host exige que el sistema de personajes proporcione identidad, recursos, estadísticas derivadas y `StateRevision` autoritativos.
-3. **La atomicidad es por impacto, no por lote completo.** Si se resuelven varios impactos y una resolución posterior falla, los impactos anteriores ya están comprometidos. El llamador debe conservar el orden determinista y reanudar desde el siguiente impacto pendiente.
-4. **El adaptador JSON coordina una sola instancia del proceso.** No ofrece bloqueo entre procesos ni entre varias instancias del store; cada mutación reescribe el documento completo. Es una implementación durable de referencia, no la solución final de persistencia para un mundo de gran escala.
-5. **Falta validación con contenido real** de jugador, enemigos normales, élites, jefes y colosos, incluidos encuentros con varios impactos en un mismo tick y cargas durante encuentros.
-
-## 8. Criterio de cierre de la integración temporal
-
-La composición, el checkpoint del host, el commit atómico por impacto y la outbox durable están implementados y cubiertos por pruebas. La integración temporal se cerrará por completo cuando:
-
-- el scheduler real del juego invoque el host una vez por paso lógico;
-- los sistemas de personajes registren, activen y desactiven combatientes con datos derivados y revisiones autoritativas;
-- los lotes de impactos provengan del sistema real de acciones;
-- los sinks de producción implementen deduplicación duradera por `ImpactId`;
-- las pruebas end-to-end cubran todos los perfiles de combate y guardado/carga durante encuentros.
+La fase queda cubierta cuando las pruebas verifican que jugador, enemigo y jefe pueden ser definidos, registrados, consultados, desactivados, reactivados y rehidratados sin reinicializar su estado temporal; que los contextos se crean desde datos derivados y recursos actuales; y que el runtime conserva las garantías previas de impactos y reloj.
