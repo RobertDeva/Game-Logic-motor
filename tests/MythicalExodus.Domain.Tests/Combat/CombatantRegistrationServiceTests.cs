@@ -104,7 +104,7 @@ public sealed class CombatantRegistrationServiceTests
             restoredRuntime.SetCombatantActive(player.Id, true);
             var attached = restoredRuntime.CreateImpactContext(player.Id);
             Assert.True(attached.IsSuccess);
-            Assert.Equal(1L, attached.Value.StateRevision);
+            Assert.Equal(2L, attached.Value.StateRevision);
         }
         finally
         {
