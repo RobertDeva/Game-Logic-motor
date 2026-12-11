@@ -1,6 +1,6 @@
 # Límites de propiedad de datos — v1.0
 
-**Estado:** catálogo de propiedad y guard de validación extendidos al dominio de Almas; pruebas de encapsulación y dependencias entre ensamblados activas.
+**Estado:** catálogo de propiedad y guard de validación cubren personaje, combate, Almas y PlayerEnergyState en las rutas actuales; pruebas de encapsulación y dependencias entre ensamblados activas.
 
 ## 1. Propiedad declarada
 
@@ -24,17 +24,17 @@ La creación del registro rechaza claves duplicadas incluso si ambas declaracion
 
 ## 2. Validación runtime
 
-`DataOwnershipGuard` comprueba que el propietario esperado coincide con el registro. `CombatantRegistrationService` valida al construirse que los datos temporales que coordina pertenecen a `ICombatTemporalStateStore`; también vuelve a comprobar ese límite antes de cambiar la participación de un combatiente. La compra de atributo valida las cuatro claves de `PlayerCharacter` y la clave `economy.souls` (identidad, clase, atributos y ciclo de vida) y rechaza cualquier intento de cambiar clase, baseline inicial o ciclo de vida durante una operación que solo debe modificar atributos permanentes.
+`DataOwnershipGuard` comprueba que el propietario esperado coincide con el registro. `CombatantRegistrationService` valida al construirse que los datos temporales que coordina pertenecen a `ICombatTemporalStateStore`; también vuelve a comprobar ese límite antes de cambiar la participación de un combatiente. La compra de atributo valida las cuatro claves de `PlayerCharacter`, `economy.souls` y, cuando existe estado de energía, `player.energy`. El commit compara revisiones de personaje, wallet, combate y energía, y valida que los seis máximos de energía coincidan con el contrato derivado actualizado. Se rechaza cualquier intento de cambiar clase, baseline inicial o ciclo de vida durante una operación que solo debe modificar atributos permanentes.
 
 Las pruebas de arquitectura verifican además la dirección de referencias entre ensamblados: Domain no depende de otros ensamblados del producto; Application depende de Domain; Infrastructure depende de Application y Domain; Headless es la capa exterior de composición.
 
-La wallet se mantiene inmutable y su repositorio persiste snapshots por identidad. `PurchaseAttributePoint` valida el propietario de la wallet y el store compara su revisión junto con las revisiones de personaje y combate antes de confirmar el débito.
+La wallet y PlayerEnergyState se mantienen inmutables y sus repositorios persisten snapshots por identidad. `PurchaseAttributePoint` valida los propietarios de wallet y energía; el store compara las revisiones de todos los participantes incluidos antes de confirmar el débito.
 
 El guard es una comprobación de contratos arquitectónicos, no un sistema de permisos ni una sustitución de las API de dominio. La autoridad real continúa protegida por encapsulación: `PlayerCharacter` y `CombatTemporalState` no exponen setters públicos, y las mutaciones temporales se realizan a través de `ICombatTemporalStateStore`.
 
 ## 3. Criterio para nuevos dominios
 
-No se agregan claves de equipo, inventario, habilidades, energías, misiones o mundo hasta que exista su propietario real. Cuando aparezca un nuevo dominio, debe:
+No se agregan claves de equipo, inventario, habilidades, misiones o mundo hasta que exista su propietario real. Cuando aparezca un nuevo dominio, debe:
 
 1. definir sus datos autoritativos;
 2. declarar un único propietario;
@@ -45,6 +45,6 @@ No se agregan claves de equipo, inventario, habilidades, energías, misiones o m
 
 ## 4. Límites
 
-La validación runtime cubre los límites actuales de registro, actualización de perfiles, participación y compra de atributos del jugador con débito transaccional de Almas. Las pruebas de referencias detectan dependencias en la dirección incorrecta, pero no demuestran por sí solas que toda futura ruta de escritura respete la propiedad.
+La validación runtime cubre los límites actuales de registro, actualización de perfiles, participación y compra de atributos del jugador con débito transaccional de Almas; cuando PlayerEnergyState existe, también valida su propietario, snapshot esperado y máximos derivados. Las pruebas de referencias detectan dependencias en la dirección incorrecta, pero no demuestran por sí solas que toda futura ruta de escritura respete la propiedad.
 
 No existe interceptación global de escrituras y no debe añadirse una capa de permisos genérica para sustituir la encapsulación de dominio. Cada nuevo propietario debe incorporar sus comandos, guardas y pruebas de mutación explícitas.

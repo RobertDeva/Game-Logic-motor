@@ -2,14 +2,14 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Revisión:** rama main en commit c632bb42fcd85cbd5411c83f8672ec5c7a56b3d9 (11 de diciembre de 2026).  
+**Revisión:** rama main en commit 5d08fbcfa4f651a5ee53c0bfd29880e8b0b9abab (11 de diciembre de 2026).  
 **Alcance:** estado de código y documentación comprobados. Esta auditoría distingue capacidades implementadas de dominios y mecánicas todavía ausentes.
 
 ## 1. Resultado ejecutivo
 
 La solución conserva cuatro ensamblados de producto: Domain, Application, Infrastructure y Headless, además del proyecto de pruebas. Las dependencias de proyecto siguen la dirección prevista y ahora están protegidas por pruebas automatizadas de referencias entre ensamblados.
 
-La arquitectura ya dispone de catálogo de propiedad, grafo de dependencias derivadas, cálculo selectivo, caché por entidad, persistencia de personaje, documento de guardado compartido, commit atómico de personaje+combate, catálogo JSON versionado de perfiles de combatientes y modelo independiente de modificadores. Las PR #15–#26 incorporaron estas capacidades por incrementos; la PR #23 dejó los modificadores como datos declarativos sin evaluador, respetando decisiones de stacking y redondeo todavía no aprobadas.
+La arquitectura ya dispone de catálogo de propiedad, grafo de dependencias derivadas, cálculo selectivo, caché por entidad, persistencia de personaje, wallet y energías, documento de guardado compartido v8, commit atómico de personaje+wallet+combate+energías cuando existe estado energético, catálogo JSON versionado de perfiles de combatientes y modelo independiente de modificadores. Las PR #15–#30 incorporaron estas capacidades por incrementos; la PR #23 dejó los modificadores como datos declarativos sin evaluador, respetando decisiones de stacking y redondeo todavía no aprobadas.
 
 El último commit de main tiene un workflow .NET completado con resultado success. El estado de pruebas vigente debe verificarse en cada nuevo commit mediante CI; no se infiere a partir de cifras históricas de PR.
 
@@ -30,15 +30,16 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Tiempo de combate | Reloj lógico, recuperación de Postura y descarga de Deuda |
 | Persistencia de combate | JSON compartido, esquema v8, migraciones v1–v7 |
 | Persistencia de personaje | Identidad, clase, baseline, atributos actuales y ciclo de vida |
-| Wallet de Almas | Saldo inmutable, revisión, persistencia v7 y débito transaccional con progresión |
-| Transacción jugador+wallet+combate | Commit conjunto con compare-and-swap de los tres snapshots |
+| Wallet de Almas | Saldo inmutable, revisión, persistencia v8 y débito transaccional con progresión |
+| Estado runtime de energías | PlayerEnergyState inmutable, seis pools, persistencia v8 y revisión |
+| Transacción de progresión | Commit conjunto de personaje+wallet+combate+energías cuando existe PlayerEnergyState; compare-and-swap de todos los snapshots |
 | Catálogo de perfiles de combate | JSON versionado y validado; sin valores de balance codificados en la infraestructura |
 | Propiedad de datos | Catálogo único, guard runtime y pruebas de encapsulación/rutas actuales |
 | Modificadores | Descripciones inmutables y colección independiente; evaluación deliberadamente pendiente |
 | Scheduler y máquina de estados de acciones | Pendientes |
 | Hitboxes, colisiones y consultas geométricas | Pendientes |
 | Movimiento y evasión espaciales | Pendientes |
-| Estado runtime de energías | PlayerEnergyState implementado y persistido en v8; compare-and-swap de progresión pendiente |
+| Estado runtime de energías | PlayerEnergyState implementado y persistido en v8; incluido en compare-and-swap de progresión cuando existe estado |
 | Guardado integral de todos los dominios y del mundo | Pendiente |
 | Coste de progresión | ProgressionCostCalculator aplica el 90 % del coste original por nivel y conserva la curva base para trazabilidad |
 | Débito de progresión | Integrado en PurchaseAttributePoint; coste calculado desde el nivel objetivo |
@@ -51,10 +52,11 @@ El catálogo actual declara propietarios solo para datos que ya tienen dueño co
 - PlayerCharacter: identidad, clase, baseline, atributos permanentes y ciclo de vida.
 - ICombatTemporalStateStore: participación, Vitalidad, Postura, Deuda de Impacto y checkpoint de tiempo lógico.
 - SoulWallet: saldo de Almas y revisión.
+- PlayerEnergyState: seis pools de energía, máximos, cantidades actuales, desbloqueos y revisión.
 
-El guard valida estas declaraciones en las rutas actuales del registro de combatientes, la actualización de perfil, la participación y la operación conjunta de personaje+combate. La operación de progresión conjunta solo debe cambiar atributos: clase, identidad, baseline inicial y ciclo de vida deben permanecer invariantes. Los nuevos dominios deben declarar su propietario cuando existan; no se asignan propietarios ficticios a inventario, equipo, habilidades, economía o mundo.
+El guard valida estas declaraciones en las rutas actuales del registro de combatientes, la actualización de perfil, la participación y la operación conjunta de personaje+combate. La operación de progresión conjunta solo debe cambiar atributos: clase, identidad, baseline inicial y ciclo de vida deben permanecer invariantes. Cuando existe PlayerEnergyState, también valida su revisión y máximos derivados. Los nuevos dominios deben declarar su propietario cuando existan; no se asignan propietarios ficticios a inventario, equipo, habilidades o mundo.
 
-La atomicidad actual de personaje+combate usa una sola escritura durable y revisiones esperadas. La wallet y el débito se confirman junto con personaje y combate; equipo, inventario y otros dominios siguen pendientes. La atomicidad de impactos sigue siendo por impacto individual, no por lote global de paso.
+La atomicidad actual de progresión usa una sola escritura durable y revisiones esperadas para personaje, wallet y combate; si existe PlayerEnergyState, también confirma sus seis pools en esa escritura. Equipo, inventario, habilidades, efectos y otros dominios todavía no forman parte de esa operación. La atomicidad de impactos sigue siendo por impacto individual, no por lote global de paso.
 
 ## 4. Estadísticas y composición
 
@@ -64,7 +66,7 @@ ProgressionCostCalculator implementa el 90 % uniforme del coste original por niv
 
 ## 5. Persistencia y restauración
 
-El documento JSON compartido v8 conserva personajes jugadores, wallets de Almas, PlayerEnergyState y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj. PlayerEnergyState ya está integrado en el documento compartido, pero aún no participa en la transacción de progresión.
+El documento JSON compartido v8 conserva personajes jugadores, wallets de Almas, PlayerEnergyState y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj. PlayerEnergyState participa en la transacción de progresión cuando existe; las partidas antiguas sin ese estado conservan una ruta compatible hasta inicializarlo.
 
 Límites vigentes: el store es de una instancia/proceso; cada mutación reescribe el documento completo; la outbox ofrece entrega al menos una vez y los sinks externos necesitan idempotencia durable. El documento no representa todavía una partida completa del mundo.
 
@@ -72,8 +74,8 @@ Límites vigentes: el store es de una instancia/proceso; cada mutación reescrib
 
 1. Completar las rutas de propiedad y pruebas de encapsulación cuando se incorporen nuevos dominios.
 2. Validar la tasa neta de ingresos para el objetivo de 40–60 horas al nivel 100 y simular recompensas de enemigos normales/especiales; no cambiar la curva sin aprobación.
-3. Incorporar PlayerEnergyState al compare-and-swap de la transacción de progresión; después añadir snapshots de equipo, inventario, habilidades y efectos.
-4. Extender transacciones a operaciones compuestas concretas con participantes explícitos; no introducir una transacción global para todo el juego.
+3. Añadir snapshots autoritativos de equipo, inventario, habilidades y efectos solo cuando esos dominios estén definidos; integrar cada uno en transacciones concretas que los modifiquen.
+4. Extender transacciones a otras operaciones compuestas concretas con participantes explícitos; progresión y commit de impacto ya tienen límites atómicos propios. No introducir una transacción global para todo el juego.
 5. Ampliar el catálogo versionado a los nuevos tipos de contenido cuando sus modelos estén definidos.
 6. Implementar scheduler determinista y máquina de estados de acciones sobre contratos ya existentes.
 7. Integrar resolución espacial, movimiento y sistemas de mundo por subsistemas, con pruebas headless.
