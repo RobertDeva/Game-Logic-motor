@@ -92,6 +92,42 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
+    public void Sequential_impacts_refresh_shared_participant_state_and_revision_within_one_step()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var playerState = CreateState(runtime.Now, postureCurrent: 0m, impactDebt: 0m);
+            var enemyState = CreateState(runtime.Now, postureCurrent: 0m, impactDebt: 0m);
+            runtime.RegisterCombatant(playerState);
+            runtime.RegisterCombatant(enemyState);
+
+            // Both requests intentionally carry the same initial snapshots.
+            // The runtime must rebase the second one after the first impact commits.
+            var player = CreateContext(playerState, CombatantRole.Player);
+            var enemy = CreateContext(enemyState, CombatantRole.Enemy);
+            var firstImpact = CreateImpactRequest(player, enemy);
+            var secondImpact = CreateImpactRequest(player, enemy);
+
+            var step = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(60),
+                [firstImpact, secondImpact]);
+
+            Assert.True(step.IsSuccess);
+            Assert.Equal(2, step.Value.ImpactBatch.Count);
+            Assert.Equal(2, runtime.PublishedImpacts.Count);
+            var updatedEnemy = Assert.Single(runtime.AllCombatants, state => state.EntityId == enemyState.EntityId);
+            Assert.Equal(3, updatedEnemy.Revision);
+            Assert.True(updatedEnemy.Resources.Vitality.Bars[0].Current < enemyState.Resources.Vitality.Bars[0].Current);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Rejects_non_positive_step_duration_without_advancing_the_clock()
     {
         var path = CreateTemporaryPath();
@@ -134,6 +170,53 @@ public sealed class HeadlessCombatRuntimeTests
         {
             DeleteTemporaryDirectory(path);
         }
+    }
+
+    private static CombatantImpactContext CreateContext(
+        CombatTemporalState state,
+        CombatantRole role)
+    {
+        var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
+        var snapshot = new DerivedStatisticsCalculator().Calculate(attributes);
+        var contracts = new DerivedStatisticsContractFactory().Create(snapshot);
+        return new CombatantImpactContext(
+            state.EntityId,
+            role,
+            attributes,
+            state.Resources,
+            contracts.Defense,
+            contracts.Resonance,
+            contracts.Offense,
+            impactDebt: state.ImpactDebt,
+            debtCapacity: state.DebtCapacity,
+            debtDecayTimeSeconds: state.DebtDecayTimeSeconds,
+            stateRevision: state.Revision);
+    }
+
+    private static CombatImpactResolutionRequest CreateImpactRequest(
+        CombatantImpactContext attacker,
+        CombatantImpactContext defender)
+    {
+        var physical = new DamageTypeId("physical");
+        return new CombatImpactResolutionRequest(
+            attacker,
+            defender,
+            CombatActionCategory.PlayerNormalAttack,
+            [
+                new CombatAttackDamageComponent(
+                    physical,
+                    new OffensiveDamageComponentDefinition("strike", 100m, Array.Empty<AttributeScalingCoefficient>()),
+                    isPhysical: true)
+            ],
+            new Dictionary<DamageTypeId, DamageResistanceProfile>
+            {
+                [physical] = new DamageResistanceProfile(physical, 0m, 0m, 0m, 0m, 0m, 0.60m, 1m)
+            },
+            new CombatAttackResponseDefinition(CombatAttackClass.Slash, false, false),
+            CombatDefenseResponse.None,
+            wasWithinPerfectWindow: false,
+            attackSignatureLog: 0m,
+            new ImpactResonanceParameters(100m, 100m, 100m, 100m));
     }
 
     private static CombatTemporalState CreateState(
