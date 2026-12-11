@@ -69,8 +69,11 @@ public sealed class CombatantRegistrationServiceTests
             Assert.True(bossContext.IsSuccess);
             Assert.Single(enemyContext.Value.Resources.Vitality.Bars);
             Assert.Equal(1_200m, enemyContext.Value.Resources.Vitality.CurrentBar!.Maximum);
-            Assert.Equal(3, bossContext.Value.Resources.Vitality.Bars.Count);
-            Assert.All(bossContext.Value.Resources.Vitality.Bars, bar => Assert.Equal(8_000m, bar.Maximum));
+            Assert.Collection(
+                bossContext.Value.Resources.Vitality.Bars,
+                bar => Assert.Equal(8_000m, bar.Maximum),
+                bar => Assert.Equal(8_000m, bar.Maximum),
+                bar => Assert.Equal(8_000m, bar.Maximum));
             Assert.Equal(2_400m, bossContext.Value.Resources.Posture.Maximum);
         }
         finally
