@@ -1,10 +1,12 @@
 using MythicalExodus.Application.Calculations;
 using MythicalExodus.Application.Characters;
+using MythicalExodus.Application.Economy;
 using MythicalExodus.Application.Persistence;
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Application.Time;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Infrastructure.Persistence;
 
@@ -20,6 +22,7 @@ public sealed class HeadlessCombatRuntime
     private readonly ManualGameClock _clock;
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly IPlayerCharacterRepository _playerCharacters;
+    private readonly ISoulWalletRepository _soulWallets;
     private readonly CombatantRegistrationService _combatantRegistration;
     private readonly CombatImpactResolutionCoordinator _impactResolver;
     private readonly CombatSimulationStepCoordinator _stepCoordinator;
@@ -34,6 +37,7 @@ public sealed class HeadlessCombatRuntime
         durableStore.ConfigureTickRate(settings.TicksPerSecond);
         _stateStore = durableStore;
         _playerCharacters = durableStore;
+        _soulWallets = durableStore;
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: durableStore);
@@ -58,6 +62,8 @@ public sealed class HeadlessCombatRuntime
 
     /// <summary>Player-character repository sharing the same atomic save document as combat state.</summary>
     public IPlayerCharacterRepository PlayerCharacters => _playerCharacters;
+
+    public ISoulWalletRepository SoulWallets => _soulWallets;
 
     public IReadOnlyList<CombatTemporalState> ActiveCombatants =>
         _stateStore.GetActiveCombatants();

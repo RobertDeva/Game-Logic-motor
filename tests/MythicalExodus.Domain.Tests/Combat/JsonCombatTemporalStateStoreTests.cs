@@ -333,7 +333,7 @@ public sealed class JsonCombatTemporalStateStoreTests
             revision: checked(current.Revision + 1));
 
     [Fact]
-    public void Schema_five_documents_migrate_to_schema_six_with_an_empty_player_collection()
+    public void Schema_five_documents_migrate_to_schema_seven_with_empty_player_and_wallet_collections()
     {
         var path = CreateTemporaryPath();
         try
@@ -354,9 +354,10 @@ public sealed class JsonCombatTemporalStateStoreTests
             store.SetCurrentInstant(new SimulationInstant(13));
 
             using var migrated = JsonDocument.Parse(File.ReadAllText(path));
-            Assert.Equal(6, migrated.RootElement.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal(7, migrated.RootElement.GetProperty("SchemaVersion").GetInt32());
             Assert.Equal(13, migrated.RootElement.GetProperty("CurrentTick").GetInt64());
             Assert.Equal(0, migrated.RootElement.GetProperty("PlayerCharacters").GetArrayLength());
+            Assert.Equal(0, migrated.RootElement.GetProperty("SoulWallets").GetArrayLength());
         }
         finally
         {
