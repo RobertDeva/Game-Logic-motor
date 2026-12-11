@@ -61,6 +61,10 @@ public sealed class HeadlessCombatRuntime
     public bool IsMuertebenditaEligible(EntityId entityId) =>
         _eligibilitySink.IsEligible(entityId);
 
+    /// <summary>Retries durable impact notifications without applying damage again.</summary>
+    public int RetryImpactOutbox() =>
+        new CombatImpactOutboxDispatcher(_stateStore, _eligibilitySink, _eventSink).DispatchPending();
+
     /// <summary>
     /// Registers a new combatant as active. Its temporal baseline must match the
     /// restored/current host clock; callers must derive resources and statistics
@@ -165,9 +169,13 @@ public sealed class HeadlessCombatRuntime
     private sealed class HeadlessCombatImpactEventSink : ICombatImpactEventSink
     {
         private readonly List<CombatImpactResolutionResult> _published = [];
+        private readonly HashSet<Guid> _publishedImpactIds = [];
 
-        public void Publish(CombatImpactResolutionResult impact) =>
-            _published.Add(impact);
+        public void Publish(Guid impactId, CombatImpactResolutionResult impact)
+        {
+            if (_publishedImpactIds.Add(impactId))
+                _published.Add(impact);
+        }
 
         public IReadOnlyList<CombatImpactResolutionResult> Snapshot() =>
             Array.AsReadOnly(_published.ToArray());
