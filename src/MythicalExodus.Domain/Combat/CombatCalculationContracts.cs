@@ -71,6 +71,7 @@ public sealed record CombatantStateUpdatedConsumerContract(
 
 /// <summary>Complete resolved impact published to downstream combat systems.</summary>
 public sealed record CombatImpactResolvedConsumerContract(
+    Guid ImpactId,
     CombatImpactResolutionResult Resolution) : ICalculationConsumerContract
 {
     public string ContractVersion => CombatCalculationContractVersion.V1;
@@ -94,7 +95,8 @@ public sealed record CombatantImpactStateMutation(
 /// </summary>
 public sealed record CombatantImpactStateBatchConsumerContract(
     Guid ImpactId,
-    IReadOnlyList<CombatantImpactStateMutation> Mutations) : ICalculationConsumerContract
+    IReadOnlyList<CombatantImpactStateMutation> Mutations,
+    CombatImpactResolutionResult Resolution) : ICalculationConsumerContract
 {
     public string ContractVersion => CombatCalculationContractVersion.V1;
 }
