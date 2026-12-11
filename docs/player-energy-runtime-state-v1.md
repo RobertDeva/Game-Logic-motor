@@ -1,0 +1,46 @@
+# Estado runtime de energías del jugador — v1.0
+
+**Estado:** modelo de dominio inmutable implementado; persistencia y coordinación transaccional pendientes.
+
+## 1. Energías representadas
+
+PlayerEnergyState conserva seis pools independientes:
+- Aura;
+- Maná;
+- Prana;
+- Energía Natural;
+- Poder Astral;
+- Energía Abisal.
+
+Los máximos se reciben desde ResourceStatisticsContract, que proyecta las fórmulas ya existentes del calculador central. Este modelo no duplica ni altera fórmulas. Los máximos de las tres energías superiores siguen la regla matemática ya expresada por las estadísticas derivadas: una cuarta parte de la suma de los máximos de sus dos energías básicas componentes.
+
+## 2. Estado inicial y desbloqueos
+
+Aura, Maná y Prana comienzan desbloqueadas y llenas. Energía Natural, Poder Astral y Energía Abisal comienzan bloqueadas, con cantidad actual cero y máximo derivado ya conocido.
+
+TryUnlock solo permite desbloquear una energía superior. Exige que el sistema externo de misiones/especialización confirme el desbloqueo y que entregue explícitamente la cantidad inicial. No se presume que una energía superior se desbloquee llena ni se crea una misión ficticia.
+
+## 3. Operaciones
+
+- TrySpend: descuenta una cantidad positiva de una energía desbloqueada; rechaza saldo insuficiente.
+- TryRestoreFromConsumable: aplica una cantidad explícita; rechaza cantidades que excedan la capacidad disponible.
+- TryRestoreAtRest: rellena al máximo todas las energías desbloqueadas; las bloqueadas permanecen en cero.
+- TryReconfigure: después de cambiar atributos, recibe los seis máximos derivados y los seis valores actuales explícitos. No infiere si el jugador conserva cantidad absoluta, porcentaje, ni si se rellena o limita el recurso.
+
+Todas las operaciones crean snapshots nuevos y avanzan una revisión. No existe operación de regeneración pasiva.
+
+## 4. Identidad y determinismo
+
+Cada pool tiene un ResourceId determinista asociado al jugador y al tipo de energía. La restauración valida que los seis IDs pertenezcan al mismo jugador y que sean distintos. El estado es inmutable y no expone colecciones modificables.
+
+## 5. Límites pendientes
+
+Esta entrega no integra todavía:
+- persistencia JSON y migración de guardados;
+- compare-and-swap de energía en la compra de atributos;
+- desbloqueo conectado al sistema de misiones de especialización;
+- reposición conectada al sistema de puntos de descanso;
+- acciones/Artes de Combate que consuman estos pools;
+- reglas específicas de consumibles más allá de la restauración explícita y acotada.
+
+La siguiente fase persistirá PlayerEnergyState en el documento compartido y lo incorporará a la transacción de progresión, de modo que los máximos y cantidades actuales no se pierdan ni se reinicialicen al cargar.

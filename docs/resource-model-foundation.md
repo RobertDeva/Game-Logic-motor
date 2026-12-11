@@ -1,7 +1,7 @@
 # Fundamentos del modelo de recursos
 
 **Proyecto:** Mythical Exodus  
-**Estado:** contrato de estado implementado; reglas de operación pendientes.
+**Estado:** contrato común implementado; PlayerEnergyState añade operaciones específicas e inmutables para las seis energías. Persistencia e integración transaccional pendientes.
 
 ## 1. Contrato común
 
@@ -11,11 +11,11 @@
 - El estado es inmutable: los cambios producen una nueva instancia.
 - Se valida que el máximo no sea negativo y que la cantidad actual esté entre cero y el máximo.
 
-El modelo puede representar recursos como Vitalidad, Postura, Maná, Aura y Prana sin asumir que todos tengan las mismas reglas de uso o recuperación.
+El modelo puede representar recursos como Vitalidad, Postura, Maná, Aura, Prana y energías superiores sin asumir que todos tengan las mismas reglas de uso o recuperación. PlayerEnergyState implementa gasto, restauración explícita por consumible, reposición en descanso, desbloqueo y reconfiguración de máximos.
 
 ## 2. Límites de esta implementación
 
-No se implementan todavía métodos genéricos de consumir, restaurar, regenerar, drenar o rellenar. Tampoco se decide si una operación que excede un límite se rechaza, se limita al máximo, se convierte en exceso o produce otro efecto.
+No se implementan métodos genéricos de consumir, restaurar, regenerar, drenar o rellenar en ResourcePool. Las operaciones específicas de energía están encapsuladas en PlayerEnergyState; no existe regeneración pasiva. Tampoco se decide si una operación que excede un límite se rechaza, se limita al máximo, se convierte en exceso o produce otro efecto.
 
 Esas decisiones dependen del recurso y de la acción que lo modifica. Por ejemplo, la recuperación de Postura de los enemigos, el gasto de Maná y la pérdida de Vitalidad no deben forzarse a una misma política solo por compartir una estructura de almacenamiento.
 
@@ -26,7 +26,9 @@ Esas decisiones dependen del recurso y de la acción que lo modifica. Por ejempl
 - regeneración automática y condiciones que la habilitan;
 - interacción con modificadores de estadísticas;
 - recursos con múltiples barras o segmentos;
-- persistencia, reposición y puntos de descanso;
+- persistencia y coordinación transaccional de PlayerEnergyState;
+- integración del desbloqueo con misiones de especialización;
+- integración de la reposición en descanso con el sistema de puntos de descanso;
 - tratamiento de exceso, bloqueo y agotamiento.
 
 El contrato actual modela un único depósito acotado. Las barras múltiples se modelarán cuando se implemente el estado de combate, sin presumir que son intercambiables con un único valor agregado.

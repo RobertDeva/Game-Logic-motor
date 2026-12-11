@@ -1,6 +1,6 @@
 # Matriz de afinidades energéticas — Mythical Exodus
 
-**Estado:** topología y multiplicadores funcionales implementados.  
+**Estado:** topología y multiplicadores funcionales implementados; el estado runtime inmutable de las seis energías tiene su primer modelo de dominio.  
 **Fuente:** diagrama original transcrito en la sección 7 de docs/combat-mathematical-model.md.
 
 ## Tipos de energía
@@ -52,3 +52,5 @@ La misma energía contra sí misma es neutral. Las relaciones no enumeradas tamb
 EnergyAffinityMatrix contiene la topología versionada. EnergyAffinityResolver aplica el multiplicador una sola vez a la potencia del componente energético y devuelve un resultado auditable. La composición con los cálculos ofensivo y defensivo debe invocar esta etapa una sola vez por componente compatible.
 
 La afinidad no modifica automáticamente presión de Postura, estados, duración ni probabilidad de efectos. Esos canales requieren reglas separadas si el contenido debe afectarlos.
+
+El almacenamiento runtime de Aura, Maná, Prana y las tres energías superiores se modela en [player-energy-runtime-state-v1.md](player-energy-runtime-state-v1.md). La matriz de afinidad y el saldo actual de cada energía son responsabilidades separadas.

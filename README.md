@@ -70,6 +70,7 @@ dotnet test --no-build
 - [Fundamentos del personaje jugador](docs/player-character-foundation.md): clases permanentes, atributos iniciales, nivel derivado y límites de la primera implementación.
 - [Política de coste de progresión v1.0](docs/progression-cost-policy-v1.md): curva original, reducción uniforme aprobada del 10 %, redondeo por nivel y totales acumulados.
 - [Fundamentos del estado de recursos de combate](docs/combat-resource-state-foundation.md): Vitalidad segmentada y Postura separada, con transiciones inmutables validadas.
+- [Estado runtime de energías del jugador v1.0](docs/player-energy-runtime-state-v1.md): Aura, Maná, Prana y energías superiores, con gasto inmutable, desbloqueos y reposición explícita.
 - [Auditoría arquitectónica](docs/architecture-audit.md): estado comprobado del núcleo y secuencia de construcción pendiente.
 - [Fundamentos de acciones y condiciones](docs/actions-and-conditions-foundation.md): precondiciones puras, evaluación ordenada y validación sin efectos secundarios.
 - [Validación de solicitudes de combate](docs/combat-action-validation.md): snapshots explícitos, identidad de actor/objetivo y validación de solicitudes sin aplicar consecuencias.
