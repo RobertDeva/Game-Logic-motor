@@ -40,7 +40,7 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Movimiento y evasión espaciales | Pendientes |
 | Reservas runtime de Aura, Maná, Prana y energías superiores | Pendientes |
 | Guardado integral de todos los dominios y del mundo | Pendiente |
-| Débito de progresión | Integrado en PurchaseAttributePoint; el coste se recibe explícitamente |
+| Coste de progresión | ProgressionCostCalculator aplica el 90 % del coste original por nivel y conserva la curva base para trazabilidad |\n| Débito de progresión | Integrado en PurchaseAttributePoint; coste calculado desde el nivel objetivo |
 | Event Bus de producción y persistencia mundial | Pendientes |
 
 ## 3. Propiedad de datos y consistencia
@@ -70,7 +70,7 @@ Límites vigentes: el store es de una instancia/proceso; cada mutación reescrib
 ## 6. Orden de trabajo restante
 
 1. Completar las rutas de propiedad y pruebas de encapsulación cuando se incorporen nuevos dominios.
-2. Implementar la política de coste aprobada y conectarla a PurchaseAttributePoint, sin modificar la curva aprobada.
+2. Validar la tasa neta de ingresos para el objetivo de 40–60 horas al nivel 100 y simular recompensas de enemigos normales/especiales; no cambiar la curva sin aprobación.
 3. Añadir snapshots, persistencia y restauración de los dominios de personaje conforme existan (energías runtime, equipo, inventario, habilidades y efectos).
 4. Extender transacciones a operaciones compuestas concretas con participantes explícitos; no introducir una transacción global para todo el juego.
 5. Ampliar el catálogo versionado a los nuevos tipos de contenido cuando sus modelos estén definidos.

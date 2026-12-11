@@ -33,7 +33,7 @@ Si cualquiera de los tres snapshots está obsoleto, devuelve `false` y no persis
 `CombatantRegistrationService.PurchaseAttributePoint`:
 
 - valida que la definición corresponda al jugador actualizado;
-- valida que la wallet pertenezca al jugador y calcula un débito inmutable usando el coste explícito recibido;
+- valida que la wallet pertenezca al jugador y calcula el débito inmutable mediante ProgressionCostCalculator a partir del nivel objetivo;
 - rechaza saldo insuficiente antes de intentar el commit;
 - recalcula solo las estadísticas afectadas mediante la caché selectiva;
 - exige que el llamador suministre el nuevo `CombatantResourceState` con identificadores y máximos compatibles;
@@ -52,7 +52,7 @@ No se permite cambiar clase, baseline, ciclo de vida ni política de Deuda media
 
 ## 5. Límites
 
-La política que calcula el coste de cada nivel se mantiene separada y debe entregar un coste explícito a esta operación. Esta transacción no decide la curva ni el balance. Tampoco incluye inventario, equipo, habilidades ni otros dominios.
+La política de coste se mantiene en ProgressionCostCalculator, independiente del coordinador transaccional. Aplica el 90 % del coste original por nivel, con redondeo al entero más cercano; la curva original se conserva para trazabilidad. Tampoco incluye inventario, equipo, habilidades ni otros dominios.
 
 La implementación durable sigue siendo single-process/single-instance. La coordinación entre procesos requiere un mecanismo de almacenamiento con compare-and-swap distribuido.
 
