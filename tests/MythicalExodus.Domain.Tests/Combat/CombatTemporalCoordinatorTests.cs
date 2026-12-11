@@ -192,6 +192,12 @@ public sealed class CombatTemporalCoordinatorTests
         private readonly InMemoryCombatTemporalStateStore _inner = new();
         private bool _conflict = true;
 
+        public SimulationInstant CurrentInstant => _inner.CurrentInstant;
+        public void SetCurrentInstant(SimulationInstant instant) => _inner.SetCurrentInstant(instant);
+        public IReadOnlyList<CombatTemporalState> GetAllCombatants() => _inner.GetAllCombatants();
+        public bool TryGet(EntityId entityId, out CombatTemporalState? state) => _inner.TryGet(entityId, out state);
+        public void SetActive(EntityId entityId, bool isActive, SimulationInstant currentInstant) =>
+            _inner.SetActive(entityId, isActive, currentInstant);
         public IReadOnlyList<CombatTemporalState> GetActiveCombatants() => _inner.GetActiveCombatants();
         public void Register(CombatTemporalState state) => _inner.Register(state);
         public void Update(EntityId entityId, CombatantResourceState resources, decimal impactDebt) =>
