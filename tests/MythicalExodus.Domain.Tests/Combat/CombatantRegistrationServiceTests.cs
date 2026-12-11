@@ -2,6 +2,7 @@ using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Headless.Combat;
 
 namespace MythicalExodus.Domain.Tests.Combat;
@@ -30,7 +31,7 @@ public sealed class CombatantRegistrationServiceTests
             Assert.True(context.IsSuccess);
             Assert.Equal(CombatantRole.Player, context.Value.Role);
             Assert.Equal(player.Attributes, context.Value.Attributes);
-            Assert.Equal(0, context.Value.StateRevision);
+            Assert.Equal(0L, context.Value.StateRevision);
             Assert.Equal(context.Value.Resources.Vitality.CurrentBar!.Maximum,
                 new DerivedStatisticsCalculator().Calculate(player.Attributes)[DerivedStatisticId.MaximumVitality].Value);
             Assert.Equal(1, runtime.ActiveCombatants.Count);
@@ -103,7 +104,7 @@ public sealed class CombatantRegistrationServiceTests
             restoredRuntime.SetCombatantActive(player.Id, true);
             var attached = restoredRuntime.CreateImpactContext(player.Id);
             Assert.True(attached.IsSuccess);
-            Assert.Equal(0, attached.Value.StateRevision);
+            Assert.Equal(0L, attached.Value.StateRevision);
         }
         finally
         {
