@@ -104,6 +104,8 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
             if (!_states.TryAdd(state.EntityId, state))
                 throw new InvalidOperationException($"Combatant '{state.EntityId}' is already registered.");
             _activeCombatants.Add(state.EntityId);
+            if (state.LastProcessedAt.Tick > _currentInstant.Tick)
+                _currentInstant = state.LastProcessedAt;
         }
     }
 
@@ -121,20 +123,23 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
             if (wasActive == isActive)
                 return;
 
+            var updated = new CombatTemporalState(
+                current.EntityId,
+                current.Resources,
+                current.ResourceStatistics,
+                current.ImpactDebt,
+                current.DebtCapacity,
+                current.DebtDecayTimeSeconds,
+                isActive ? currentInstant : current.LastProcessedAt,
+                current.PressureReceivedSinceLastUpdate,
+                checked(current.Revision + 1));
+            _states[entityId] = updated;
+
             if (isActive)
             {
-                var resumed = new CombatTemporalState(
-                    current.EntityId,
-                    current.Resources,
-                    current.ResourceStatistics,
-                    current.ImpactDebt,
-                    current.DebtCapacity,
-                    current.DebtDecayTimeSeconds,
-                    currentInstant,
-                    current.PressureReceivedSinceLastUpdate,
-                    checked(current.Revision + 1));
-                _states[entityId] = resumed;
                 _activeCombatants.Add(entityId);
+                if (currentInstant.Tick > _currentInstant.Tick)
+                    _currentInstant = currentInstant;
             }
             else
             {
