@@ -64,6 +64,7 @@ public sealed class JsonCombatTemporalStateStoreTests
             var document = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
             document["SchemaVersion"] = 1;
             document.Remove("CurrentTick");
+            document.Remove("TicksPerSecond");
             document["Combatants"]!.AsArray()[0]!.AsObject().Remove("IsActive");
             File.WriteAllText(path, document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
 
