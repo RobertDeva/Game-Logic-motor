@@ -123,8 +123,9 @@ public sealed class HeadlessCombatRuntime
             }
         }
 
+        var nextInstant = _clock.Now.Add(elapsed);
+        _stateStore.SetCurrentInstant(nextInstant);
         _clock.Advance(elapsed);
-        _stateStore.SetCurrentInstant(_clock.Now);
 
         return _stepCoordinator.ProcessCurrentInstant(() =>
         {
