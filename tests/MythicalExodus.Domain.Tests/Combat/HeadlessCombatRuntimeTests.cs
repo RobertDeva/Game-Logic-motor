@@ -206,7 +206,8 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(before.Resources.Posture.Current, after.Resources.Posture.Current);
 
             var document = JsonDocument.Parse(File.ReadAllText(path));
-            Assert.Equal(6, document.RootElement.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal(7, document.RootElement.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal(0, document.RootElement.GetProperty("SoulWallets").GetArrayLength());
             Assert.Equal(1, document.RootElement.GetProperty("PlayerCharacters").GetArrayLength());
             Assert.Equal(1, document.RootElement.GetProperty("Combatants").GetArrayLength());
         }
