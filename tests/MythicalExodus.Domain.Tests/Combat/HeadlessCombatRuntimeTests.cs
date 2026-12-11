@@ -113,6 +113,29 @@ public sealed class HeadlessCombatRuntimeTests
         }
     }
 
+    [Fact]
+    public void Rejects_a_different_tick_rate_when_reopening_an_existing_save()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(60),
+                Array.Empty<CombatImpactResolutionRequest>());
+
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => new HeadlessCombatRuntime(path, ticksPerSecond: 30m));
+
+            Assert.Contains("60", exception.Message);
+            Assert.Contains("30", exception.Message);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static CombatTemporalState CreateState(
         SimulationInstant now,
         decimal postureCurrent,
