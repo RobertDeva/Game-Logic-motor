@@ -41,6 +41,24 @@ public sealed class JsonPlayerEnergyStateRepositoryTests
     }
 
     [Fact]
+    public void SaveEnergyState_CreatesOnlyAndCannotOverwriteAnExistingAuthoritativeState()
+    {
+        var path = CreatePath();
+        try
+        {
+            var repository = new JsonCombatTemporalStateStore(path);
+            var playerId = EntityId.New();
+            var initial = CreateState(playerId);
+            repository.SaveEnergyState(initial);
+
+            var replacement = initial.TrySpend(PlayerEnergyType.Aura, 1m).Value;
+            Assert.Throws<InvalidOperationException>(() => repository.SaveEnergyState(replacement));
+            Assert.Equal(initial, repository.LoadEnergyState(playerId));
+        }
+        finally { DeletePath(path); }
+    }
+
+    [Fact]
     public void DeleteEnergyState_RemovesOnlyTheEnergyState()
     {
         var path = CreatePath();

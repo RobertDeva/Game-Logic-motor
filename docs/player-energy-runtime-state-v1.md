@@ -27,7 +27,7 @@ TryUnlock solo permite desbloquear una energía superior. Exige que el sistema e
 - TryRestoreAtRest: rellena al máximo todas las energías desbloqueadas; las bloqueadas permanecen en cero.
 - TryReconfigure: después de cambiar atributos, recibe los seis máximos derivados y los seis valores actuales explícitos. No infiere si el jugador conserva cantidad absoluta, porcentaje, ni si se rellena o limita el recurso.
 
-Todas las operaciones crean snapshots nuevos y avanzan una revisión. No existe operación de regeneración pasiva.
+Todas las operaciones crean snapshots nuevos y avanzan una revisión. `PlayerEnergyStateService` es el límite de aplicación para gasto, restauración explícita, descanso autorizado y desbloqueo confirmado por misión. El repositorio solo permite crear el estado inicial; las transiciones posteriores usan compare-and-swap por revisión. No existe operación de regeneración pasiva.
 
 ## 4. Identidad y determinismo
 
@@ -35,7 +35,7 @@ Cada pool tiene un ResourceId determinista asociado al jugador y al tipo de ener
 
 ## 5. Límites pendientes
 
-Esta entrega ya integra persistencia JSON v8 y migración de guardados. Todavía no integra:
+Esta entrega integra persistencia JSON v8, migración de guardados, mutaciones revisionadas y compare-and-swap con la transacción de progresión cuando existe estado. Todavía no integra:
 - desbloqueo conectado al sistema de misiones de especialización;
 - reposición conectada al sistema de puntos de descanso;
 - acciones/Artes de Combate que consuman estos pools;
