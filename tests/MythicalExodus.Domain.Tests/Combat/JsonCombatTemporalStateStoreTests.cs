@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
@@ -27,7 +29,9 @@ public sealed class JsonCombatTemporalStateStoreTests
 
             store.Register(initial);
 
+            Assert.Equal(new SimulationInstant(42), store.CurrentInstant);
             var reloaded = new JsonCombatTemporalStateStore(path);
+            Assert.Equal(new SimulationInstant(42), reloaded.CurrentInstant);
             var restored = Assert.Single(reloaded.GetActiveCombatants());
 
             Assert.Equal(initial.EntityId, restored.EntityId);
@@ -40,6 +44,56 @@ public sealed class JsonCombatTemporalStateStoreTests
             Assert.Equal(initial.LastProcessedAt, restored.LastProcessedAt);
             Assert.Equal(initial.PressureReceivedSinceLastUpdate, restored.PressureReceivedSinceLastUpdate);
             Assert.Equal(initial.Revision, restored.Revision);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Schema_one_documents_migrate_to_active_combatants_and_restore_the_latest_tick()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var initial = CreateState(EntityId.New(), new SimulationInstant(42), 100m, 0m);
+            var store = new JsonCombatTemporalStateStore(path);
+            store.Register(initial);
+
+            var document = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            document["SchemaVersion"] = 1;
+            document.Remove("CurrentTick");
+            document.Remove("TicksPerSecond");
+            document["Combatants"]!.AsArray()[0]!.AsObject().Remove("IsActive");
+            File.WriteAllText(path, document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+            var migrated = new JsonCombatTemporalStateStore(path);
+
+            Assert.Equal(new SimulationInstant(42), migrated.CurrentInstant);
+            Assert.Single(migrated.GetAllCombatants());
+            Assert.Single(migrated.GetActiveCombatants());
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Global_clock_checkpoint_is_persisted_without_any_combatants()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var store = new JsonCombatTemporalStateStore(path);
+            store.SetCurrentInstant(new SimulationInstant(75));
+
+            var reloaded = new JsonCombatTemporalStateStore(path);
+
+            Assert.Equal(new SimulationInstant(75), reloaded.CurrentInstant);
+            Assert.Empty(reloaded.GetAllCombatants());
+            Assert.Empty(reloaded.GetActiveCombatants());
         }
         finally
         {

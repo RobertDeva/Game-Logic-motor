@@ -1,6 +1,6 @@
 # Presión y recuperación de Postura — Mythical Exodus
 
-**Estado:** el flujo de impactos está integrado en `CombatImpactResolutionCoordinator`. La recuperación de Postura y descarga de Deuda están conectadas al reloj lógico mediante `CombatTemporalCoordinator` y `ICombatTemporalStateStore`. `JsonCombatTemporalStateStore` implementa persistencia durable y `CombatSimulationStepCoordinator` establece el orden impactos→tiempo. Falta la composición en el host ejecutable, la gestión del ciclo de vida y la validación/calibración amplia.  
+**Estado:** el flujo de impactos está integrado en `CombatImpactResolutionCoordinator`. `HeadlessCombatRuntime` compone el reloj, el almacén JSON, los consumidores y los coordinadores temporales. El almacén conserva el checkpoint global y la participación activa/inactiva de combatientes. Falta la integración con el scheduler real, la validación con contenido de juego y la calibración amplia.  
 **Documento de integración:** [Sistema integrado de defensa, presión y recuperación de Postura](integrated-defense-posture-system.md).
 
 ## 1. Autoridad del cálculo de presión
@@ -111,10 +111,9 @@ Servicios de dominio existentes:
 
 ## 6. Trabajo pendiente para cerrar la integración temporal y ampliar la validación
 
-1. Componer `JsonCombatTemporalStateStore` en el host de Mythical Exodus, registrar cada combatiente activo y suministrar esa misma instancia como `stateSink` a `CombatImpactConsumerRegistration.Register`.
-2. Conectar el ciclo de combate al `CombatSimulationStepCoordinator`: avanzar el reloj, resolver el lote completo del instante mediante `ProcessCurrentInstant` y reintentar solo la fase temporal con `RetryTemporalPhase` si aparecen conflictos.
-3. Definir la gestión del ciclo de vida de los estados temporales al terminar encuentros, retirar combatientes o descargar zonas.
-4. Ampliar las pruebas de integración a perfiles de jugador, enemigos, élites, jefes y colosos, incluidas secuencias de impactos, cambios de Vitalidad, presión concurrente y reinicio/carga de estado.
-5. Calibrar referencias y perfiles mediante simulaciones y pruebas jugables.
+1. Conectar `HeadlessCombatRuntime.AdvanceAndProcess` al scheduler real para que se invoque exactamente una vez por paso lógico con el lote completo de impactos.
+2. Conectar el registro y activación/desactivación a los sistemas reales de personajes, encuentros, descarga de zonas y streaming del mundo.
+3. Ampliar las pruebas de integración a perfiles de jugador, enemigos, élites, jefes y colosos, incluidos varios impactos en un tick, cambios de Vitalidad, conflictos y reinicios durante encuentros.
+4. Calibrar referencias y perfiles mediante simulaciones y pruebas jugables.
 
 La especificación completa de flujo, distribución, ecuaciones y separación de responsabilidades se encuentra en [integrated-defense-posture-system.md](integrated-defense-posture-system.md). El contrato de llamada desde el host está en [combat-temporal-runtime-integration.md](combat-temporal-runtime-integration.md).

@@ -1,0 +1,175 @@
+using MythicalExodus.Application.Calculations;
+using MythicalExodus.Application.Combat;
+using MythicalExodus.Application.Time;
+using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Infrastructure.Persistence;
+
+namespace MythicalExodus.Headless.Combat;
+
+/// <summary>
+/// Composition root for the headless Mythical Exodus combat runtime.
+/// It restores logical time from durable combatant state and wires one shared
+/// temporal store into impact consumers and the temporal simulation coordinator.
+/// </summary>
+public sealed class HeadlessCombatRuntime
+{
+    private readonly ManualGameClock _clock;
+    private readonly ICombatTemporalStateStore _stateStore;
+    private readonly CombatImpactResolutionCoordinator _impactResolver;
+    private readonly CombatSimulationStepCoordinator _stepCoordinator;
+    private readonly HeadlessMuertebenditaEligibilitySink _eligibilitySink;
+    private readonly HeadlessCombatImpactEventSink _eventSink;
+
+    public HeadlessCombatRuntime(string saveFilePath, decimal ticksPerSecond)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(saveFilePath);
+        var settings = new CombatTemporalSettings(ticksPerSecond);
+        var durableStore = new JsonCombatTemporalStateStore(saveFilePath);
+        durableStore.ConfigureTickRate(settings.TicksPerSecond);
+        _stateStore = durableStore;
+
+        _clock = new ManualGameClock(_stateStore.CurrentInstant);
+
+        var calculationCoordinator = new CalculationCoordinator();
+        _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
+        _eventSink = new HeadlessCombatImpactEventSink();
+
+        // The same durable store receives resolved impact state and temporal commits.
+        CombatImpactConsumerRegistration.Register(
+            calculationCoordinator,
+            durableStore,
+            _eligibilitySink,
+            _eventSink);
+
+        _impactResolver = new CombatImpactResolutionCoordinator(calculationCoordinator);
+        var temporalCoordinator = new CombatTemporalCoordinator(_clock, durableStore, settings);
+        _stepCoordinator = new CombatSimulationStepCoordinator(temporalCoordinator);
+    }
+
+    public SimulationInstant Now => _clock.Now;
+
+    public IReadOnlyList<CombatTemporalState> ActiveCombatants =>
+        _stateStore.GetActiveCombatants();
+
+    public IReadOnlyList<CombatTemporalState> AllCombatants =>
+        _stateStore.GetAllCombatants();
+
+    public IReadOnlyList<CombatImpactResolutionResult> PublishedImpacts =>
+        _eventSink.Snapshot();
+
+    public bool IsMuertebenditaEligible(EntityId entityId) =>
+        _eligibilitySink.IsEligible(entityId);
+
+    /// <summary>
+    /// Registers a new combatant as active. Its temporal baseline must match the
+    /// restored/current host clock; callers must derive resources and statistics
+    /// from the authoritative character state before registration.
+    /// </summary>
+    public void RegisterCombatant(CombatTemporalState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.LastProcessedAt != Now)
+        {
+            throw new ArgumentException(
+                "A newly registered combatant must use the host's current logical instant.",
+                nameof(state));
+        }
+
+        _stateStore.Register(state);
+    }
+
+    /// <summary>
+    /// Retains persistent combatant data while including or excluding it from
+    /// active encounter temporal processing.
+    /// </summary>
+    public void SetCombatantActive(EntityId entityId, bool isActive) =>
+        _stateStore.SetActive(entityId, isActive, Now);
+
+    /// <summary>
+    /// Advances logical time, resolves the supplied impact batch in caller-provided
+    /// deterministic order, then performs one temporal pass. Every participant
+    /// must already be registered and active in this encounter.
+    /// </summary>
+    public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcess(
+        SimulationDuration elapsed,
+        IReadOnlyList<CombatImpactResolutionRequest> impactRequests)
+    {
+        if (elapsed.Ticks <= 0)
+        {
+            return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
+                new GameError("combat.runtime.invalid_step_duration", "A combat simulation step must advance at least one logical tick."));
+        }
+
+        ArgumentNullException.ThrowIfNull(impactRequests);
+        var activeIds = _stateStore.GetActiveCombatants()
+            .Select(state => state.EntityId)
+            .ToHashSet();
+        var requests = impactRequests.ToArray();
+
+        foreach (var request in requests)
+        {
+            if (request is null)
+            {
+                return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
+                    new GameError("combat.runtime.null_impact_request", "An impact batch cannot contain null requests."));
+            }
+
+            if (!activeIds.Contains(request.Attacker.EntityId) || !activeIds.Contains(request.Defender.EntityId))
+            {
+                return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
+                    new GameError(
+                        "combat.runtime.inactive_impact_participant",
+                        "Both attacker and defender must be registered and active before an impact can be resolved."));
+            }
+        }
+
+        var nextInstant = _clock.Now.Add(elapsed);
+        _stateStore.SetCurrentInstant(nextInstant);
+        _clock.Advance(elapsed);
+
+        return _stepCoordinator.ProcessCurrentInstant(() =>
+        {
+            var resolved = new List<CombatImpactResolutionResult>(requests.Length);
+            foreach (var request in requests)
+            {
+                var result = _impactResolver.Resolve(request);
+                if (result.IsFailure)
+                    return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(result.Error!);
+
+                resolved.Add(result.Value);
+            }
+
+            return Result<IReadOnlyList<CombatImpactResolutionResult>>.Success(resolved.AsReadOnly());
+        });
+    }
+
+    /// <summary>
+    /// Retries only Posture recovery and Impact Debt decay after a revision conflict.
+    /// It never resolves or republishes the previous impact batch.
+    /// </summary>
+    public Result<CombatTemporalProcessingSummary> RetryTemporalPhase() =>
+        _stepCoordinator.RetryTemporalPhase();
+
+    private sealed class HeadlessMuertebenditaEligibilitySink : IMuertebenditaEligibilitySink
+    {
+        private readonly Dictionary<EntityId, bool> _eligibility = [];
+
+        public void SetEligible(EntityId entityId, bool isEligible) =>
+            _eligibility[entityId] = isEligible;
+
+        public bool IsEligible(EntityId entityId) =>
+            _eligibility.TryGetValue(entityId, out var eligible) && eligible;
+    }
+
+    private sealed class HeadlessCombatImpactEventSink : ICombatImpactEventSink
+    {
+        private readonly List<CombatImpactResolutionResult> _published = [];
+
+        public void Publish(CombatImpactResolutionResult impact) =>
+            _published.Add(impact);
+
+        public IReadOnlyList<CombatImpactResolutionResult> Snapshot() =>
+            Array.AsReadOnly(_published.ToArray());
+    }
+}

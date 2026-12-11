@@ -10,9 +10,24 @@ namespace MythicalExodus.Application.Combat;
 /// </summary>
 public interface ICombatTemporalStateStore : ICombatantCombatStateSink
 {
+    SimulationInstant CurrentInstant { get; }
+
+    /// <summary>Persists the host's monotonic logical clock checkpoint.</summary>
+    void SetCurrentInstant(SimulationInstant instant);
+
+    IReadOnlyList<CombatTemporalState> GetAllCombatants();
+
     IReadOnlyList<CombatTemporalState> GetActiveCombatants();
 
+    bool TryGet(EntityId entityId, out CombatTemporalState? state);
+
     void Register(CombatTemporalState state);
+
+    /// <summary>
+    /// Changes encounter participation without deleting the persistent combatant.
+    /// Activation resets the temporal baseline to the supplied current logical instant.
+    /// </summary>
+    void SetActive(EntityId entityId, bool isActive, SimulationInstant currentInstant);
 
     /// <summary>
     /// Records an already-resolved impact and its pressure flag as one state change.
@@ -38,11 +53,47 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
 {
     private readonly object _gate = new();
     private readonly Dictionary<EntityId, CombatTemporalState> _states = [];
+    private readonly HashSet<EntityId> _activeCombatants = [];
+    private SimulationInstant _currentInstant = SimulationInstant.Zero;
+
+    public SimulationInstant CurrentInstant
+    {
+        get
+        {
+            lock (_gate)
+                return _currentInstant;
+        }
+    }
+
+    public void SetCurrentInstant(SimulationInstant instant)
+    {
+        lock (_gate)
+        {
+            if (instant.Tick < _currentInstant.Tick)
+                throw new InvalidOperationException("The persisted combat clock cannot move backwards.");
+            _currentInstant = instant;
+        }
+    }
+
+    public IReadOnlyList<CombatTemporalState> GetAllCombatants()
+    {
+        lock (_gate)
+            return _states.Values.OrderBy(state => state.EntityId.Value).ToArray();
+    }
 
     public IReadOnlyList<CombatTemporalState> GetActiveCombatants()
     {
         lock (_gate)
-            return _states.Values.ToArray();
+            return _states.Values
+                .Where(state => _activeCombatants.Contains(state.EntityId))
+                .OrderBy(state => state.EntityId.Value)
+                .ToArray();
+    }
+
+    public bool TryGet(EntityId entityId, out CombatTemporalState? state)
+    {
+        lock (_gate)
+            return _states.TryGetValue(entityId, out state);
     }
 
     public void Register(CombatTemporalState state)
@@ -52,6 +103,48 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
         {
             if (!_states.TryAdd(state.EntityId, state))
                 throw new InvalidOperationException($"Combatant '{state.EntityId}' is already registered.");
+            _activeCombatants.Add(state.EntityId);
+            if (state.LastProcessedAt.Tick > _currentInstant.Tick)
+                _currentInstant = state.LastProcessedAt;
+        }
+    }
+
+    public void SetActive(EntityId entityId, bool isActive, SimulationInstant currentInstant)
+    {
+        lock (_gate)
+        {
+            if (!_states.TryGetValue(entityId, out var current))
+                throw new KeyNotFoundException($"Combatant '{entityId}' is not registered in the temporal state store.");
+
+            if (isActive && currentInstant.Tick < current.LastProcessedAt.Tick)
+                throw new InvalidOperationException("A combatant cannot be reactivated before its last processed instant.");
+
+            var wasActive = _activeCombatants.Contains(entityId);
+            if (wasActive == isActive)
+                return;
+
+            var updated = new CombatTemporalState(
+                current.EntityId,
+                current.Resources,
+                current.ResourceStatistics,
+                current.ImpactDebt,
+                current.DebtCapacity,
+                current.DebtDecayTimeSeconds,
+                isActive ? currentInstant : current.LastProcessedAt,
+                current.PressureReceivedSinceLastUpdate,
+                checked(current.Revision + 1));
+            _states[entityId] = updated;
+
+            if (isActive)
+            {
+                _activeCombatants.Add(entityId);
+                if (currentInstant.Tick > _currentInstant.Tick)
+                    _currentInstant = currentInstant;
+            }
+            else
+            {
+                _activeCombatants.Remove(entityId);
+            }
         }
     }
 

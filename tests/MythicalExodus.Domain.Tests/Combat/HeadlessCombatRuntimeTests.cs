@@ -1,0 +1,172 @@
+using MythicalExodus.Application.Combat;
+using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Resources;
+using MythicalExodus.Domain.Statistics;
+using MythicalExodus.Headless.Combat;
+
+namespace MythicalExodus.Domain.Tests.Combat;
+
+public sealed class HeadlessCombatRuntimeTests
+{
+    [Fact]
+    public void Restores_global_clock_and_resumes_temporal_processing_after_restart()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var firstRuntime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var state = CreateState(firstRuntime.Now, postureCurrent: 100m, impactDebt: 0.8m);
+            firstRuntime.RegisterCombatant(state);
+
+            var firstStep = firstRuntime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(60),
+                Array.Empty<CombatImpactResolutionRequest>());
+
+            Assert.True(firstStep.IsSuccess);
+            Assert.Equal(1, firstStep.Value.TemporalProcessing.ProcessedCombatants);
+            Assert.Equal(60, firstRuntime.Now.Tick);
+            Assert.Equal(78m, Assert.Single(firstRuntime.ActiveCombatants).Resources.Posture.Current);
+
+            var restartedRuntime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+
+            Assert.Equal(60, restartedRuntime.Now.Tick);
+            Assert.Equal(60, Assert.Single(restartedRuntime.ActiveCombatants).LastProcessedAt.Tick);
+
+            var secondStep = restartedRuntime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(60),
+                Array.Empty<CombatImpactResolutionRequest>());
+
+            Assert.True(secondStep.IsSuccess);
+            Assert.Equal(1, secondStep.Value.TemporalProcessing.ProcessedCombatants);
+            Assert.Equal(120, restartedRuntime.Now.Tick);
+            Assert.Equal(56m, Assert.Single(restartedRuntime.ActiveCombatants).Resources.Posture.Current);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Inactive_combatants_are_persisted_but_do_not_receive_temporal_updates()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
+            runtime.RegisterCombatant(state);
+            runtime.SetCombatantActive(state.EntityId, isActive: false);
+
+            var step = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(60),
+                Array.Empty<CombatImpactResolutionRequest>());
+
+            Assert.True(step.IsSuccess);
+            Assert.Equal(0, step.Value.TemporalProcessing.ProcessedCombatants);
+            Assert.Empty(runtime.ActiveCombatants);
+            Assert.Equal(SimulationInstant.Zero, Assert.Single(runtime.AllCombatants).LastProcessedAt);
+
+            var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            Assert.Equal(60, restarted.Now.Tick);
+            Assert.Empty(restarted.ActiveCombatants);
+            Assert.Single(restarted.AllCombatants);
+
+            restarted.SetCombatantActive(state.EntityId, isActive: true);
+            Assert.Equal(60, Assert.Single(restarted.ActiveCombatants).LastProcessedAt.Tick);
+
+            var resumedStep = restarted.AdvanceAndProcess(
+                SimulationDuration.FromTicks(60),
+                Array.Empty<CombatImpactResolutionRequest>());
+
+            Assert.True(resumedStep.IsSuccess);
+            Assert.Equal(1, resumedStep.Value.TemporalProcessing.ProcessedCombatants);
+            Assert.Equal(120, Assert.Single(restarted.ActiveCombatants).LastProcessedAt.Tick);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Rejects_non_positive_step_duration_without_advancing_the_clock()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+
+            var result = runtime.AdvanceAndProcess(
+                SimulationDuration.Zero,
+                Array.Empty<CombatImpactResolutionRequest>());
+
+            Assert.True(result.IsFailure);
+            Assert.Equal("combat.runtime.invalid_step_duration", result.Error!.Code);
+            Assert.Equal(0, runtime.Now.Tick);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Rejects_a_different_tick_rate_when_reopening_an_existing_save()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(60),
+                Array.Empty<CombatImpactResolutionRequest>());
+
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => new HeadlessCombatRuntime(path, ticksPerSecond: 30m));
+
+            Assert.Contains("60", exception.Message);
+            Assert.Contains("30", exception.Message);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    private static CombatTemporalState CreateState(
+        SimulationInstant now,
+        decimal postureCurrent,
+        decimal impactDebt)
+    {
+        var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
+        var snapshot = new DerivedStatisticsCalculator().Calculate(attributes);
+        var statistics = new DerivedStatisticsContractFactory().Create(snapshot).Resources;
+        var resources = new CombatantResourceState(
+            new VitalityTrack([
+                new ResourcePool(new ResourceId("vitality"), 5_000m, 5_000m)
+            ]),
+            new ResourcePool(new ResourceId("posture"), postureCurrent, 275m));
+
+        return new CombatTemporalState(
+            EntityId.New(),
+            resources,
+            statistics,
+            impactDebt,
+            debtCapacity: 100m,
+            debtDecayTimeSeconds: 2m,
+            lastProcessedAt: now);
+    }
+
+    private static string CreateTemporaryPath() =>
+        Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "combat-temporal.json");
+
+    private static void DeleteTemporaryDirectory(string path)
+    {
+        var directory = Path.GetDirectoryName(path)!;
+        if (Directory.Exists(directory))
+            Directory.Delete(directory, recursive: true);
+    }
+}

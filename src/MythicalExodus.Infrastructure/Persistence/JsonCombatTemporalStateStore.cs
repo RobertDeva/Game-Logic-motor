@@ -15,22 +15,85 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// </summary>
 public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
 {
-    private const int CurrentSchemaVersion = 1;
+    private const int CurrentSchemaVersion = 3;
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
 
     private readonly object _gate = new();
     private readonly string _filePath;
     private readonly Dictionary<EntityId, CombatTemporalState> _states;
+    private readonly HashSet<EntityId> _activeCombatants;
+    private SimulationInstant _currentInstant;
+    private decimal? _ticksPerSecond;
 
     public JsonCombatTemporalStateStore(string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         _filePath = Path.GetFullPath(filePath);
-        _states = Load(_filePath);
+        var loaded = Load(_filePath);
+        _states = loaded.States;
+        _activeCombatants = loaded.ActiveCombatants;
+        _currentInstant = loaded.CurrentInstant;
+        _ticksPerSecond = loaded.TicksPerSecond;
     }
 
-    public IReadOnlyList<CombatTemporalState> GetActiveCombatants()
+    public decimal? TicksPerSecond
+    {
+        get
+        {
+            lock (_gate)
+                return _ticksPerSecond;
+        }
+    }
+
+    /// <summary>
+    /// Binds this save to one simulation tick rate. A save cannot be reopened
+    /// with a different rate because that would reinterpret elapsed logical ticks.
+    /// </summary>
+    public void ConfigureTickRate(decimal ticksPerSecond)
+    {
+        if (ticksPerSecond <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(ticksPerSecond));
+
+        lock (_gate)
+        {
+            if (_ticksPerSecond.HasValue)
+            {
+                if (_ticksPerSecond.Value != ticksPerSecond)
+                    throw new InvalidOperationException(
+                        $"The save uses { _ticksPerSecond.Value } ticks per second and cannot be opened at {ticksPerSecond}.");
+                return;
+            }
+
+            Persist(_states, _activeCombatants, _currentInstant, ticksPerSecond);
+            _ticksPerSecond = ticksPerSecond;
+        }
+    }
+
+    public SimulationInstant CurrentInstant
+    {
+        get
+        {
+            lock (_gate)
+                return _currentInstant;
+        }
+    }
+
+    public void SetCurrentInstant(SimulationInstant instant)
+    {
+        lock (_gate)
+        {
+            if (instant.Tick < _currentInstant.Tick)
+                throw new InvalidOperationException("The persisted combat clock cannot move backwards.");
+            if (instant == _currentInstant)
+                return;
+
+            Persist(_states, _activeCombatants, instant, _ticksPerSecond);
+            _currentInstant = instant;
+        }
+    }
+
+    public IReadOnlyList<CombatTemporalState> GetAllCombatants()
     {
         lock (_gate)
         {
@@ -38,6 +101,23 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
                 .OrderBy(state => state.EntityId.Value)
                 .ToArray());
         }
+    }
+
+    public IReadOnlyList<CombatTemporalState> GetActiveCombatants()
+    {
+        lock (_gate)
+        {
+            return Array.AsReadOnly(_states.Values
+                .Where(state => _activeCombatants.Contains(state.EntityId))
+                .OrderBy(state => state.EntityId.Value)
+                .ToArray());
+        }
+    }
+
+    public bool TryGet(EntityId entityId, out CombatTemporalState? state)
+    {
+        lock (_gate)
+            return _states.TryGetValue(entityId, out state);
     }
 
     public void Register(CombatTemporalState state)
@@ -52,8 +132,77 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
             {
                 [state.EntityId] = state
             };
-            Persist(updated);
+            var active = new HashSet<EntityId>(_activeCombatants) { state.EntityId };
+            var currentInstant = state.LastProcessedAt.Tick > _currentInstant.Tick
+                ? state.LastProcessedAt
+                : _currentInstant;
+            Persist(updated, active, currentInstant, _ticksPerSecond);
             _states.Add(state.EntityId, state);
+            _activeCombatants.Add(state.EntityId);
+            _currentInstant = currentInstant;
+        }
+    }
+
+    public void SetActive(EntityId entityId, bool isActive, SimulationInstant currentInstant)
+    {
+        lock (_gate)
+        {
+            if (!_states.TryGetValue(entityId, out var current))
+                throw new KeyNotFoundException(
+                    $"Combatant '{entityId}' is not registered in the temporal state store.");
+
+            if (isActive && currentInstant.Tick < current.LastProcessedAt.Tick)
+                throw new InvalidOperationException("A combatant cannot be reactivated before its last processed instant.");
+
+            var wasActive = _activeCombatants.Contains(entityId);
+            if (wasActive == isActive)
+                return;
+
+            var updatedStates = new Dictionary<EntityId, CombatTemporalState>(_states);
+            var updatedActive = new HashSet<EntityId>(_activeCombatants);
+
+            if (isActive)
+            {
+                if (currentInstant.Tick < _currentInstant.Tick)
+                    throw new InvalidOperationException("A combatant cannot be activated before the current logical instant.");
+
+                updatedStates[entityId] = new CombatTemporalState(
+                    current.EntityId,
+                    current.Resources,
+                    current.ResourceStatistics,
+                    current.ImpactDebt,
+                    current.DebtCapacity,
+                    current.DebtDecayTimeSeconds,
+                    currentInstant,
+                    current.PressureReceivedSinceLastUpdate,
+                    checked(current.Revision + 1));
+                updatedActive.Add(entityId);
+            }
+            else
+            {
+                updatedStates[entityId] = new CombatTemporalState(
+                    current.EntityId,
+                    current.Resources,
+                    current.ResourceStatistics,
+                    current.ImpactDebt,
+                    current.DebtCapacity,
+                    current.DebtDecayTimeSeconds,
+                    current.LastProcessedAt,
+                    current.PressureReceivedSinceLastUpdate,
+                    checked(current.Revision + 1));
+                updatedActive.Remove(entityId);
+            }
+
+            var updatedInstant = isActive && currentInstant.Tick > _currentInstant.Tick
+                ? currentInstant
+                : _currentInstant;
+            Persist(updatedStates, updatedActive, updatedInstant, _ticksPerSecond);
+            _states[entityId] = updatedStates[entityId];
+            if (isActive)
+                _activeCombatants.Add(entityId);
+            else
+                _activeCombatants.Remove(entityId);
+            _currentInstant = updatedInstant;
         }
     }
 
@@ -93,7 +242,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
             {
                 [entityId] = updatedState
             };
-            Persist(updated);
+            Persist(updated, _activeCombatants, _currentInstant, _ticksPerSecond);
             _states[entityId] = updatedState;
         }
     }
@@ -117,28 +266,33 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
             {
                 [updatedState.EntityId] = updatedState
             };
-            Persist(updated);
+            Persist(updated, _activeCombatants, _currentInstant, _ticksPerSecond);
             _states[updatedState.EntityId] = updatedState;
             return true;
         }
     }
 
-    private static Dictionary<EntityId, CombatTemporalState> Load(string path)
+    private static (
+        Dictionary<EntityId, CombatTemporalState> States,
+        HashSet<EntityId> ActiveCombatants,
+        SimulationInstant CurrentInstant,
+        decimal? TicksPerSecond) Load(string path)
     {
         if (!File.Exists(path))
-            return new Dictionary<EntityId, CombatTemporalState>();
+            return (new Dictionary<EntityId, CombatTemporalState>(), [], SimulationInstant.Zero, null);
 
         var json = File.ReadAllText(path);
         var document = JsonSerializer.Deserialize<PersistedDocument>(json, JsonOptions)
             ?? throw new InvalidDataException("The combat temporal persistence document is empty or invalid.");
 
-        if (document.SchemaVersion != CurrentSchemaVersion)
+        if (document.SchemaVersion is not (1 or 2 or CurrentSchemaVersion))
             throw new InvalidDataException(
                 $"Unsupported combat temporal persistence schema version '{document.SchemaVersion}'.");
         if (document.Combatants is null)
             throw new InvalidDataException("The combat temporal persistence document has no combatant collection.");
 
         var states = new Dictionary<EntityId, CombatTemporalState>();
+        var activeCombatants = new HashSet<EntityId>();
         foreach (var item in document.Combatants)
         {
             if (item is null)
@@ -160,21 +314,36 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
 
             if (!states.TryAdd(id, state))
                 throw new InvalidDataException($"Duplicate combatant identifier '{id}' in persistence document.");
+            if (document.SchemaVersion == 1 || item.IsActive is null || item.IsActive.Value)
+                activeCombatants.Add(id);
         }
 
-        return states;
+        var restoredTick = document.SchemaVersion == 1
+            ? states.Values.Select(state => state.LastProcessedAt.Tick).DefaultIfEmpty(0L).Max()
+            : document.CurrentTick;
+        return (
+            states,
+            activeCombatants,
+            new SimulationInstant(restoredTick),
+            document.SchemaVersion == CurrentSchemaVersion ? document.TicksPerSecond : null);
     }
 
-    private void Persist(Dictionary<EntityId, CombatTemporalState> states)
+    private void Persist(
+        Dictionary<EntityId, CombatTemporalState> states,
+        HashSet<EntityId> activeCombatants,
+        SimulationInstant currentInstant,
+        decimal? ticksPerSecond)
     {
         var directory = Path.GetDirectoryName(_filePath)!;
         Directory.CreateDirectory(directory);
 
         var document = new PersistedDocument(
             CurrentSchemaVersion,
+            currentInstant.Tick,
+            ticksPerSecond,
             states.Values
                 .OrderBy(state => state.EntityId.Value)
-                .Select(ToPersistedCombatant)
+                .Select(state => ToPersistedCombatant(state, activeCombatants.Contains(state.EntityId)))
                 .ToArray());
 
         var temporaryPath = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -205,7 +374,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         }
     }
 
-    private static PersistedCombatant ToPersistedCombatant(CombatTemporalState state) =>
+    private static PersistedCombatant ToPersistedCombatant(CombatTemporalState state, bool isActive) =>
         new(
             state.EntityId.Value,
             new PersistedCombatantResources(
@@ -217,7 +386,8 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
             state.DebtDecayTimeSeconds,
             state.LastProcessedAt.Tick,
             state.PressureReceivedSinceLastUpdate,
-            state.Revision);
+            state.Revision,
+            isActive);
 
     private static PersistedResource ToPersistedResource(ResourcePool resource) =>
         new(resource.Id.Value, resource.Current, resource.Maximum);
@@ -266,7 +436,11 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
             new DerivedValue<EnergyUnitsUnit>(statistics.MaximumAbyssalEnergy));
     }
 
-    private sealed record PersistedDocument(int SchemaVersion, PersistedCombatant[] Combatants);
+    private sealed record PersistedDocument(
+        int SchemaVersion,
+        long CurrentTick,
+        decimal? TicksPerSecond,
+        PersistedCombatant[] Combatants);
 
     private sealed record PersistedCombatant(
         Guid EntityId,
@@ -277,7 +451,8 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         decimal DebtDecayTimeSeconds,
         long LastProcessedTick,
         bool PressureReceivedSinceLastUpdate,
-        long Revision);
+        long Revision,
+        bool? IsActive = null);
 
     private sealed record PersistedCombatantResources(
         PersistedResource[] VitalityBars,
