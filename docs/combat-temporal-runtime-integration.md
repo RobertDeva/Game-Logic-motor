@@ -1,95 +1,88 @@
-# Integración del paso temporal de combate — Mythical Exodus
+# Integración temporal del combate — Mythical Exodus
 
-**Estado:** \`CombatSimulationStepCoordinator\` y \`CombatTemporalCoordinator\` están implementados y probados. \`JsonCombatTemporalStateStore\` proporciona persistencia durable por archivo. La composición en un host de combate ejecutable y la atomicidad global entre combatientes siguen pendientes.
+**Estado:** la composición del host headless ya está implementada. `HeadlessCombatRuntime` conecta el reloj lógico, el almacén JSON durable, los consumidores de impactos, el coordinador central de resolución y `CombatSimulationStepCoordinator`. La ejecución de un juego completo con scheduler de acciones, contenido real de enemigos y ciclo de mundo sigue pendiente.
 
-## 1. Propósito
+## 1. Composición real del host
 
-La recuperación de Postura y la descarga de Deuda de Impacto deben ejecutarse después de resolver todos los impactos que pertenecen al mismo instante lógico. No se debe recuperar Postura entre dos impactos del mismo paso.
+`HeadlessCombatRuntime` se encuentra en `src/MythicalExodus.Headless/Combat/HeadlessCombatRuntime.cs`. Su constructor recibe la ruta del archivo de guardado y los ticks por segundo configurados por el host.
 
-\`CombatSimulationStepCoordinator\` ofrece el punto de ordenación para el host:
+Durante la composición:
 
-1. El host avanza su reloj lógico.
-2. El host prepara el lote completo de impactos correspondiente al instante actual.
-3. \`ProcessCurrentInstant\` ejecuta el callback que resuelve y publica ese lote.
-4. Solo si el lote termina correctamente, el coordinador ejecuta \`CombatTemporalCoordinator.ProcessElapsedTime()\`.
-5. El resultado informa tanto el lote de impactos como los combatientes procesados, sin cambios o en conflicto de revisión.
+1. Abre `JsonCombatTemporalStateStore` y restaura el checkpoint global del reloj lógico.
+2. Crea `ManualGameClock` en el instante restaurado, sin consultar el reloj de pared.
+3. Crea un único `CalculationCoordinator` y registra los consumidores de estado, elegibilidad de Muertebendita y eventos de impacto.
+4. Pasa la misma instancia durable de `JsonCombatTemporalStateStore` como sink de estado de los impactos.
+5. Crea `CombatImpactResolutionCoordinator` para resolver impactos.
+6. Crea `CombatTemporalCoordinator` y `CombatSimulationStepCoordinator` sobre el mismo reloj y el mismo almacén.
 
-El coordinador no avanza el reloj, no crea solicitudes de ataque y no define el orden interno del lote. Esas responsabilidades pertenecen al host y al sistema de acciones.
+El host no inventa un tick rate. El llamador debe suministrar una frecuencia positiva.
 
-## 2. Composición requerida
+## 2. Checkpoint y restauración del tiempo
 
-El host debe crear una sola instancia autoritativa de \`ICombatTemporalStateStore\` para la sesión/partida. Para persistencia JSON:
+El documento JSON usa el esquema 2 e incluye un `CurrentTick` global además del último tick procesado de cada combatiente.
 
-- Crear \`JsonCombatTemporalStateStore\` con la ruta del archivo de guardado de esa partida.
-- Registrar en el store cada combatiente que deba participar en la simulación temporal.
-- Pasar esa misma instancia como \`stateSink\` a \`CombatImpactConsumerRegistration.Register\`.
-- Crear \`CombatTemporalCoordinator\` con el mismo \`IGameClock\`, el store y la frecuencia de ticks del host.
-- Crear \`CombatSimulationStepCoordinator\` con ese coordinador temporal.
-- Resolver los impactos a través de \`CombatImpactResolutionCoordinator\`, que publica los contratos de estado a los consumidores registrados.
+- Cada avance del host actualiza el checkpoint global antes de resolver el lote de impactos.
+- Al reiniciar, el reloj comienza en el checkpoint global, incluso si no hay combatientes activos o si algunos permanecen inactivos.
+- Los archivos de esquema 1 se siguen aceptando: el checkpoint inicial se migra al mayor `LastProcessedTick` disponible y todos los combatientes antiguos se consideran activos.
+- El checkpoint es monotónico; el almacén rechaza que retroceda.
 
-No deben existir dos stores distintos para el coordinador temporal y los consumidores de impactos: eso separaría los recursos/deuda del indicador de presión y rompería la coherencia temporal.
+Esto evita reiniciar el reloj a cero y provocar `combat.temporal.clock_moved_backwards` después de cargar una partida.
 
-## 3. Contrato de llamada
+## 3. Ciclo de vida de los combatientes
 
-Ejemplo esquemático del punto de integración:
+El almacén distingue entre estado persistente y participación activa:
 
-\`\`\`csharp
-var stepResult = combatStepCoordinator.ProcessCurrentInstant(() =>
-{
-    var resolvedImpacts = new List<CombatImpactResolutionResult>();
+- `RegisterCombatant(state)` registra un combatiente nuevo como activo. El estado debe usar el instante lógico actual del host.
+- `SetCombatantActive(id, false)` lo excluye de los pases temporales, pero conserva su estado persistente.
+- `SetCombatantActive(id, true)` lo reactiva y establece su nuevo punto de partida temporal en el instante lógico actual. Así no recibe recuperación retroactiva por el tiempo que estuvo fuera del encuentro.
+- Los impactos solo se aceptan si atacante y defensor están registrados y activos.
 
-    foreach (var request in orderedRequestsForCurrentInstant)
-    {
-        var impact = impactResolutionCoordinator.Resolve(request);
-        if (impact.IsFailure)
-        {
-            return Result<IReadOnlyList<CombatImpactResolutionResult>>
-                .Failure(impact.Error!);
-        }
+Los combatientes inactivos conservan sus recursos, deuda, estadísticas, revisión e indicador de presión. La reactivación conserva el indicador de presión pendiente, pero reinicia el punto temporal.
 
-        resolvedImpacts.Add(impact.Value);
-    }
+## 4. Procesamiento de un paso lógico
 
-    return Result<IReadOnlyList<CombatImpactResolutionResult>>
-        .Success(resolvedImpacts);
-});
-\`\`\`
+El punto de entrada del host es:
 
-\`orderedRequestsForCurrentInstant\` representa el lote completo que el host ha decidido resolver en ese instante. La secuencia debe ser determinista.
+```csharp
+var result = runtime.AdvanceAndProcess(
+    SimulationDuration.FromTicks(ticksForThisStep),
+    orderedImpactRequests);
+```
 
-El host debe llamar \`ProcessCurrentInstant\` una sola vez por avance lógico. No debe llamar además a \`CombatTemporalCoordinator.ProcessElapsedTime()\` al final del mismo paso: eso duplicaría la responsabilidad de coordinación.
+El método:
 
-## 4. Fallos y reintentos
+1. Valida que el avance sea positivo y que todos los participantes estén activos.
+2. Avanza el reloj lógico y persiste el checkpoint global.
+3. Resuelve las solicitudes en el orden suministrado por el llamador.
+4. Solo después de completar correctamente el lote ejecuta una vez recuperación de Postura y descarga de Deuda de Impacto.
+5. Devuelve los resultados de impacto y el resumen del pase temporal.
 
-- Si el callback del lote devuelve un resultado fallido, el pase temporal no se ejecuta.
-- Si el pase temporal informa conflictos de revisión, el host puede llamar \`RetryTemporalPhase()\`. Este método vuelve a intentar únicamente la recuperación/descarga temporal y no vuelve a ejecutar el lote de impactos.
-- Si el cálculo temporal falla, los impactos ya publicados no se revierten automáticamente. El intervalo temporal no se considera procesado para los combatientes que no hayan podido confirmar su commit.
-- El coordinador no deduplica llamadas repetidas a \`ProcessCurrentInstant\`; el host debe garantizar una llamada por instante.
+El llamador es responsable de construir el lote completo y mantener un orden determinista. `RetryTemporalPhase()` reintenta exclusivamente el pase temporal después de conflictos de revisión; nunca vuelve a resolver el lote anterior.
 
-## 5. Garantías y límites actuales
+## 5. Consumidores conectados
 
-Garantías disponibles:
+La composición headless registra:
 
-- Tiempo lógico explícito; no se consulta el reloj de pared.
-- La recuperación y descarga ocurren después del lote de impactos exitoso.
-- El estado temporal de cada combatiente se confirma con revisión.
-- El adaptador JSON persiste recursos, estadísticas, deuda, instante, presión pendiente y revisión.
-- Los conflictos temporales pueden reintentarse sin volver a publicar impactos.
+- `CombatantCombatStateConsumer` sobre el almacén JSON compartido, que persiste recursos, deuda y presión pendiente.
+- `MuertebenditaEligibilityConsumer` sobre un sink headless en memoria.
+- `CombatImpactEventConsumer` sobre un sink headless en memoria.
 
-Límites que siguen abiertos:
+Los dos últimos sinks son adaptadores de observación para el host headless. No equivalen todavía al Event Bus persistente del mundo ni a un sistema de ejecución de Muertebendita.
 
-1. El host headless actual todavía no contiene un bucle de combate ejecutable ni la composición de los adaptadores de elegibilidad/eventos.
-2. El contrato actual no proporciona una operación de desregistro/traslado de combatientes entre encuentros; el ciclo de vida de los estados temporales debe resolverse al construir el host.
-3. La entrega síncrona de consumidores no constituye una transacción global. Si un lote afecta atacante y defensor y falla entre ambas publicaciones, todavía no existe rollback, outbox ni idempotencia integral. Esa es la siguiente fase independiente.
-4. La validación debe ampliarse a perfiles de jugador, enemigos normales, élites, jefes y colosos, incluidos múltiples impactos en un mismo instante y reinicio/carga.
+## 6. Límites que permanecen abiertos
 
-## 6. Criterio de cierre
+1. **No hay scheduler de acciones ni bucle continuo de juego.** `Program.cs` inicializa el host y muestra el estado restaurado; un sistema anfitrión debe invocar `AdvanceAndProcess` con cada paso y su lote de impactos.
+2. **No hay creación de combatientes de contenido real.** El host exige que el sistema de personajes proporcione identidad, recursos y estadísticas derivadas correctas.
+3. **No existe transacción global del lote.** Si se publican varios impactos y una resolución posterior falla, los impactos anteriores ya pueden estar persistidos. Tampoco existe rollback/outbox/idempotencia entre atacante y defensor. Esta sigue siendo la fase independiente de atomicidad.
+4. **El adaptador JSON coordina una sola instancia del proceso.** No ofrece bloqueo entre procesos ni entre varias instancias del store; cada mutación reescribe el documento completo. Es una implementación durable de referencia, no la solución final de persistencia para un mundo de gran escala.
+5. **Falta validación con contenido real** de jugador, enemigos normales, élites, jefes y colosos, incluidos encuentros con varios impactos en un mismo tick y cargas durante encuentros.
 
-La integración temporal del combate estará cerrada cuando el host real:
+## 7. Criterio de cierre de la integración temporal
 
-- componga un único store temporal durable;
-- registre y gestione correctamente el ciclo de vida de todos los combatientes activos;
-- publique cada impacto en el mismo store;
-- ejecute \`ProcessCurrentInstant\` una vez por paso lógico, después de resolver el lote completo;
-- demuestre mediante pruebas de integración que recuperación normal, recuperación bajo presión y descarga de Deuda funcionan para jugador, enemigos, élites, jefes y colosos;
-- pueda guardar y restaurar el estado sin perder intervalos ni indicadores de presión.
+La composición y el checkpoint del host ya están implementados y cubiertos por pruebas. La fase se cerrará por completo cuando:
+
+- el scheduler real del juego invoque el host una vez por paso lógico;
+- los sistemas de personajes registren, activen y desactiven combatientes con datos derivados autoritativos;
+- los lotes de impactos provengan del sistema real de acciones;
+- las pruebas end-to-end cubran todos los perfiles de combate y guardado/carga durante encuentros;
+- la atomicidad de impactos esté resuelta por el mecanismo transaccional/outbox que corresponda.
