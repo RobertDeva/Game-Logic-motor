@@ -54,6 +54,8 @@ dotnet test --no-build
 
 - [Límites de propiedad de datos v1.0](docs/data-ownership-enforcement-v1.md): propietarios únicos, guard runtime y pruebas de encapsulación.
 
+- [Modificadores independientes de atributos v1.0](docs/independent-stat-modifiers-v1.md): modificadores ordenados, trazables y separados de atributos permanentes.
+
 ## Documentos de diseño
 
 - [Implementación del calculador central de estadísticas derivadas v1.0](docs/derived-statistics-implementation-v1.md): contrato, curva aislada, 54 salidas tipadas, trazabilidad de contribuciones y pruebas automatizadas.

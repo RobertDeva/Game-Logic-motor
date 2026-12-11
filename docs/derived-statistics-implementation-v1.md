@@ -1,6 +1,6 @@
 # Implementación del calculador central de estadísticas derivadas v1.0
 
-**Estado:** calculador puro implementado; sus contratos están integrados con recursos de combate, defensa y Resonancia. La caché por entidad, el cálculo selectivo y la actualización de perfiles adjuntos con transición explícita de recursos están integrados. La CI de PR #17 completó Restore, Build y Tests correctamente (356/356 pruebas, 0 warnings y 0 errors).
+**Estado:** calculador puro, caché selectiva, actualización revisionada y composición de modificadores independientes integrados. Los modificadores se aplican después del snapshot base y antes de proyectar contratos de combate; no mutan atributos permanentes. La CI de PR #17 completó Restore, Build y Tests correctamente (356/356 pruebas, 0 warnings y 0 errors).
 **Baseline de diseño:** [derived-statistics-balance-v1.md](derived-statistics-balance-v1.md).
 **Matriz funcional:** [derived-statistics-authoritative-matrix.md](derived-statistics-authoritative-matrix.md).
 

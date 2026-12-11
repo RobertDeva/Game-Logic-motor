@@ -154,6 +154,21 @@ public sealed record DerivedStatisticsContracts(
 /// </summary>
 public sealed class DerivedStatisticsContractFactory
 {
+    public DerivedStatisticsContracts Create(ModifiedDerivedStatisticsSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        var effectiveSnapshot = new DerivedStatisticsSnapshot(
+            snapshot.BaseSnapshot.Values.Values.Select(baseValue =>
+                new DerivedStatisticValue(
+                    baseValue.Id,
+                    baseValue.Unit,
+                    baseValue.BaseValue,
+                    snapshot[baseValue.Id].Value,
+                    baseValue.Contributions)));
+        return Create(effectiveSnapshot);
+    }
+
     public DerivedStatisticsContracts Create(DerivedStatisticsSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);

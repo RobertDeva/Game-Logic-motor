@@ -98,15 +98,19 @@ La arquitectura objetivo debe persistir las fuentes autoritativas y el estado di
 
 No se cambia el formato JSON actual en esta fase.
 
-## 9. Propiedad de datos
+## 9. Modificadores
+
+`StatModifierSet` conserva ajustes independientes de los ocho atributos permanentes. `DerivedStatisticsModifierComposer` los aplica en orden explícito y produce un snapshot modificado trazable. `CombatantDefinition` puede suministrar el conjunto; la caché sigue conteniendo exclusivamente estadísticas base. Las operaciones, límites deliberados y pruebas están en [independent-stat-modifiers-v1.md](independent-stat-modifiers-v1.md).
+
+## 10. Propiedad de datos
 
 `DataOwnershipGuard` comprueba los propietarios declarados por `CurrentDataOwnershipCatalog` en el servicio de registro/actualización de combatientes. Las pruebas verifican la encapsulación de `PlayerCharacter`, `CombatTemporalState` y `CombatantDefinition`. El alcance y las limitaciones están en [data-ownership-enforcement-v1.md](data-ownership-enforcement-v1.md).
 
-## 10. Contenido versionado
+## 11. Contenido versionado
 
 `JsonCombatantProfileCatalog` carga perfiles JSON v1 con identificadores de contenido, versión por perfil, rol, atributos y configuración explícita de recursos/defensa. Los perfiles no contienen identidad runtime ni estado dinámico. La implementación está descrita en [versioned-combatant-content-catalog-v1.md](versioned-combatant-content-catalog-v1.md).
 
-## 11. Secuencia de implementación pendiente
+## 12. Secuencia de implementación pendiente
 
 1. **Propiedad y límites de escritura:** conectar el catálogo con comandos/repositorios de los dominios que ya existen; identificar y eliminar rutas de mutación cruzada.
 2. **Actualización autoritativa de personajes:** conectar `PlayerCharacter.TryIncreaseAttribute` y el commit del coste de Almas con `UpdateDefinition`, de modo que la operación de progresión coordine el cambio permanente de atributos y la transición explícita de recursos.
@@ -117,7 +121,7 @@ No se cambia el formato JSON actual en esta fase.
 7. **Contenido versionado:** cargar perfiles con validación explícita sin hardcodear balance.
 8. **Integración general:** consumidores, host headless y documentación reconciliados.
 
-## 12. Pruebas incorporadas
+## 13. Pruebas incorporadas
 
 - Rechazo de dos reglas para una misma salida.
 - Invalidación directa y transitiva, con resultado determinista.
@@ -127,6 +131,6 @@ No se cambia el formato JSON actual en esta fase.
 - Actualización de perfiles adjuntos con transición explícita de recursos, validación de capacidades y commit por revisión.
 - Unicidad del catálogo de propiedad y ausencia de dueño implícito para claves desconocidas.
 
-## 13. Criterio de cierre de esta primera entrega
+## 14. Criterio de cierre de esta primera entrega
 
 Esta entrega establece las primitivas verificables de propiedad e invalidación. **No cierra por sí sola la arquitectura completa.** La aceptación global requiere completar las fases de escritura, composición runtime, persistencia, consistencia e integración descritas arriba y verificar que los criterios generales se cumplen con pruebas de extremo a extremo.

@@ -1,6 +1,7 @@
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Statistics;
 
 namespace MythicalExodus.Application.Combat;
 
@@ -24,7 +25,8 @@ public sealed class CombatantDefinition
         decimal? maximumPosture = null,
         bool hasShield = false,
         decimal equipmentAbsorptionLog = 0m,
-        decimal guardAlignmentLog = 0m)
+        decimal guardAlignmentLog = 0m,
+        StatModifierSet? modifiers = null)
     {
         if (entityId.IsEmpty)
             throw new ArgumentException("A combatant definition requires a valid entity identifier.", nameof(entityId));
@@ -57,6 +59,7 @@ public sealed class CombatantDefinition
         HasShield = hasShield;
         EquipmentAbsorptionLog = equipmentAbsorptionLog;
         GuardAlignmentLog = guardAlignmentLog;
+        Modifiers = modifiers ?? StatModifierSet.Empty;
     }
 
     public EntityId EntityId { get; }
@@ -69,6 +72,7 @@ public sealed class CombatantDefinition
     public bool HasShield { get; }
     public decimal EquipmentAbsorptionLog { get; }
     public decimal GuardAlignmentLog { get; }
+    public StatModifierSet Modifiers { get; }
 
     public static CombatantDefinition ForPlayer(
         PlayerCharacter player,
@@ -76,7 +80,8 @@ public sealed class CombatantDefinition
         decimal impactDebtDecayTimeSeconds,
         bool hasShield = false,
         decimal equipmentAbsorptionLog = 0m,
-        decimal guardAlignmentLog = 0m)
+        decimal guardAlignmentLog = 0m,
+        StatModifierSet? modifiers = null)
     {
         ArgumentNullException.ThrowIfNull(player);
         if (!player.IsActive)
@@ -90,6 +95,7 @@ public sealed class CombatantDefinition
             impactDebtDecayTimeSeconds,
             hasShield: hasShield,
             equipmentAbsorptionLog: equipmentAbsorptionLog,
-            guardAlignmentLog: guardAlignmentLog);
+            guardAlignmentLog: guardAlignmentLog,
+            modifiers: modifiers);
     }
 }

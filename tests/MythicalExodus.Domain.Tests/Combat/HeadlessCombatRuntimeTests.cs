@@ -320,6 +320,48 @@ public sealed class HeadlessCombatRuntimeTests
         }
     }
 
+    [Fact]
+    public void CombatantModifiersChangeDerivedCombatContractsWithoutChangingPrimaryAttributes()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var attributes = new CharacterAttributes(10, 11, 12, 13, 14, 15, 16, 17);
+            var baseSnapshot = new DerivedStatisticsCalculator().Calculate(attributes);
+            var modifiers = new StatModifierSet([
+                new StatModifier(
+                    new ContentId("modifier.vitality-bonus"),
+                    new ContentId("equipment.test-armor"),
+                    DerivedStatisticId.MaximumVitality,
+                    StatModifierOperation.AddFlat,
+                    75m,
+                    order: 10)
+            ]);
+            var definition = new CombatantDefinition(
+                EntityId.New(),
+                CombatantRole.Enemy,
+                attributes,
+                100m,
+                2m,
+                modifiers: modifiers);
+
+            runtime.RegisterCombatant(definition);
+
+            var state = Assert.Single(runtime.AllCombatants);
+            var expectedMaximum = baseSnapshot.Get(DerivedStatisticId.MaximumVitality) + 75m;
+            Assert.Equal(expectedMaximum, state.ResourceStatistics.MaximumVitality.Value);
+            Assert.Equal(expectedMaximum, state.Resources.Vitality.CurrentBar!.Maximum);
+            Assert.Equal(attributes, definition.Attributes);
+            Assert.Equal(baseSnapshot.Get(DerivedStatisticId.MaximumVitality),
+                new DerivedStatisticsCalculator().Calculate(attributes).Get(DerivedStatisticId.MaximumVitality));
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static CombatantImpactContext CreateContext(
         CombatTemporalState state,
         CombatantRole role)

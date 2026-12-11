@@ -21,6 +21,7 @@ public sealed class CombatantRegistrationService
     private readonly DerivedStatisticsProjectionCache _statisticsProjectionCache;
     private readonly IGameSaveTransactionStore? _saveTransactionStore;
     private readonly DataOwnershipGuard _ownershipGuard;
+    private readonly DerivedStatisticsModifierComposer _modifierComposer;
     private readonly DerivedStatisticsContractFactory _contractFactory;
     private readonly CombatantResourceFactory _resourceFactory;
     private readonly Dictionary<EntityId, CombatantComposition> _definitions = [];
@@ -34,13 +35,15 @@ public sealed class CombatantRegistrationService
         CombatantResourceFactory? resourceFactory = null,
         DerivedStatisticsProjectionCache? statisticsProjectionCache = null,
         IGameSaveTransactionStore? saveTransactionStore = null,
-        DataOwnershipGuard? ownershipGuard = null)
+        DataOwnershipGuard? ownershipGuard = null,
+        DerivedStatisticsModifierComposer? modifierComposer = null)
     {
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
         _currentInstant = currentInstant ?? throw new ArgumentNullException(nameof(currentInstant));
         _statisticsProjectionCache = statisticsProjectionCache ?? new DerivedStatisticsProjectionCache(statisticsCalculator);
         _saveTransactionStore = saveTransactionStore ?? stateStore as IGameSaveTransactionStore;
         _ownershipGuard = ownershipGuard ?? CurrentDataOwnershipCatalog.CreateGuard();
+        _modifierComposer = modifierComposer ?? new DerivedStatisticsModifierComposer();
         EnsureCombatStateOwnership();
         _contractFactory = contractFactory ?? new DerivedStatisticsContractFactory();
         _resourceFactory = resourceFactory ?? new CombatantResourceFactory();
@@ -382,8 +385,9 @@ public sealed class CombatantRegistrationService
 
     private CombatantComposition Compose(CombatantDefinition definition)
     {
-        var snapshot = _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes).Snapshot;
-        var contracts = _contractFactory.Create(snapshot);
+        var baseSnapshot = _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes).Snapshot;
+        var modifiedSnapshot = _modifierComposer.Compose(baseSnapshot, definition.Modifiers);
+        var contracts = _contractFactory.Create(modifiedSnapshot);
         var resources = _resourceFactory.Create(
             definition.EntityId,
             contracts.Resources,
