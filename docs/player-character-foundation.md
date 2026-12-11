@@ -30,6 +30,10 @@ TryIncreaseAttribute aplica un único punto permanente y devuelve el nuevo nivel
 
 Esta operación **no cobra almas**. El caso de uso de Application deberá calcular el coste de progresión, comprobar el saldo y coordinar el gasto con el incremento como una única operación lógica. No debe permitirse que el personaje gane un punto si el gasto no puede confirmarse, ni que se pierdan almas si el incremento falla.
 
-## 4. Pruebas
+## 4. Persistencia
+
+`PlayerCharacter` puede guardarse y restaurarse mediante `IPlayerCharacterRepository`. Se conserva explícitamente el baseline inicial de atributos para que el nivel de un personaje existente no dependa de cambios futuros en `PlayerClassDefaults`. La implementación JSON v1 y sus límites están en [player-character-persistence-v1.md](player-character-persistence-v1.md).
+
+## 5. Pruebas
 
 Las pruebas verifican los valores iniciales de las tres clases, nivel inicial 1, incremento de nivel, límite 99, rechazo de atributos desconocidos y protección de la base de clase.
