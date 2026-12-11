@@ -1,7 +1,9 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using MythicalExodus.Application.Characters;
 using MythicalExodus.Application.Combat;
+using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Resources;
@@ -10,13 +12,13 @@ using MythicalExodus.Domain.Statistics;
 namespace MythicalExodus.Infrastructure.Persistence;
 
 /// <summary>
-/// File-backed authoritative combat temporal store. Mutations through one store instance
-/// are serialized and committed through a same-directory atomic file replacement.
-/// Separate instances and processes are not coordinated by this adapter.
+/// Shared file-backed game-save store for player-character records and authoritative combat
+/// temporal state. Every mutation writes the complete versioned document through a same-directory
+/// atomic replacement. Separate instances and processes are not coordinated by this adapter.
 /// </summary>
-public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
+public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository
 {
-    private const int CurrentSchemaVersion = 5;
+    private const int CurrentSchemaVersion = 6;
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
     private static readonly UTF8Encoding Utf8WithoutBom = new(false);
     private static JsonSerializerOptions CreateJsonOptions()
@@ -62,6 +64,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
     private readonly HashSet<EntityId> _activeCombatants;
     private readonly HashSet<Guid> _committedImpactIds;
     private readonly List<CombatImpactOutboxEntry> _pendingImpactOutbox;
+    private readonly Dictionary<EntityId, PlayerCharacter> _playerCharacters;
     private SimulationInstant _currentInstant;
     private decimal? _ticksPerSecond;
 
@@ -74,8 +77,74 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         _activeCombatants = loaded.ActiveCombatants;
         _committedImpactIds = loaded.CommittedImpactIds;
         _pendingImpactOutbox = loaded.PendingImpactOutbox;
+        _playerCharacters = loaded.PlayerCharacters;
         _currentInstant = loaded.CurrentInstant;
         _ticksPerSecond = loaded.TicksPerSecond;
+    }
+
+    public void Save(PlayerCharacter character)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+
+        lock (_gate)
+        {
+            var snapshot = ClonePlayerCharacter(character);
+            var updated = new Dictionary<EntityId, PlayerCharacter>(_playerCharacters)
+            {
+                [snapshot.Id] = snapshot
+            };
+
+            Persist(
+                _states,
+                _activeCombatants,
+                _currentInstant,
+                _ticksPerSecond,
+                playerCharacters: updated);
+            _playerCharacters[snapshot.Id] = snapshot;
+        }
+    }
+
+    public PlayerCharacter? Load(EntityId entityId)
+    {
+        if (entityId.IsEmpty)
+            throw new ArgumentException("A valid character identifier is required.", nameof(entityId));
+
+        lock (_gate)
+            return _playerCharacters.TryGetValue(entityId, out var character)
+                ? ClonePlayerCharacter(character)
+                : null;
+    }
+
+    public IReadOnlyList<PlayerCharacter> LoadAll()
+    {
+        lock (_gate)
+            return Array.AsReadOnly(_playerCharacters.Values
+                .OrderBy(character => character.Id.Value)
+                .Select(ClonePlayerCharacter)
+                .ToArray());
+    }
+
+    public bool Delete(EntityId entityId)
+    {
+        if (entityId.IsEmpty)
+            throw new ArgumentException("A valid character identifier is required.", nameof(entityId));
+
+        lock (_gate)
+        {
+            if (!_playerCharacters.ContainsKey(entityId))
+                return false;
+
+            var updated = new Dictionary<EntityId, PlayerCharacter>(_playerCharacters);
+            updated.Remove(entityId);
+            Persist(
+                _states,
+                _activeCombatants,
+                _currentInstant,
+                _ticksPerSecond,
+                playerCharacters: updated);
+            _playerCharacters.Remove(entityId);
+            return true;
+        }
     }
 
     public decimal? TicksPerSecond
@@ -399,17 +468,18 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         HashSet<EntityId> ActiveCombatants,
         HashSet<Guid> CommittedImpactIds,
         List<CombatImpactOutboxEntry> PendingImpactOutbox,
+        Dictionary<EntityId, PlayerCharacter> PlayerCharacters,
         SimulationInstant CurrentInstant,
         decimal? TicksPerSecond) Load(string path)
     {
         if (!File.Exists(path))
-            return (new Dictionary<EntityId, CombatTemporalState>(), [], [], [], SimulationInstant.Zero, null);
+            return (new Dictionary<EntityId, CombatTemporalState>(), [], [], [], [], SimulationInstant.Zero, null);
 
         var json = File.ReadAllText(path);
         var document = JsonSerializer.Deserialize<PersistedDocument>(json, JsonOptions)
             ?? throw new InvalidDataException("The combat temporal persistence document is empty or invalid.");
 
-        if (document.SchemaVersion is not (1 or 2 or 3 or 4 or CurrentSchemaVersion))
+        if (document.SchemaVersion is not (1 or 2 or 3 or 4 or 5 or CurrentSchemaVersion))
             throw new InvalidDataException(
                 $"Unsupported combat temporal persistence schema version '{document.SchemaVersion}'.");
         if (document.Combatants is null)
@@ -442,6 +512,17 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
                 activeCombatants.Add(id);
         }
 
+        var playerCharacters = new Dictionary<EntityId, PlayerCharacter>();
+        foreach (var item in document.PlayerCharacters ?? [])
+        {
+            if (item is null)
+                throw new InvalidDataException("The game save document contains a null player-character record.");
+
+            var character = RestorePlayerCharacter(item);
+            if (!playerCharacters.TryAdd(character.Id, character))
+                throw new InvalidDataException($"Duplicate player-character identifier '{character.Id}' in persistence document.");
+        }
+
         var restoredTick = document.SchemaVersion == 1
             ? states.Values.Select(state => state.LastProcessedAt.Tick).DefaultIfEmpty(0L).Max()
             : document.CurrentTick;
@@ -450,6 +531,7 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
             activeCombatants,
             document.CommittedImpactIds?.ToHashSet() ?? [],
             document.PendingImpactOutbox?.ToList() ?? [],
+            playerCharacters,
             new SimulationInstant(restoredTick),
             document.SchemaVersion >= 3 ? document.TicksPerSecond : null);
     }
@@ -460,7 +542,8 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         SimulationInstant currentInstant,
         decimal? ticksPerSecond,
         IReadOnlyCollection<Guid>? committedImpactIds = null,
-        IReadOnlyCollection<CombatImpactOutboxEntry>? pendingImpactOutbox = null)
+        IReadOnlyCollection<CombatImpactOutboxEntry>? pendingImpactOutbox = null,
+        IReadOnlyDictionary<EntityId, PlayerCharacter>? playerCharacters = null)
     {
         var directory = Path.GetDirectoryName(_filePath)!;
         Directory.CreateDirectory(directory);
@@ -474,7 +557,11 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
                 .Select(state => ToPersistedCombatant(state, activeCombatants.Contains(state.EntityId)))
                 .ToArray(),
             (committedImpactIds ?? _committedImpactIds).OrderBy(id => id).ToArray(),
-            (pendingImpactOutbox ?? _pendingImpactOutbox).ToArray());
+            (pendingImpactOutbox ?? _pendingImpactOutbox).ToArray(),
+            (playerCharacters ?? _playerCharacters).Values
+                .OrderBy(character => character.Id.Value)
+                .Select(ToPersistedPlayerCharacter)
+                .ToArray());
 
         var temporaryPath = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -503,6 +590,68 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
                 File.Delete(temporaryPath);
         }
     }
+
+    private static PersistedPlayerCharacter ToPersistedPlayerCharacter(PlayerCharacter character) =>
+        new(
+            character.Id.Value,
+            character.Class.ToString(),
+            character.IsActive,
+            ToPersistedAttributes(character.InitialAttributes),
+            ToPersistedAttributes(character.Attributes));
+
+    private static PersistedAttributes ToPersistedAttributes(CharacterAttributes attributes) =>
+        new(
+            attributes.Vitality,
+            attributes.Strength,
+            attributes.Agility,
+            attributes.Endurance,
+            attributes.Willpower,
+            attributes.Rupture,
+            attributes.Dexterity,
+            attributes.Harmony);
+
+    private static CharacterAttributes RestoreAttributes(PersistedAttributes attributes)
+    {
+        ArgumentNullException.ThrowIfNull(attributes);
+        return new CharacterAttributes(
+            attributes.Vitality,
+            attributes.Strength,
+            attributes.Agility,
+            attributes.Endurance,
+            attributes.Willpower,
+            attributes.Rupture,
+            attributes.Dexterity,
+            attributes.Harmony);
+    }
+
+    private static PlayerCharacter RestorePlayerCharacter(PersistedPlayerCharacter persisted)
+    {
+        if (!Enum.TryParse<PlayerClass>(persisted.PlayerClass, ignoreCase: false, out var playerClass) ||
+            !Enum.IsDefined(playerClass))
+            throw new InvalidDataException($"Unknown persisted player class '{persisted.PlayerClass}'.");
+
+        try
+        {
+            return PlayerCharacter.Restore(
+                new EntityId(persisted.EntityId),
+                playerClass,
+                RestoreAttributes(persisted.InitialAttributes),
+                RestoreAttributes(persisted.Attributes),
+                persisted.IsActive);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidDataException("A persisted player-character record violates domain invariants.", exception);
+        }
+    }
+
+    private static PlayerCharacter ClonePlayerCharacter(PlayerCharacter character) =>
+        PlayerCharacter.Restore(
+            character.Id,
+            character.Class,
+            character.InitialAttributes,
+            character.Attributes,
+            character.IsActive);
 
     private static PersistedCombatant ToPersistedCombatant(CombatTemporalState state, bool isActive) =>
         new(
@@ -572,7 +721,8 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         decimal? TicksPerSecond,
         PersistedCombatant[] Combatants,
         Guid[]? CommittedImpactIds = null,
-        CombatImpactOutboxEntry[]? PendingImpactOutbox = null);
+        CombatImpactOutboxEntry[]? PendingImpactOutbox = null,
+        PersistedPlayerCharacter[]? PlayerCharacters = null);
 
     private sealed record PersistedCombatant(
         Guid EntityId,
@@ -591,6 +741,23 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore
         PersistedResource Posture);
 
     private sealed record PersistedResource(string Id, decimal Current, decimal Maximum);
+
+    private sealed record PersistedPlayerCharacter(
+        Guid EntityId,
+        string PlayerClass,
+        bool IsActive,
+        PersistedAttributes InitialAttributes,
+        PersistedAttributes Attributes);
+
+    private sealed record PersistedAttributes(
+        int Vitality,
+        int Strength,
+        int Agility,
+        int Endurance,
+        int Willpower,
+        int Rupture,
+        int Dexterity,
+        int Harmony);
 
     private sealed record PersistedResourceStatistics(
         decimal MaximumVitality,

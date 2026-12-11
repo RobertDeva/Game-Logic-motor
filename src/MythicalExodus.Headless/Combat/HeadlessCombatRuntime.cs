@@ -1,4 +1,5 @@
 using MythicalExodus.Application.Calculations;
+using MythicalExodus.Application.Characters;
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Application.Time;
 using MythicalExodus.Domain.Combat;
@@ -16,6 +17,7 @@ public sealed class HeadlessCombatRuntime
 {
     private readonly ManualGameClock _clock;
     private readonly ICombatTemporalStateStore _stateStore;
+    private readonly IPlayerCharacterRepository _playerCharacters;
     private readonly CombatantRegistrationService _combatantRegistration;
     private readonly CombatImpactResolutionCoordinator _impactResolver;
     private readonly CombatSimulationStepCoordinator _stepCoordinator;
@@ -29,6 +31,7 @@ public sealed class HeadlessCombatRuntime
         var durableStore = new JsonCombatTemporalStateStore(saveFilePath);
         durableStore.ConfigureTickRate(settings.TicksPerSecond);
         _stateStore = durableStore;
+        _playerCharacters = durableStore;
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now);
@@ -50,6 +53,9 @@ public sealed class HeadlessCombatRuntime
     }
 
     public SimulationInstant Now => _clock.Now;
+
+    /// <summary>Player-character repository sharing the same atomic save document as combat state.</summary>
+    public IPlayerCharacterRepository PlayerCharacters => _playerCharacters;
 
     public IReadOnlyList<CombatTemporalState> ActiveCombatants =>
         _stateStore.GetActiveCombatants();

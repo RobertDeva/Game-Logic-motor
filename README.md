@@ -46,6 +46,8 @@ dotnet test --no-build
 
 - [Persistencia del personaje jugador v1.0](docs/player-character-persistence-v1.md): puerto de persistencia, esquema JSON versionado, restauración del baseline y límites del guardado actual.
 
+- [Almacén compartido de guardado v1.0](docs/shared-game-save-store-v1.md): documento JSON v6 que conserva juntos personajes jugadores y estado temporal de combate.
+
 ## Documentos de diseño
 
 - [Implementación del calculador central de estadísticas derivadas v1.0](docs/derived-statistics-implementation-v1.md): contrato, curva aislada, 54 salidas tipadas, trazabilidad de contribuciones y pruebas automatizadas.
