@@ -1,6 +1,6 @@
 # Límites de propiedad de datos — v1.0
 
-**Estado:** catálogo de propiedad, guard de validación y pruebas de encapsulación implementados para los dominios de personaje y combate existentes.
+**Estado:** catálogo de propiedad, guard de validación y pruebas de encapsulación implementados en PR #22; CI .NET 8 satisfactoria (366/366 pruebas).
 
 ## 1. Propiedad declarada
 
