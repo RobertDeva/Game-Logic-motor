@@ -88,7 +88,7 @@ El catálogo de propiedad sigue siendo un manifiesto arquitectónico: aún falta
 3. Diseñar composición de equipo y efectos sin inventar políticas de modificadores.
 4. Extender snapshots y persistencia a los dominios de personaje que ya existan: energías, habilidades, inventario, equipo y efectos.
 5. Extender el coordinador transaccional a todos los participantes de una operación compuesta, sin imponer una transacción global a todo el juego.
-6. Incorporar cargador de contenido versionado y validado para perfiles de enemigos/jefes.
+6. Extender el catálogo versionado de contenido, que ya valida perfiles de entrada al combate (PR #21), a armas, equipo, habilidades, efectos y demás tipos de contenido cuando sus modelos existan.
 7. Después, continuar con scheduler determinista, máquina de estados de acciones, efectos temporizados, resolución espacial y ciclo de mundo.
 
 Cada fase debe preservar las reglas de combate aprobadas y añadir pruebas unitarias e integración headless antes de depender de ella.
