@@ -19,14 +19,14 @@ El host no inventa un tick rate. El llamador debe suministrar una frecuencia pos
 
 ## 2. Checkpoint y restauración del tiempo
 
-El documento JSON usa el esquema 3 e incluye `CurrentTick` y `TicksPerSecond` globales además del último tick procesado de cada combatiente.
+El documento JSON usa el esquema 5 e incluye `CurrentTick` y `TicksPerSecond` globales además del último tick procesado de cada combatiente.
 
 - Cada avance del host actualiza el checkpoint global antes de resolver el lote de impactos.
 - Al reiniciar, el reloj comienza en el checkpoint global, incluso si no hay combatientes activos o si algunos permanecen inactivos.
 - Los archivos de esquema 1 se siguen aceptando: el checkpoint inicial se migra al mayor `LastProcessedTick` disponible y todos los combatientes antiguos se consideran activos.
 - El checkpoint es monotónico; el almacén rechaza que retroceda.
 - La frecuencia de ticks se fija al abrir el runtime y queda ligada al archivo de guardado. Reabrirlo con una frecuencia distinta se rechaza, porque alteraría la duración real representada por los ticks.
-- Los documentos de esquema 1 y 2 siguen aceptándose; el esquema 1 migra el checkpoint al mayor `LastProcessedTick`, y los archivos anteriores que no tenían frecuencia deben adoptar la frecuencia suministrada al abrirse por primera vez.
+- Los documentos de esquema 1–4 siguen aceptándose; el esquema 1 migra el checkpoint al mayor `LastProcessedTick`, y los archivos anteriores que no tenían frecuencia deben adoptar la frecuencia suministrada al abrirse por primera vez. Los documentos anteriores a v5 no contienen identificadores de impactos comprometidos ni outbox pendiente.
 
 Esto evita reiniciar el reloj a cero y provocar `combat.temporal.clock_moved_backwards` después de cargar una partida.
 
