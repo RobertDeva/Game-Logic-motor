@@ -73,14 +73,21 @@ Headless ─────► Application ─────► Domain
 
 No introducir ECS, event sourcing, un Event Bus global, framework DI complejo ni scripting hasta que las pruebas y necesidades reales lo justifiquen.
 
-## 5. Próximas fases recomendadas
+## 5. Estado de la arquitectura de datos (entrega inicial)
 
-1. Scheduler determinista de acciones y reloj lógico.
-2. Máquina de estados de acciones: inicio, ejecución, recuperación, interrupción, cancelación y ventanas permitidas, sin inventar permisos de cancelación.
-3. Efectos de estado y postacciones temporizadas.
-4. Resolución espacial: hitboxes, colisiones, alcance, movimiento, esquiva y salto.
-5. Integración del Event Bus y ciclo de mundo.
-6. Persistencia completa del modelo de mundo/personajes y carga validada de contenido.
+La rama `architecture/authoritative-data-and-dependency-graph` incorpora un catálogo de propiedad para las fuentes autoritativas que ya existen y un grafo de dependencias derivadas basado en las trazas del calculador. El detalle y los límites están en [authoritative-data-and-derived-dependencies-v1.md](authoritative-data-and-derived-dependencies-v1.md).
+
+Esta entrega no implica que las escrituras estén todavía encapsuladas por dominio, que exista un agregado integral del personaje o que la invalidación controle una caché runtime. Esas son las siguientes integraciones obligatorias.
+
+## 6. Próximas fases recomendadas
+
+1. Conectar propiedad a límites de escritura y repositorios de los dominios existentes.
+2. Integrar revisiones, caché de proyecciones e invalidación selectiva en runtime.
+3. Diseñar composición de equipo y efectos sin inventar políticas de modificadores.
+4. Coordinar modelo integral del personaje y persistencia versionada/restaurable.
+5. Añadir consistencia y coordinación transaccional multicomponente.
+6. Incorporar cargador de contenido versionado y validado.
+7. Después, continuar con scheduler determinista, máquina de estados de acciones, efectos temporizados, resolución espacial y ciclo de mundo.
 
 Cada fase debe preservar las reglas de combate aprobadas y añadir pruebas unitarias e integración headless antes de depender de ella.
 
