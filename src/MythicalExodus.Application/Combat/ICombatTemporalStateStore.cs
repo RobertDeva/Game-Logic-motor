@@ -10,9 +10,19 @@ namespace MythicalExodus.Application.Combat;
 /// </summary>
 public interface ICombatTemporalStateStore : ICombatantCombatStateSink
 {
+    IReadOnlyList<CombatTemporalState> GetAllCombatants();
+
     IReadOnlyList<CombatTemporalState> GetActiveCombatants();
 
+    bool TryGet(EntityId entityId, out CombatTemporalState? state);
+
     void Register(CombatTemporalState state);
+
+    /// <summary>
+    /// Changes encounter participation without deleting the persistent combatant.
+    /// Activation resets the temporal baseline to the supplied current logical instant.
+    /// </summary>
+    void SetActive(EntityId entityId, bool isActive, SimulationInstant currentInstant);
 
     /// <summary>
     /// Records an already-resolved impact and its pressure flag as one state change.
@@ -38,11 +48,27 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
 {
     private readonly object _gate = new();
     private readonly Dictionary<EntityId, CombatTemporalState> _states = [];
+    private readonly HashSet<EntityId> _activeCombatants = [];
+
+    public IReadOnlyList<CombatTemporalState> GetAllCombatants()
+    {
+        lock (_gate)
+            return _states.Values.OrderBy(state => state.EntityId.Value).ToArray();
+    }
 
     public IReadOnlyList<CombatTemporalState> GetActiveCombatants()
     {
         lock (_gate)
-            return _states.Values.ToArray();
+            return _states.Values
+                .Where(state => _activeCombatants.Contains(state.EntityId))
+                .OrderBy(state => state.EntityId.Value)
+                .ToArray();
+    }
+
+    public bool TryGet(EntityId entityId, out CombatTemporalState? state)
+    {
+        lock (_gate)
+            return _states.TryGetValue(entityId, out state);
     }
 
     public void Register(CombatTemporalState state)
@@ -52,6 +78,40 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
         {
             if (!_states.TryAdd(state.EntityId, state))
                 throw new InvalidOperationException($"Combatant '{state.EntityId}' is already registered.");
+            _activeCombatants.Add(state.EntityId);
+        }
+    }
+
+    public void SetActive(EntityId entityId, bool isActive, SimulationInstant currentInstant)
+    {
+        lock (_gate)
+        {
+            if (!_states.TryGetValue(entityId, out var current))
+                throw new KeyNotFoundException($"Combatant '{entityId}' is not registered in the temporal state store.");
+
+            var wasActive = _activeCombatants.Contains(entityId);
+            if (wasActive == isActive)
+                return;
+
+            if (isActive)
+            {
+                var resumed = new CombatTemporalState(
+                    current.EntityId,
+                    current.Resources,
+                    current.ResourceStatistics,
+                    current.ImpactDebt,
+                    current.DebtCapacity,
+                    current.DebtDecayTimeSeconds,
+                    currentInstant,
+                    current.PressureReceivedSinceLastUpdate,
+                    checked(current.Revision + 1));
+                _states[entityId] = resumed;
+                _activeCombatants.Add(entityId);
+            }
+            else
+            {
+                _activeCombatants.Remove(entityId);
+            }
         }
     }
 
