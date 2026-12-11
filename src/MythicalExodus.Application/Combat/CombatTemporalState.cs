@@ -54,7 +54,8 @@ public sealed record CombatTemporalState
     public bool PressureReceivedSinceLastUpdate { get; }
     public long Revision { get; }
 
-    internal CombatTemporalState WithImpact(
+    /// <summary>Creates the next immutable state after an already-resolved impact.</summary>
+    public CombatTemporalState WithImpact(
         CombatantResourceState resources,
         decimal impactDebt,
         decimal posturePressureApplied) =>

@@ -40,6 +40,20 @@ public interface ICombatTemporalStateStore : ICombatantCombatStateSink
         decimal posturePressureApplied);
 
     /// <summary>
+    /// Atomically applies every participant mutation for one impact. Repeating an
+    /// already committed ImpactId is a successful no-op; stale revisions reject
+    /// the entire batch without changing any combatant.
+    /// </summary>
+    bool CommitImpactBatch(
+        Guid impactId,
+        IReadOnlyList<CombatantImpactStateMutation> mutations,
+        CombatImpactResolutionResult resolution);
+
+    IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox();
+
+    bool MarkImpactOutboxDelivered(Guid impactId);
+
+    /// <summary>
     /// Commits a temporal update only if the stored revision still matches expectedState.
     /// </summary>
     bool TryCommit(CombatTemporalState expectedState, CombatTemporalState updatedState);
@@ -54,6 +68,8 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
     private readonly object _gate = new();
     private readonly Dictionary<EntityId, CombatTemporalState> _states = [];
     private readonly HashSet<EntityId> _activeCombatants = [];
+    private readonly HashSet<Guid> _committedImpactIds = [];
+    private readonly List<CombatImpactOutboxEntry> _pendingImpactOutbox = [];
     private SimulationInstant _currentInstant = SimulationInstant.Zero;
 
     public SimulationInstant CurrentInstant
@@ -169,6 +185,73 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
                 throw new KeyNotFoundException($"Combatant '{entityId}' is not registered in the temporal state store.");
 
             _states[entityId] = current.WithImpact(resources, impactDebt, posturePressureApplied);
+        }
+    }
+
+    public bool CommitImpactBatch(
+        Guid impactId,
+        IReadOnlyList<CombatantImpactStateMutation> mutations,
+        CombatImpactResolutionResult resolution)
+    {
+        if (impactId == Guid.Empty)
+            throw new ArgumentException("An impact transaction requires a stable identifier.", nameof(impactId));
+        ArgumentNullException.ThrowIfNull(mutations);
+        ArgumentNullException.ThrowIfNull(resolution);
+        if (mutations.Any(mutation => mutation is null))
+            throw new ArgumentException("An impact batch cannot contain null mutations.", nameof(mutations));
+        if (mutations.Select(mutation => mutation.EntityId).Distinct().Count() != mutations.Count)
+            throw new ArgumentException("An impact batch can mutate each combatant at most once.", nameof(mutations));
+
+        lock (_gate)
+        {
+            if (_committedImpactIds.Contains(impactId))
+                return true;
+
+            var updates = new List<CombatTemporalState>(mutations.Count);
+            foreach (var mutation in mutations)
+            {
+                if (!_states.TryGetValue(mutation.EntityId, out var current) ||
+                    current.Revision != mutation.ExpectedRevision)
+                    return false;
+                ArgumentNullException.ThrowIfNull(mutation.Resources);
+                ArgumentOutOfRangeException.ThrowIfNegative(mutation.ImpactDebt);
+                if (mutation.ImpactDebt > 1m)
+                    throw new ArgumentOutOfRangeException(nameof(mutations), "Impact Debt must be between zero and one.");
+                ArgumentOutOfRangeException.ThrowIfNegative(mutation.PosturePressureApplied);
+                updates.Add(current.WithImpact(
+                    mutation.Resources,
+                    mutation.ImpactDebt,
+                    mutation.PosturePressureApplied));
+            }
+
+            foreach (var update in updates)
+                _states[update.EntityId] = update;
+            _committedImpactIds.Add(impactId);
+            _pendingImpactOutbox.Add(new CombatImpactOutboxEntry(
+                impactId,
+                resolution,
+                mutations.Select(mutation => new CombatantEligibilityUpdate(
+                    mutation.EntityId,
+                    mutation.MuertebenditaEligible)).ToArray()));
+            return true;
+        }
+    }
+
+    public IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox()
+    {
+        lock (_gate)
+            return Array.AsReadOnly(_pendingImpactOutbox.ToArray());
+    }
+
+    public bool MarkImpactOutboxDelivered(Guid impactId)
+    {
+        lock (_gate)
+        {
+            var index = _pendingImpactOutbox.FindIndex(entry => entry.ImpactId == impactId);
+            if (index < 0)
+                return false;
+            _pendingImpactOutbox.RemoveAt(index);
+            return true;
         }
     }
 

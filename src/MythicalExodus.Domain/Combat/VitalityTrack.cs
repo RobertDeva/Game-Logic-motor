@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Resources;
 
@@ -11,6 +12,12 @@ public sealed class VitalityTrack
 {
     private readonly ResourcePool[] _bars;
     private readonly IReadOnlyList<ResourcePool> _readOnlyBars;
+
+    [JsonConstructor]
+    public VitalityTrack(IReadOnlyList<ResourcePool> bars)
+        : this((IEnumerable<ResourcePool>)bars)
+    {
+    }
 
     public VitalityTrack(IEnumerable<ResourcePool> bars)
     {

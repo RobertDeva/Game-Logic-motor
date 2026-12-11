@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Statistics;
@@ -135,7 +136,8 @@ public sealed record CombatantImpactContext
         decimal guardAlignmentLog = 0m,
         decimal impactDebt = 0m,
         decimal debtCapacity = 1m,
-        decimal debtDecayTimeSeconds = 1m)
+        decimal debtDecayTimeSeconds = 1m,
+        long stateRevision = 0)
     {
         if (entityId.IsEmpty)
             throw new ArgumentException("A combatant requires a valid entity identifier.", nameof(entityId));
@@ -152,6 +154,7 @@ public sealed record CombatantImpactContext
             throw new ArgumentOutOfRangeException(nameof(debtCapacity));
         if (debtDecayTimeSeconds <= 0m)
             throw new ArgumentOutOfRangeException(nameof(debtDecayTimeSeconds));
+        ArgumentOutOfRangeException.ThrowIfNegative(stateRevision);
 
         EntityId = entityId;
         Role = role;
@@ -166,6 +169,7 @@ public sealed record CombatantImpactContext
         ImpactDebt = impactDebt;
         DebtCapacity = debtCapacity;
         DebtDecayTimeSeconds = debtDecayTimeSeconds;
+        StateRevision = stateRevision;
     }
 
     public EntityId EntityId { get; }
@@ -181,6 +185,8 @@ public sealed record CombatantImpactContext
     public decimal ImpactDebt { get; }
     public decimal DebtCapacity { get; }
     public decimal DebtDecayTimeSeconds { get; }
+    /// <summary>Authoritative temporal-store revision used for atomic impact commits.</summary>
+    public long StateRevision { get; }
 
     public ImpactRecipientProfile CreateImpactRecipientProfile() =>
         new(
@@ -190,6 +196,32 @@ public sealed record CombatantImpactContext
             ImpactDebt,
             DebtCapacity,
             DebtDecayTimeSeconds);
+
+    /// <summary>
+    /// Rebuilds this immutable combatant context with the latest authoritative
+    /// resources, structural debt and revision while retaining derived combat data.
+    /// </summary>
+    public CombatantImpactContext WithTemporalState(
+        CombatantResourceState resources,
+        decimal impactDebt,
+        decimal debtCapacity,
+        decimal debtDecayTimeSeconds,
+        long stateRevision) =>
+        new(
+            EntityId,
+            Role,
+            Attributes,
+            resources,
+            DefenseStatistics,
+            PostureStatistics,
+            OffensiveStatistics,
+            HasShield,
+            EquipmentAbsorptionLog,
+            GuardAlignmentLog,
+            impactDebt,
+            debtCapacity,
+            debtDecayTimeSeconds,
+            stateRevision);
 }
 
 /// <summary>Complete immutable input for one combat impact resolution.</summary>
@@ -209,7 +241,8 @@ public sealed class CombatImpactResolutionRequest
         CombatDefenseResponse defenseResponse,
         bool wasWithinPerfectWindow,
         decimal attackSignatureLog,
-        ImpactResonanceParameters resonanceParameters)
+        ImpactResonanceParameters resonanceParameters,
+        Guid? impactId = null)
     {
         ArgumentNullException.ThrowIfNull(attacker);
         ArgumentNullException.ThrowIfNull(defender);
@@ -245,6 +278,9 @@ public sealed class CombatImpactResolutionRequest
         WasWithinPerfectWindow = wasWithinPerfectWindow;
         AttackSignatureLog = attackSignatureLog;
         ResonanceParameters = resonanceParameters;
+        ImpactId = impactId ?? Guid.NewGuid();
+        if (ImpactId == Guid.Empty)
+            throw new ArgumentException("An impact requires a non-empty stable identifier.", nameof(impactId));
     }
 
     public CombatantImpactContext Attacker { get; }
@@ -257,6 +293,25 @@ public sealed class CombatImpactResolutionRequest
     public bool WasWithinPerfectWindow { get; }
     public decimal AttackSignatureLog { get; }
     public ImpactResonanceParameters ResonanceParameters { get; }
+    /// <summary>Stable identity retained when the same impact is retried.</summary>
+    public Guid ImpactId { get; }
+
+    /// <summary>Creates the same impact request with refreshed participant snapshots and the same ImpactId.</summary>
+    public CombatImpactResolutionRequest WithCombatants(
+        CombatantImpactContext attacker,
+        CombatantImpactContext defender) =>
+        new(
+            attacker,
+            defender,
+            ActionCategory,
+            _components,
+            _resistanceProfiles,
+            AttackResponseDefinition,
+            DefenseResponse,
+            WasWithinPerfectWindow,
+            AttackSignatureLog,
+            ResonanceParameters,
+            ImpactId);
 }
 
 /// <summary>Complete calculation and resource-application result for one impact.</summary>
@@ -264,6 +319,40 @@ public sealed class CombatImpactResolutionResult
 {
     private readonly EnergyAffinityResult[] _affinities;
     private readonly IReadOnlyList<EnergyAffinityResult> _readOnlyAffinities;
+
+    [JsonConstructor]
+    public CombatImpactResolutionResult(
+        OffensiveDamageCalculationResult offense,
+        IReadOnlyList<EnergyAffinityResult> affinities,
+        DefensiveDamageCalculationResult? defense,
+        ImpactResonanceResult? resonance,
+        CombatImpactResult defenderImpact,
+        CombatImpactResult? attackerImpact,
+        decimal damageBeforeActionCap,
+        decimal damageAfterActionCap,
+        bool actionDamageCapApplied,
+        decimal defenderDirectPosturePressure,
+        decimal defenderBlockedPosturePressure,
+        decimal attackerBlockedPosturePressure,
+        decimal defenderImpactDebt,
+        decimal attackerImpactDebt)
+        : this(
+            offense,
+            (IEnumerable<EnergyAffinityResult>)affinities,
+            defense,
+            resonance,
+            defenderImpact,
+            attackerImpact,
+            damageBeforeActionCap,
+            damageAfterActionCap,
+            actionDamageCapApplied,
+            defenderDirectPosturePressure,
+            defenderBlockedPosturePressure,
+            attackerBlockedPosturePressure,
+            defenderImpactDebt,
+            attackerImpactDebt)
+    {
+    }
 
     public CombatImpactResolutionResult(
         OffensiveDamageCalculationResult offense,

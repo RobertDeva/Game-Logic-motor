@@ -81,6 +81,33 @@ public sealed class JsonCombatTemporalStateStoreTests
     }
 
     [Fact]
+    public void Schema_three_migration_preserves_the_persisted_tick_rate()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var store = new JsonCombatTemporalStateStore(path);
+            store.ConfigureTickRate(60m);
+            store.Register(CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0m));
+
+            var document = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            document["SchemaVersion"] = 3;
+            document.Remove("CommittedImpactIds");
+            document.Remove("PendingImpactOutbox");
+            File.WriteAllText(path, document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+            var migrated = new JsonCombatTemporalStateStore(path);
+
+            Assert.Equal(60m, migrated.TicksPerSecond);
+            Assert.Throws<InvalidOperationException>(() => migrated.ConfigureTickRate(30m));
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Global_clock_checkpoint_is_persisted_without_any_combatants()
     {
         var path = CreateTemporaryPath();
@@ -147,6 +174,109 @@ public sealed class JsonCombatTemporalStateStoreTests
         }
     }
 
+
+    [Fact]
+    public void Impact_batch_rejects_stale_participant_without_mutating_either_combatant()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var attacker = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0.2m);
+            var defender = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0.3m);
+            var store = new JsonCombatTemporalStateStore(path);
+            store.Register(attacker);
+            store.Register(defender);
+
+            var attackerResources = attacker.Resources.TrySetPostureValue(80m);
+            var defenderResources = defender.Resources.TrySetPostureValue(60m);
+            Assert.True(attackerResources.IsSuccess);
+            Assert.True(defenderResources.IsSuccess);
+
+            store.RecordImpact(attacker.EntityId, attacker.Resources, attacker.ImpactDebt, 0m);
+            var staleBatch = new[]
+            {
+                new CombatantImpactStateMutation(
+                    attacker.EntityId, CombatantRole.Player, 0,
+                    attackerResources.Value, 0.1m, 20m, false),
+                new CombatantImpactStateMutation(
+                    defender.EntityId, CombatantRole.Enemy, 0,
+                    defenderResources.Value, 0.1m, 40m, false)
+            };
+
+            Assert.False(store.CommitImpactBatch(Guid.NewGuid(), staleBatch, CreateImpactResolution(attacker.Resources)));
+            var currentAttacker = Assert.Single(store.GetAllCombatants(), x => x.EntityId == attacker.EntityId);
+            var currentDefender = Assert.Single(store.GetAllCombatants(), x => x.EntityId == defender.EntityId);
+            Assert.Equal(attacker.Resources.Posture, currentAttacker.Resources.Posture);
+            Assert.Equal(defender.Resources.Posture, currentDefender.Resources.Posture);
+            Assert.Equal(0.2m, currentAttacker.ImpactDebt);
+            Assert.Equal(0.3m, currentDefender.ImpactDebt);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Impact_batch_commits_all_participants_once_and_survives_restart()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var attacker = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0.2m);
+            var defender = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0.3m);
+            var store = new JsonCombatTemporalStateStore(path);
+            store.Register(attacker);
+            store.Register(defender);
+
+            var attackerResources = attacker.Resources.TrySetPostureValue(80m);
+            var defenderResources = defender.Resources.TrySetPostureValue(60m);
+            Assert.True(attackerResources.IsSuccess);
+            Assert.True(defenderResources.IsSuccess);
+            var impactId = Guid.NewGuid();
+            var batch = new[]
+            {
+                new CombatantImpactStateMutation(
+                    attacker.EntityId, CombatantRole.Player, 0,
+                    attackerResources.Value, 0.1m, 20m, false),
+                new CombatantImpactStateMutation(
+                    defender.EntityId, CombatantRole.Enemy, 0,
+                    defenderResources.Value, 0.1m, 40m, true)
+            };
+
+            Assert.True(store.CommitImpactBatch(impactId, batch, CreateImpactResolution(defender.Resources)));
+            Assert.True(store.CommitImpactBatch(impactId, new[]
+            {
+                new CombatantImpactStateMutation(
+                    attacker.EntityId, CombatantRole.Player, 1,
+                    attacker.Resources, 0.9m, 0m, false)
+            }, CreateImpactResolution(defender.Resources)));
+
+            var reloaded = new JsonCombatTemporalStateStore(path);
+            var restoredAttacker = Assert.Single(reloaded.GetAllCombatants(), x => x.EntityId == attacker.EntityId);
+            var restoredDefender = Assert.Single(reloaded.GetAllCombatants(), x => x.EntityId == defender.EntityId);
+            Assert.Equal(1, restoredAttacker.Revision);
+            Assert.Equal(1, restoredDefender.Revision);
+            Assert.Equal(80m, restoredAttacker.Resources.Posture.Current);
+            Assert.Equal(60m, restoredDefender.Resources.Posture.Current);
+            Assert.Equal(0.1m, restoredAttacker.ImpactDebt);
+            Assert.Equal(0.1m, restoredDefender.ImpactDebt);
+            Assert.True(restoredAttacker.PressureReceivedSinceLastUpdate);
+            Assert.True(restoredDefender.PressureReceivedSinceLastUpdate);
+
+            var pending = Assert.Single(reloaded.GetPendingImpactOutbox());
+            Assert.Equal(impactId, pending.ImpactId);
+            Assert.Equal(2, pending.EligibilityUpdates.Count);
+            Assert.Equal(0m, pending.Resolution.DamageAfterActionCap);
+            Assert.True(reloaded.MarkImpactOutboxDelivered(impactId));
+            Assert.Empty(new JsonCombatTemporalStateStore(path).GetPendingImpactOutbox());
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     [Fact]
     public void Duplicate_combatant_registration_is_rejected()
     {
@@ -163,6 +293,29 @@ public sealed class JsonCombatTemporalStateStoreTests
         {
             DeleteTemporaryDirectory(path);
         }
+    }
+
+    private static CombatImpactResolutionResult CreateImpactResolution(CombatantResourceState state)
+    {
+        var offense = new OffensiveDamageCalculationResult([
+            new OffensiveDamageComponentResult("test", 1m, 1m, 1m, 1m, 1m, 1m, 1m, 1m)
+        ]);
+        var impact = new CombatImpactResult(state, 0m, 0m, 0m, 0, EntityId.New());
+        return new CombatImpactResolutionResult(
+            offense,
+            Array.Empty<EnergyAffinityResult>(),
+            null,
+            null,
+            impact,
+            null,
+            0m,
+            0m,
+            false,
+            0m,
+            0m,
+            0m,
+            0m,
+            0m);
     }
 
     private static CombatTemporalState CreateTemporalUpdate(

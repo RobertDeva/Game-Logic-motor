@@ -71,6 +71,31 @@ public sealed record CombatantStateUpdatedConsumerContract(
 
 /// <summary>Complete resolved impact published to downstream combat systems.</summary>
 public sealed record CombatImpactResolvedConsumerContract(
+    Guid ImpactId,
+    CombatImpactResolutionResult Resolution) : ICalculationConsumerContract
+{
+    public string ContractVersion => CombatCalculationContractVersion.V1;
+}
+
+/// <summary>
+/// One participant mutation in an impact transaction. ExpectedRevision prevents
+/// stale combatant snapshots from overwriting newer authoritative state.
+/// </summary>
+public sealed record CombatantImpactStateMutation(
+    MythicalExodus.Domain.Primitives.EntityId EntityId,
+    CombatantRole Role,
+    long ExpectedRevision,
+    CombatantResourceState Resources,
+    decimal ImpactDebt,
+    decimal PosturePressureApplied,
+    bool MuertebenditaEligible);
+
+/// <summary>
+/// All combatant mutations produced by one impact, committed as one store operation.
+/// </summary>
+public sealed record CombatantImpactStateBatchConsumerContract(
+    Guid ImpactId,
+    IReadOnlyList<CombatantImpactStateMutation> Mutations,
     CombatImpactResolutionResult Resolution) : ICalculationConsumerContract
 {
     public string ContractVersion => CombatCalculationContractVersion.V1;
