@@ -36,7 +36,6 @@ public sealed class CombatantRegistrationOwnershipTests
                 player,
                 changedClass,
                 expectedWallet,
-                1,
                 changedDefinition,
                 resources);
 
@@ -78,7 +77,6 @@ public sealed class CombatantRegistrationOwnershipTests
                 player,
                 retiredPlayer,
                 expectedWallet,
-                1,
                 definition,
                 resources);
 
