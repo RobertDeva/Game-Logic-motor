@@ -1,6 +1,6 @@
 # Simulación de progresión completa: nivel máximo y equipamiento
 
-**Estado:** simulación de referencia, no balance definitivo.  
+**Estado:** simulación de referencia de la curva original; la política activa aprobada aplica el 90 % del coste original por nivel. Los ingresos y tiempos siguen siendo hipótesis, no balance definitivo.  
 **Objetivo:** estimar el esfuerzo económico y el tiempo activo para alcanzar el nivel máximo y obtener equipamiento de máximo nivel mediante una fuente híbrida de ingresos.
 
 ## 1. Datos confirmados del modelo
@@ -16,6 +16,7 @@
 - Coste de la mejora cuyo nivel objetivo es x:
   - Tabla DS3 para x=2..12: 673, 689, 706, 723, 740, 757, 775, 793, 811, 829, 847.
   - Para x>=13: round(0.02*x^3 + 3.06*x^2 + 105.6*x - 895).
+- Política de coste activa: coste nuevo = round(coste original del nivel × 0.90), aplicado individualmente a cada nivel objetivo; la curva original se conserva como referencia.
 - La economía usa B(r)=C(r-2), pero r es la referencia económica del objeto/contenido, no necesariamente el nivel del personaje.
 - Las almas son moneda y recurso de progresión.
 - La simulación anterior propuso, todavía sin aprobación definitiva, costes de refuerzo +1..+10 que suman 0.70 B(r) en materiales y 0.20 B(r) de mano de obra NPC.
@@ -27,13 +28,15 @@
 
 Se sumó el coste de cada mejora de atributo desde el nivel objetivo 2 hasta el nivel máximo.
 
-| Clase | Nivel máximo | Mejoras compradas | Almas acumuladas para niveles |
-|---|---:|---:|---:|
-| Espadachín Mágico | 752 | 751 | 2,067,093,093 |
-| Guerrero | 753 | 752 | 2,077,445,918 |
-| Segador | 753 | 752 | 2,077,445,918 |
+| Clase | Nivel máximo | Mejoras compradas | Coste original | Coste activo (90 %) |
+|---|---:|---:|---:|---:|
+| Espadachín Mágico | 752 | 751 | 2,067,093,093 | 1,860,383,824 |
+| Guerrero | 753 | 752 | 2,077,445,918 | 1,869,701,367 |
+| Segador | 753 | 752 | 2,077,445,918 | 1,869,701,367 |
 
-La diferencia entre Espadachín Mágico y las otras dos clases procede exclusivamente de sus atributos iniciales y del nivel máximo resultante.
+La diferencia entre Espadachín Mágico y las otras dos clases procede exclusivamente de sus atributos iniciales y del nivel máximo resultante. Los costes activos se calculan aplicando el 90 % a cada coste original de nivel por separado y redondeando al entero más cercano.
+
+Con la política activa, el coste acumulado es 1,798,131 Almas hasta el nivel 100 y 24,405,191 hasta el nivel 225. Para alcanzar el nivel 100 en 40–60 horas mediante enemigos normales y especiales, esas fuentes deben producir aproximadamente 29,969–44,953 Almas netas por hora. Esta cifra es un requisito de calibración, no una recompensa por hora ya demostrada.
 
 ## 3. Dónde se concentra el coste
 
@@ -56,7 +59,7 @@ No existen todavía tasas validadas de almas netas por hora para combate, profes
 - No se cuentan dos veces los mismos recursos: recolectar/producir no genera almas; su venta o el servicio remunerado es el punto de ingreso.
 - Las tasas netas por hora de cada tramo son hipótesis de simulación, no valores aprobados ni datos observados.
 
-### Escenario híbrido de referencia
+### Escenario híbrido de referencia sobre la curva original (histórico)
 
 | Tramo de niveles objetivo | Coste del tramo | Ingreso neto supuesto | Horas estimadas |
 |---|---:|---:|---:|
@@ -95,7 +98,7 @@ Si se simplifica todo el recorrido a una tasa neta media constante, el coste de 
 | 500,000 almas/h | 4,134 h |
 | 1,000,000 almas/h | 2,067 h |
 
-Esta tabla es una sensibilidad matemática, no una predicción. El escenario por tramos es más representativo de una economía que se desbloquea progresivamente.
+Esta tabla es una sensibilidad matemática, no una predicción. El escenario por tramos es más representativo de una economía que se desbloquea progresivamente. Las tablas históricas de tiempo de esta sección usan la curva original y no deben interpretarse como proyección de la política activa del 90 %.
 
 ## 6. Equipamiento de máximo nivel: qué se puede calcular y qué no
 
@@ -147,4 +150,4 @@ La curva de niveles es matemáticamente consistente, pero su coste final es extr
 - Consumo medio de pociones por expedición y coste de reabastecimiento.
 - Tiempo necesario para desbloquear recetas, maestros y zonas de recursos.
 
-**Conclusión:** con la curva actual, el coste de niveles hasta el máximo está entre 2.067 y 2.077 mil millones de almas, según la clase. Un escenario híbrido de referencia arroja unas 4,949 horas activas para el Espadachín Mágico, pero esa duración depende de tasas de ingreso hipotéticas y no incluye todavía el tiempo adicional para conseguir el mejor equipo. No se modifican las reglas ni los multiplicadores en esta fase: la prueba identifica que el endgame económico y la curva de niveles necesitan validación antes de declararse equilibrados.
+**Conclusión:** con la curva actual, el coste de niveles hasta el máximo está entre 2.067 y 2.077 mil millones de almas, según la clase. Un escenario híbrido de referencia arroja unas 4,949 horas activas para el Espadachín Mágico, pero esa duración depende de tasas de ingreso hipotéticas y no incluye todavía el tiempo adicional para conseguir el mejor equipo. La política activa reduce un 10 % cada coste original, pero no valida por sí sola el objetivo de 40–60 horas al nivel 100. El ritmo depende de recompensas netas reales de enemigos normales y especiales; las tasas deben simularse y probarse antes de declarar el balance cerrado.

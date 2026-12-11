@@ -68,6 +68,7 @@ dotnet test --no-build
 - [Modelo de crecimiento de atributos y estadísticas derivadas](docs/derived-statistics-growth-model.md): valores base establecidos, curva matemática anterior, nueva arquitectura de soft caps inspirada en Elden Ring, objetivos provisionales de Vitalidad, escala independiente de enemigos y pendientes de balance.
 - [GDD baseline](docs/gdd-baseline.md): referencia funcional inicial.
 - [Fundamentos del personaje jugador](docs/player-character-foundation.md): clases permanentes, atributos iniciales, nivel derivado y límites de la primera implementación.
+- [Política de coste de progresión v1.0](docs/progression-cost-policy-v1.md): curva original, reducción uniforme aprobada del 10 %, redondeo por nivel y totales acumulados.
 - [Fundamentos del estado de recursos de combate](docs/combat-resource-state-foundation.md): Vitalidad segmentada y Postura separada, con transiciones inmutables validadas.
 - [Auditoría arquitectónica](docs/architecture-audit.md): estado comprobado del núcleo y secuencia de construcción pendiente.
 - [Fundamentos de acciones y condiciones](docs/actions-and-conditions-foundation.md): precondiciones puras, evaluación ordenada y validación sin efectos secundarios.

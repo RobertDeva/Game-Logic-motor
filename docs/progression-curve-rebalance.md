@@ -1,6 +1,10 @@
 # Rebalance proposal: first-run progression to level 100 in 40–60 hours
 
-**Status:** revised mathematical proposal for simulation and playtesting. It replaces the earlier level-cost curve only if approved after testing; it is not yet implemented in C#.
+**Status:** superseded candidate. Do not use this level-dependent multiplier F(x): the approved policy is a uniform 10% reduction of the original cost at every target level, implemented by ProgressionCostCalculator. This document is retained only as historical analysis.
+
+## Historical proposal — superseded
+
+The level-dependent discount described below was evaluated as a candidate but is not the active rule. The current rule is C_new(x)=round(C_original(x)×0.90), rounded per level. See [progression-cost-policy-v1.md](progression-cost-policy-v1.md).
 
 ## 1. Design targets
 

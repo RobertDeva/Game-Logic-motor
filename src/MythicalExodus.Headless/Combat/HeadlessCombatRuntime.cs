@@ -7,6 +7,7 @@ using MythicalExodus.Application.Time;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
+using MythicalExodus.Domain.Progression;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Infrastructure.Persistence;
 
@@ -64,6 +65,8 @@ public sealed class HeadlessCombatRuntime
     public IPlayerCharacterRepository PlayerCharacters => _playerCharacters;
 
     public ISoulWalletRepository SoulWallets => _soulWallets;
+
+    public ProgressionCostCalculator ProgressionCosts => _combatantRegistration.ProgressionCosts;
 
     public IReadOnlyList<CombatTemporalState> ActiveCombatants =>
         _stateStore.GetActiveCombatants();
@@ -130,14 +133,12 @@ public sealed class HeadlessCombatRuntime
         PlayerCharacter expectedPlayer,
         PlayerCharacter updatedPlayer,
         SoulWallet expectedWallet,
-        long soulCost,
         CombatantDefinition updatedDefinition,
         CombatantResourceState updatedResources) =>
         _combatantRegistration.PurchaseAttributePoint(
             expectedPlayer,
             updatedPlayer,
             expectedWallet,
-            soulCost,
             updatedDefinition,
             updatedResources);
 

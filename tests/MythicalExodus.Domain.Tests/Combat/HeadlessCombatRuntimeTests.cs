@@ -3,6 +3,7 @@ using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
+using MythicalExodus.Domain.Progression;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Resources;
 using MythicalExodus.Domain.Statistics;
@@ -260,7 +261,7 @@ public sealed class HeadlessCombatRuntimeTests
 
             var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
             var expectedWallet = runtime.SoulWallets.LoadWallet(player.Id)!;
-            const long soulCost = 100;
+            var soulCost = runtime.ProgressionCosts.GetCostForTargetLevel(expectedPlayer.Level + 1);
             var expectedCombatant = Assert.Single(runtime.AllCombatants);
             var updatedPlayer = PlayerCharacter.Restore(
                 expectedPlayer.Id,
@@ -291,7 +292,6 @@ public sealed class HeadlessCombatRuntimeTests
                 expectedPlayer,
                 updatedPlayer,
                 expectedWallet,
-                soulCost,
                 updatedDefinition,
                 updatedResources);
 
@@ -312,7 +312,6 @@ public sealed class HeadlessCombatRuntimeTests
                 expectedPlayer,
                 updatedPlayer,
                 expectedWallet,
-                soulCost,
                 updatedDefinition,
                 updatedResources);
             Assert.True(staleRetry.IsFailure);
@@ -325,6 +324,53 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(updatedPlayer.Attributes, restarted.CreateImpactContext(player.Id).Value.Attributes);
             Assert.Equal(result.Value, restarted.CreateImpactContext(player.Id).Value.StateRevision);
             Assert.Equal(expectedWallet.Balance - soulCost, restarted.SoulWallets.LoadWallet(player.Id)!.Balance);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void AttributePurchase_WithStaleWalletDoesNotCommitPlayerOrCombatChanges()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(EntityId.New(), PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 5_000));
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+
+            var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
+            var expectedWallet = runtime.SoulWallets.LoadWallet(player.Id)!;
+            var before = runtime.CreateImpactContext(player.Id).Value;
+            runtime.SoulWallets.SaveWallet(expectedWallet.TryCredit(25).Value);
+
+            var updatedPlayer = PlayerCharacter.Restore(expectedPlayer.Id, expectedPlayer.Class,
+                expectedPlayer.InitialAttributes, expectedPlayer.Attributes, expectedPlayer.IsActive);
+            Assert.True(updatedPlayer.TryIncreaseAttribute(CharacterAttribute.Strength).IsSuccess);
+            var definition = CombatantDefinition.ForPlayer(updatedPlayer, 100m, 2m);
+            var contracts = new DerivedStatisticsContractFactory().Create(
+                new DerivedStatisticsCalculator().Calculate(updatedPlayer.Attributes));
+            var profile = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+            var resources = new CombatantResourceState(
+                new VitalityTrack(new[]
+                {
+                    new ResourcePool(profile.Vitality.CurrentBar!.Id,
+                        before.Resources.Vitality.CurrentBar!.Current, profile.Vitality.CurrentBar.Maximum)
+                }),
+                new ResourcePool(profile.Posture.Id, before.Resources.Posture.Current, profile.Posture.Maximum));
+
+            var result = runtime.PurchaseAttributePoint(expectedPlayer, updatedPlayer, expectedWallet, definition, resources);
+
+            Assert.True(result.IsFailure);
+            Assert.Equal("character.progression.revision_conflict", result.Error!.Code);
+            Assert.Equal(expectedPlayer.Attributes, runtime.PlayerCharacters.Load(player.Id)!.Attributes);
+            Assert.Equal(5_025L, runtime.SoulWallets.LoadWallet(player.Id)!.Balance);
+            Assert.Equal(before.StateRevision, runtime.CreateImpactContext(player.Id).Value.StateRevision);
         }
         finally
         {
@@ -363,7 +409,6 @@ public sealed class HeadlessCombatRuntimeTests
                 expectedPlayer,
                 updatedPlayer,
                 expectedWallet,
-                soulCost: 6,
                 updatedDefinition,
                 before.Resources);
 

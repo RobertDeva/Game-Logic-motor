@@ -22,4 +22,4 @@ La wallet es inmutable; las consultas no exponen una referencia mutable interna.
 
 Esta entrega no implementa fórmula o tabla de coste de nivel, recompensas por enemigos/jefes/comercio/servicios/exploración  Tampoco define borrado en cascada entre wallet, personaje y estado de combate.
 
-No se modifica ninguna curva de progresión ni se inventa una tasa de ingresos. La transacción `PurchaseAttributePoint` ya coordina el débito con el incremento de atributos y el estado de combate en un único commit durable.
+No se modifica ninguna curva de progresión ni se inventa una tasa de ingresos. La transacción `PurchaseAttributePoint` ya coordina el débito con el incremento de atributos y el estado de combate en un único commit durable. El coste lo obtiene de `ProgressionCostCalculator`, cuya política aprobada aplica el 90 % del coste original por nivel.

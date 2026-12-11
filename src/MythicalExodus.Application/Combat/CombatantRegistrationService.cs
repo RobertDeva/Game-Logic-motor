@@ -1,6 +1,7 @@
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
+using MythicalExodus.Domain.Progression;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Application.Statistics;
@@ -22,6 +23,7 @@ public sealed class CombatantRegistrationService
     private readonly DerivedStatisticsProjectionCache _statisticsProjectionCache;
     private readonly IGameSaveTransactionStore? _saveTransactionStore;
     private readonly DataOwnershipGuard _ownershipGuard;
+    private readonly ProgressionCostCalculator _progressionCostCalculator;
     private readonly DerivedStatisticsContractFactory _contractFactory;
     private readonly CombatantResourceFactory _resourceFactory;
     private readonly Dictionary<EntityId, CombatantComposition> _definitions = [];
@@ -35,13 +37,15 @@ public sealed class CombatantRegistrationService
         CombatantResourceFactory? resourceFactory = null,
         DerivedStatisticsProjectionCache? statisticsProjectionCache = null,
         IGameSaveTransactionStore? saveTransactionStore = null,
-        DataOwnershipGuard? ownershipGuard = null)
+        DataOwnershipGuard? ownershipGuard = null,
+        ProgressionCostCalculator? progressionCostCalculator = null)
     {
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
         _currentInstant = currentInstant ?? throw new ArgumentNullException(nameof(currentInstant));
         _statisticsProjectionCache = statisticsProjectionCache ?? new DerivedStatisticsProjectionCache(statisticsCalculator);
         _saveTransactionStore = saveTransactionStore ?? stateStore as IGameSaveTransactionStore;
         _ownershipGuard = ownershipGuard ?? CurrentDataOwnershipCatalog.CreateGuard();
+        _progressionCostCalculator = progressionCostCalculator ?? new ProgressionCostCalculator();
         EnsureCombatStateOwnership();
         _contractFactory = contractFactory ?? new DerivedStatisticsContractFactory();
         _resourceFactory = resourceFactory ?? new CombatantResourceFactory();
@@ -196,7 +200,6 @@ public sealed class CombatantRegistrationService
         PlayerCharacter expectedPlayer,
         PlayerCharacter updatedPlayer,
         SoulWallet expectedWallet,
-        long soulCost,
         CombatantDefinition updatedDefinition,
         CombatantResourceState updatedResources)
     {
@@ -233,6 +236,7 @@ public sealed class CombatantRegistrationService
                 "A paid progression operation must increase exactly one permanent attribute point."));
         }
 
+        var soulCost = _progressionCostCalculator.GetCostForTargetLevel(updatedPlayer.Level);
         var walletDebit = expectedWallet.TryDebit(soulCost);
         if (walletDebit.IsFailure)
             return Result<long>.Failure(walletDebit.Error!);
@@ -379,6 +383,8 @@ public sealed class CombatantRegistrationService
                 _activeDefinitions.Remove(entityId);
         }
     }
+
+    public ProgressionCostCalculator ProgressionCosts => _progressionCostCalculator;
 
     public bool IsDefinitionAttached(EntityId entityId)
     {

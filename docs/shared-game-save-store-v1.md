@@ -51,4 +51,4 @@ El adaptador `JsonPlayerCharacterRepository` sigue disponible para contextos que
 - La migración v5 → v7 conserva reloj y estado y añade colecciones vacías de personajes/wallets;
 - La migración v6 → v7 conserva los personajes existentes y añade una colección vacía de wallets;
 - Las wallets sobreviven a la reconstrucción del runtime y se cargan en orden determinista;
-- Una compra de atributo persiste el débito de Almas junto con personaje y combate.
+- Una compra de atributo calcula el coste desde el nivel general objetivo y persiste el débito de Almas junto con personaje y combate.
