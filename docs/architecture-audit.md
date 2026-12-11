@@ -2,14 +2,14 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Revisión:** rama main en commit 369a17454ee4555364c3cc13b4c2478cf3442121 (11 de diciembre de 2026).  
+**Revisión:** rama main en commit cc0952fbda25605c6b78f064f003e8f2a17e7e53 (11 de diciembre de 2026).  
 **Alcance:** estado de código y documentación comprobados. Esta auditoría distingue capacidades implementadas de dominios y mecánicas todavía ausentes.
 
 ## 1. Resultado ejecutivo
 
 La solución conserva cuatro ensamblados de producto: Domain, Application, Infrastructure y Headless, además del proyecto de pruebas. Las dependencias de proyecto siguen la dirección prevista y ahora están protegidas por pruebas automatizadas de referencias entre ensamblados.
 
-La arquitectura ya dispone de catálogo de propiedad, grafo de dependencias derivadas, cálculo selectivo, caché por entidad, persistencia de personaje, documento de guardado compartido, commit atómico de personaje+combate, catálogo JSON versionado de perfiles de combatientes y modelo independiente de modificadores. Las PR #15–#23 incorporaron estas capacidades por incrementos; la PR #23 dejó los modificadores como datos declarativos sin evaluador, respetando decisiones de stacking y redondeo todavía no aprobadas.
+La arquitectura ya dispone de catálogo de propiedad, grafo de dependencias derivadas, cálculo selectivo, caché por entidad, persistencia de personaje, documento de guardado compartido, commit atómico de personaje+combate, catálogo JSON versionado de perfiles de combatientes y modelo independiente de modificadores. Las PR #15–#26 incorporaron estas capacidades por incrementos; la PR #23 dejó los modificadores como datos declarativos sin evaluador, respetando decisiones de stacking y redondeo todavía no aprobadas.
 
 El último commit de main tiene un workflow .NET completado con resultado success. El estado de pruebas vigente debe verificarse en cada nuevo commit mediante CI; no se infiere a partir de cifras históricas de PR.
 
@@ -40,7 +40,8 @@ El último commit de main tiene un workflow .NET completado con resultado succes
 | Movimiento y evasión espaciales | Pendientes |
 | Reservas runtime de Aura, Maná, Prana y energías superiores | Pendientes |
 | Guardado integral de todos los dominios y del mundo | Pendiente |
-| Coste de progresión | ProgressionCostCalculator aplica el 90 % del coste original por nivel y conserva la curva base para trazabilidad |\n| Débito de progresión | Integrado en PurchaseAttributePoint; coste calculado desde el nivel objetivo |
+| Coste de progresión | ProgressionCostCalculator aplica el 90 % del coste original por nivel y conserva la curva base para trazabilidad |
+| Débito de progresión | Integrado en PurchaseAttributePoint; coste calculado desde el nivel objetivo |
 | Event Bus de producción y persistencia mundial | Pendientes |
 
 ## 3. Propiedad de datos y consistencia
@@ -59,7 +60,7 @@ La atomicidad actual de personaje+combate usa una sola escritura durable y revis
 
 DerivedStatisticsCalculator continúa siendo la autoridad matemática para las 54 estadísticas base. El grafo obtiene las dependencias de las trazas reales de contribución y añade dependencias derivadas explícitas para energías fusionadas y altura de salto. La caché conserva valores no afectados y reconstruye proyecciones desde atributos autoritativos.
 
-El modelo StatModifier/StatModifierSet transporta descripciones inmutables fuera de los atributos permanentes. No se debe añadir un evaluador hasta aprobar orden de operaciones, acumulación, exclusiones, overrides, límites y redondeo. Tampoco se deben alterar fórmulas o balance como parte de una refactorización arquitectónica.
+ProgressionCostCalculator implementa el 90 % uniforme del coste original por nivel y conserva la curva base. El modelo StatModifier/StatModifierSet transporta descripciones inmutables fuera de los atributos permanentes. No se debe añadir un evaluador hasta aprobar orden de operaciones, acumulación, exclusiones, overrides, límites y redondeo. Tampoco se deben alterar fórmulas o balance como parte de una refactorización arquitectónica.
 
 ## 5. Persistencia y restauración
 

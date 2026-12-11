@@ -1,6 +1,6 @@
 # Fundamentos del personaje jugador
 
-**Estado:** primera implementación del modelo de dominio; reglas de coste y progresión económica todavía pertenecen a Application y a la política de progresión.
+**Estado:** primera implementación del modelo de dominio; el coste matemático pertenece a Domain y la coordinación económica a Application.
 
 ## 1. Clases permanentes
 
