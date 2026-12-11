@@ -253,6 +253,8 @@ public sealed class CombatImpactResolutionRequest
         AttackSignatureLog = attackSignatureLog;
         ResonanceParameters = resonanceParameters;
         ImpactId = impactId ?? Guid.NewGuid();
+        if (ImpactId == Guid.Empty)
+            throw new ArgumentException("An impact requires a non-empty stable identifier.", nameof(impactId));
     }
 
     public CombatantImpactContext Attacker { get; }
