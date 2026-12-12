@@ -2,90 +2,128 @@
 
 **Proyecto:** Mythical Exodus  
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Revisión:** rama main en commit 0296fe11d4a803be1aa480eee5a4ee5167b9ecfa (11 de diciembre de 2026).  
-**Alcance:** estado de código y documentación comprobados. Esta auditoría distingue capacidades implementadas de dominios y mecánicas todavía ausentes.
+**Revisión de referencia:** `main` en `bfc6dc480bbc66705af3ac99dc913f88f91390fd` (11 de diciembre de 2026).  
+**Actualización documental:** 12 de diciembre de 2026.  
+**Alcance:** inventario completo del árbol de archivos y revisión dirigida de arquitectura, runtime headless, coordinación temporal, resolución de impactos, propiedad de datos, estadísticas derivadas, persistencia y pruebas. Esta auditoría no afirma haber inspeccionado línea por línea los 237 archivos del repositorio.
 
-## 1. Resultado ejecutivo
+## 1. Dictamen ejecutivo
 
-La solución conserva cuatro ensamblados de producto: Domain, Application, Infrastructure y Headless, además del proyecto de pruebas. Las dependencias de proyecto siguen la dirección prevista y ahora están protegidas por pruebas automatizadas de referencias entre ensamblados.
+El repositorio ya no está en la fase de crear únicamente la solución y sus límites. Existe un núcleo lógico con varios subsistemas implementados e integrados: estadísticas derivadas, recursos de combate, cálculo y resolución de impactos, tiempo lógico, persistencia compartida, progresión del jugador, energías y Nemesis.
 
-La arquitectura ya dispone de catálogo de propiedad, grafo de dependencias derivadas, cálculo selectivo, caché por entidad, persistencia de personaje, wallet y energías, documento de guardado compartido v8, commit atómico de personaje+wallet+combate+energías cuando existe estado energético, catálogo JSON versionado de perfiles de combatientes y modelo independiente de modificadores. Las PR #15–#32 incorporaron estas capacidades por incrementos; la PR #23 dejó los modificadores como datos declarativos sin evaluador, respetando decisiones de stacking y redondeo todavía no aprobadas.
+La arquitectura por capas se conserva. La mayor discrepancia documental se encuentra en documentos fundacionales que todavía describen como pendientes capacidades que posteriormente se implementaron, y en documentos de persistencia que conservan referencias a versiones anteriores del esquema compartido.
 
-La PR #32 validó el servicio de mutación energética con 423/423 pruebas, 0 errores y 0 warnings antes de la fusión. El workflow post-merge debe comprobarse por commit; las cifras históricas no sustituyen la CI de cada cambio.
+La CI más reciente de `main` corresponde al commit auditado y terminó correctamente: restore, build y test aprobados en el job `build-and-test`. No se registra aquí un número de pruebas porque la salida de ese workflow consultada no expone el recuento.
 
-## 2. Estado de capacidades
+## 2. Estado de capacidades comprobado
 
-| Área | Estado comprobado |
+| Área | Estado |
 |---|---|
-| .NET 8 / C# 12, solución y CI | Configurados |
-| Domain / Application / Infrastructure / Headless | Implementados; dependencias internas verificadas por pruebas |
-| Identidad y ciclo de vida de entidades | Implementados |
-| Ocho atributos permanentes y clases | Implementados |
-| Estadísticas derivadas | 54 salidas tipadas, contribuciones trazables y calculador central |
-| Dependencias derivadas | Grafo explícito, transitividad e invalidación selectiva |
-| Caché de proyecciones | Por entidad; recalcula solo salidas afectadas |
-| Recursos de combate | Vitalidad segmentada y Postura independientes |
-| Registro de combatientes | Jugador, enemigos y jefes; perfiles multi-barra |
-| Resolución de impactos | Coordinador central con ofensiva, afinidad, defensa, resonancia y consumidores |
-| Tiempo de combate | Reloj lógico, recuperación de Postura y descarga de Deuda |
-| Persistencia de combate | JSON compartido, esquema v8, migraciones v1–v7 |
-| Persistencia de personaje | Identidad, clase, baseline, atributos actuales y ciclo de vida |
-| Wallet de Almas | Saldo inmutable, revisión, persistencia v8 y débito transaccional con progresión |
-| Estado runtime de energías | PlayerEnergyState inmutable, seis pools, persistencia v8, PlayerEnergyStateService y CAS por revisión |
-| Transacción de progresión | Commit conjunto de personaje+wallet+combate+energías cuando existe PlayerEnergyState; compare-and-swap de todos los snapshots |
-| Catálogo de perfiles de combate | JSON versionado y validado; sin valores de balance codificados en la infraestructura |
-| Propiedad de datos | Catálogo único, guard runtime y pruebas de encapsulación/rutas actuales |
-| Modificadores | Descripciones inmutables y colección independiente; evaluación deliberadamente pendiente |
-| Scheduler y máquina de estados de acciones | Pendientes |
-| Hitboxes, colisiones y consultas geométricas | Pendientes |
-| Movimiento y evasión espaciales | Pendientes |
-| Guardado integral de todos los dominios y del mundo | Pendiente |
-| Coste de progresión | ProgressionCostCalculator aplica el 90 % del coste original por nivel y conserva la curva base para trazabilidad |
-| Débito de progresión | Integrado en PurchaseAttributePoint; coste calculado desde el nivel objetivo |
-| Event Bus de producción y persistencia mundial | Pendientes |
+| .NET 8 / C# 12, solución y CI | Configurados; último workflow de main aprobado |
+| Domain / Application / Infrastructure / Headless | Implementados; límites de referencias cubiertos por pruebas |
+| Identidad, clases y atributos permanentes | Implementados |
+| Estadísticas derivadas | 54 salidas tipadas, calculador y contratos implementados |
+| Grafo de dependencias y caché selectiva | Implementados |
+| Modificadores de atributos | Modelo declarativo implementado; evaluación/stacking pendiente |
+| Vitalidad segmentada y Postura | Implementadas |
+| Registro y composición de combatientes | Implementados para jugador, enemigos y jefes |
+| Cálculo ofensivo y defensivo | Implementados |
+| Afinidades energéticas | Implementadas |
+| Resolución central de impactos | Implementada, con consumidores y outbox |
+| Resonancia del Impacto y Deuda | Cálculo y aplicación integrados en impactos |
+| Recuperación temporal | Implementada mediante reloj lógico y pasada temporal |
+| Wallet de Almas | Implementada |
+| Seis pools de energía del jugador | Modelo, servicio, persistencia y CAS implementados |
+| Progresión de atributo | Commit conjunto con wallet, combate y energía cuando existe |
+| Persistencia compartida | JSON v8; no equivale a guardado completo del mundo |
+| Nemesis | Progresión, persistencia y presencia runtime process-local implementadas; host actor lifecycle pendiente |
+| Acciones y condiciones | Contratos genéricos y validación de solicitudes implementados |
+| Scheduler / máquina de estados de acciones | Pendientes |
+| Movimiento, hitboxes y colisiones | Pendientes |
+| Event Bus de producción | Pendiente; los sinks headless son adaptadores de observación |
+| Guardado integral de partida y mundo | Pendiente |
+| Coordinación multiinstancia/multiproceso | Pendiente |
 
-## 3. Propiedad de datos y consistencia
+## 3. Hallazgos documentales
 
-El catálogo actual declara propietarios solo para datos que ya tienen dueño concreto:
+### D-01 — Arquitectura fundacional desactualizada
+**Severidad:** alta.  
+**Evidencia:** `docs/architecture.md`.  
+El documento afirmaba que las fórmulas de daño y Postura no estaban codificadas y que la fase inicial no implementaba mecánicas de combate o progresión. Eso ya no describe el repositorio. Se actualizó para separar capacidades implementadas de límites pendientes.
 
-- PlayerCharacter: identidad, clase, baseline, atributos permanentes y ciclo de vida.
-- ICombatTemporalStateStore: participación, Vitalidad, Postura, Deuda de Impacto y checkpoint de tiempo lógico.
-- SoulWallet: saldo de Almas y revisión.
-- PlayerEnergyState: seis pools de energía, máximos, cantidades actuales, desbloqueos y revisión; PlayerEnergyStateService coordina sus transiciones runtime.
+### D-02 — Auditoría con referencia histórica
+**Severidad:** media.  
+**Evidencia:** `docs/architecture-audit.md`.  
+La revisión anterior apuntaba a un commit previo y mezclaba estados de PR históricos con el estado actual. Se actualizó la referencia y la matriz de capacidades; las cifras de pruebas históricas se dejaron fuera de la afirmación de CI actual.
 
-El guard valida estas declaraciones en las rutas actuales del registro de combatientes, la actualización de perfil, la participación y la operación de progresión multicomponente. La operación de progresión conjunta solo debe cambiar atributos: clase, identidad, baseline inicial y ciclo de vida deben permanecer invariantes. Cuando existe PlayerEnergyState, la progresión valida su revisión y máximos derivados; las mutaciones runtime pasan por PlayerEnergyStateService y TryUpdateEnergyState con compare-and-swap. Los nuevos dominios deben declarar su propietario cuando existan; no se asignan propietarios ficticios a inventario, equipo, habilidades o mundo.
+### D-03 — Versiones de esquema inconsistentes
+**Severidad:** alta.  
+**Evidencia:** `docs/combat-temporal-runtime-integration.md`, `docs/player-character-persistence-v1.md`, `docs/soul-wallet-persistence-v1.md`.  
+El documento compartido activo es v8. Algunos textos describían v5 o v6 como si fueran el esquema actual, o afirmaban que una migración escribía v7. Se aclaró que v5 es la versión histórica en la que se incorporó el checkpoint temporal; el documento compartido actual es v8. También se actualizaron las referencias de personaje y wallet.
 
-La atomicidad actual de progresión usa una sola escritura durable y revisiones esperadas para personaje, wallet y combate; si existe PlayerEnergyState, también confirma sus seis pools en esa escritura. Equipo, inventario, habilidades, efectos y otros dominios todavía no forman parte de esa operación. La atomicidad de impactos sigue siendo por impacto individual, no por lote global de paso.
+### D-04 — Estado de acciones requiere vocabulario preciso
+**Severidad:** media.  
+**Evidencia:** `docs/actions-and-conditions-foundation.md`, `docs/combat-action-validation.md`, `ActionDefinition`, `CombatActionValidator`.  
+Los contratos de acciones/condiciones y la validación de solicitudes sí están implementados. No equivalen a scheduler, ejecución de acciones, consumo de recursos, cancelación o máquina de estados. Los documentos de acciones se mantienen como fundación implementada con resolución/ejecución de acciones pendientes; no deben marcarse como totalmente ausentes ni como ciclo completo terminado.
 
-## 4. Estadísticas y composición
+### D-05 — Propiedad de datos no es interceptación universal
+**Severidad:** media.  
+**Evidencia:** `CurrentDataOwnershipCatalog`, `DataOwnershipGuard`, `CombatantRegistrationService`, `PlayerEnergyStateService`.  
+El catálogo valida unicidad de propietarios y el guard verifica límites en rutas de escritura concretas. No intercepta automáticamente todas las mutaciones del proceso. La documentación conserva explícitamente esta limitación.
 
-DerivedStatisticsCalculator continúa siendo la autoridad matemática para las 54 estadísticas base. El grafo obtiene las dependencias de las trazas reales de contribución y añade dependencias derivadas explícitas para energías fusionadas y altura de salto. La caché conserva valores no afectados y reconstruye proyecciones desde atributos autoritativos.
+## 4. Hallazgos técnicos y riesgos que deben permanecer visibles
 
-ProgressionCostCalculator implementa el 90 % uniforme del coste original por nivel y conserva la curva base. El modelo StatModifier/StatModifierSet transporta descripciones inmutables fuera de los atributos permanentes. No se debe añadir un evaluador hasta aprobar orden de operaciones, acumulación, exclusiones, overrides, límites y redondeo. Tampoco se deben alterar fórmulas o balance como parte de una refactorización arquitectónica.
+### T-01 — Atomicidad por impacto, no por lote
+**Severidad:** alta.  
+**Evidencia:** `HeadlessCombatRuntime.AdvanceAndProcess`, `CombatImpactResolutionCoordinator`, `CombatSimulationStepCoordinator`, `JsonCombatTemporalStateStore`.  
+Cada impacto confirma su propio estado, ImpactId y outbox. Si un impacto posterior falla, los anteriores permanecen confirmados. El error del lote no significa que no se haya aplicado nada. No existe rollback global del lote.
 
-## 5. Persistencia y restauración
+### T-02 — El checkpoint de tiempo avanza antes de resolver impactos
+**Severidad:** alta.  
+**Evidencia:** `HeadlessCombatRuntime.AdvanceAndProcess`.  
+El runtime persiste el nuevo instante lógico y avanza el reloj antes de invocar el procesamiento del lote. Si el lote falla, el checkpoint no se revierte automáticamente. El host debe reconocer el estado parcial y no reconstruir la operación suponiendo que el tiempo no avanzó.
 
-El documento JSON compartido v8 conserva personajes jugadores, wallets de Almas, PlayerEnergyState y estado temporal de combate en una misma escritura atómica. Las proyecciones estadísticas no sustituyen sus fuentes autoritativas. La restauración del combate exige reconstruir definiciones desde el sistema propietario y adjuntarlas sin reinicializar recursos, Deuda, revisión ni reloj. PlayerEnergyState participa en la transacción de progresión cuando existe; las mutaciones runtime ordinarias usan compare-and-swap y no pueden cambiar máximos. Las partidas antiguas sin ese estado conservan una ruta compatible hasta inicializarlo.
+### T-03 — La fase temporal es una segunda fase independiente
+**Severidad:** media-alta.  
+**Evidencia:** `CombatSimulationStepCoordinator.ProcessCurrentInstant`, `CombatTemporalCoordinator.ProcessElapsedTime`.  
+La recuperación/descarga se ejecuta solo después de que el callback del lote devuelva éxito. La fase temporal prepara candidatos y confirma por combatiente; los conflictos se devuelven en el resumen. Un resultado exitoso de la pasada puede contener conflictos que requieren RetryTemporalPhase. El reintento no debe volver a resolver impactos.
 
-Límites vigentes: el store es de una instancia/proceso; cada mutación reescribe el documento completo; la outbox ofrece entrega al menos una vez y los sinks externos necesitan idempotencia durable. El documento no representa todavía una partida completa del mundo.
+### T-04 — Persistencia local de una sola instancia
+**Severidad:** alta para despliegue distribuido; aceptable para el host actual.  
+**Evidencia:** `JsonCombatTemporalStateStore.Persist`.  
+La escritura usa archivo temporal, Flush al disco y reemplazo del destino. El lock/CAS pertenece a la instancia del almacén en un proceso; no coordina varias instancias o procesos. El documento completo se reescribe por mutación. No presentarlo como almacenamiento multiusuario/multiservidor.
 
-## 6. Orden de trabajo restante
+### T-05 — Outbox al menos una vez
+**Severidad:** media.  
+**Evidencia:** documentación de resolución temporal y contratos de outbox.  
+La persistencia evita aplicar dos veces el mismo impacto mediante ImpactId, pero la entrega de notificaciones es al menos una vez. Los sinks de producción deberán deduplicar duraderamente por ImpactId. Los sinks actuales de Headless son de observación en memoria, no un Event Bus de producción.
 
-1. Completar las rutas de propiedad y pruebas de encapsulación cuando se incorporen nuevos dominios.
-2. Validar la tasa neta de ingresos para el objetivo de 40–60 horas al nivel 100 y simular recompensas de enemigos normales/especiales; no cambiar la curva sin aprobación.
-3. Añadir snapshots autoritativos de equipo, inventario, habilidades y efectos solo cuando esos dominios estén definidos; integrar cada uno en transacciones concretas que los modifiquen.
-4. Extender transacciones a otras operaciones compuestas concretas con participantes explícitos; progresión y commit de impacto ya tienen límites atómicos propios. No introducir una transacción global para todo el juego.
-5. Ampliar el catálogo versionado a los nuevos tipos de contenido cuando sus modelos estén definidos.
-6. Implementar scheduler determinista y máquina de estados de acciones sobre contratos ya existentes.
-7. Integrar resolución espacial, movimiento y sistemas de mundo por subsistemas, con pruebas headless.
+### T-06 — Nemesis: separación entre persistencia y presencia runtime
+**Severidad:** media.  
+**Evidencia:** `docs/nemesis-system.md`, coordinadores y repositorio JSON.  
+El estado de progresión Nemesis se persiste; el registro de actor presente es process-local y debe reconstruirse al cargar actores. El host sigue siendo responsable de instanciación, ubicación, registro/desregistro y recuperación. No se debe describir el sistema como simulación autónoma del mundo ya terminada.
 
-Cada fase debe conservar las reglas aprobadas y demostrar sus invariantes mediante pruebas automatizadas y CI antes de integrarse.
+## 5. Correcciones documentales realizadas en esta actualización
 
-## 7. Límites arquitectónicos
+- Se reescribió `docs/architecture.md` para describir la arquitectura actual.
+- Se actualizó `docs/architecture-audit.md` con commit de referencia y matriz vigente.
+- Se corrigieron las referencias de versión y migración en los documentos de integración temporal, persistencia del personaje y wallet.
+- Se actualizó el README para distinguir el núcleo implementado de los sistemas aún pendientes y enlazar esta auditoría.
+- Se añadió este informe como registro de hallazgos, riesgos y alcance de la revisión.
 
-- La outbox es al menos una vez, no exactamente una vez.
-- El store JSON no ofrece coordinación entre procesos o instancias independientes.
-- La caché de estadísticas es una proyección reconstruible, no un repositorio autoritativo.
-- El catálogo de propiedad y las pruebas de ensamblados son controles explícitos, no interceptación universal de toda escritura.
-- Los sinks headless no constituyen por sí solos un Event Bus de producción.
-- No existe todavía guardado integral de mundo/personajes ni ciclo completo de acciones.
+## 6. Pendientes técnicos priorizados
+
+1. Definir un contrato de resultado parcial para lotes de impactos, que exponga los ImpactId confirmados y el estado del checkpoint.
+2. Definir política explícita de reintento/recuperación cuando el lote falla después de uno o más impactos confirmados.
+3. Aclarar y probar el comportamiento del paso cuando la fase temporal devuelve conflictos parciales.
+4. Añadir sinks de producción duraderos con deduplicación de outbox.
+5. Introducir persistencia con concurrencia entre instancias cuando el despliegue lo requiera.
+6. Construir scheduler y máquina de estados de acciones sin mezclar sus responsabilidades con el coordinador de impactos.
+7. Incorporar movimiento, geometría, hitboxes y consultas espaciales como adaptadores/servicios con contratos independientes.
+8. Ampliar la propiedad de datos y el guard conforme se incorporen dominios reales.
+9. Completar el guardado de personaje, dominios y mundo mediante propietarios y transacciones explícitas.
+
+## 7. Alcance y limitaciones de esta auditoría
+
+Se inspeccionó el árbol completo de archivos del commit indicado y se revisaron directamente los documentos y archivos de código relevantes para los hallazgos anteriores. No se realizó una revisión línea por línea de cada clase, fórmula matemática, perfil de contenido o prueba del repositorio. Tampoco se ejecutó localmente el conjunto de pruebas; la validación de compilación y pruebas se basa en el último workflow de GitHub Actions observado para el commit auditado.
+
+Esta auditoría es una reconciliación documental y una revisión técnica dirigida. Los riesgos T-01 a T-06 son hallazgos para seguimiento, no cambios de comportamiento implementados en esta rama.
