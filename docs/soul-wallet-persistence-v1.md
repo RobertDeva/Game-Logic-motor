@@ -12,14 +12,22 @@ SoulWallet conserva PlayerId, Balance y Revision. El saldo y la revisión son va
 
 ## 3. Persistencia
 
-JsonCombatTemporalStateStore implementa ISoulWalletRepository como parte del documento compartido. El esquema pasa de v7 a v8 e incorpora PlayerEnergyStates, conservando SoulWallets, ordenadas de forma determinista por PlayerId.
+JsonCombatTemporalStateStore implementa ISoulWalletRepository como parte del documento compartido. El esquema compartido activo es **v8** e incorpora PlayerEnergyStates, conservando SoulWallets ordenadas de forma determinista por PlayerId.
 
-Los documentos v1–v6 se siguen aceptando. Como esos esquemas no contenían wallets, se restauran con una colección vacía. La primera mutación posterior los escribe en v7 conservando personajes, combatientes, reloj, impactos comprometidos y outbox.
+Los documentos anteriores a v7 no contenían wallets y se restauran con una colección vacía. El esquema v7 ya contenía personajes y wallets; la migración v7 → v8 conserva esas colecciones e incorpora PlayerEnergyStates vacío. La primera mutación posterior escribe el documento en v8.
 
 La wallet es inmutable; las consultas no exponen una referencia mutable interna. La escritura conserva la atomicidad de reemplazo del documento compartido.
 
 ## 4. Límites deliberados
 
-Esta entrega no implementa fórmula o tabla de coste de nivel, recompensas por enemigos/jefes/comercio/servicios/exploración  Tampoco define borrado en cascada entre wallet, personaje y estado de combate.
+Esta entrega no implementa por sí sola una tabla completa de recompensas por enemigos, jefes, comercio, servicios o exploración. Tampoco define borrado en cascada entre wallet, personaje y estado de combate.
 
-No se modifica ninguna curva de progresión ni se inventa una tasa de ingresos. La transacción `PurchaseAttributePoint` ya coordina el débito con el incremento de atributos y el estado de combate en un único commit durable. El coste lo obtiene de `ProgressionCostCalculator`, cuya política aprobada aplica el 90 % del coste original por nivel.
+No se modifica ninguna curva de progresión ni se inventa una tasa de ingresos. La transacción PurchaseAttributePoint coordina el débito con el incremento de atributos y el estado de combate en un único commit durable; cuando el jugador ya tiene PlayerEnergyState persistido, ese estado también es participante obligatorio. El coste lo obtiene de ProgressionCostCalculator, cuya política aprobada aplica el 90 % del coste original por nivel.
+
+## 5. Concurrencia
+
+El compare-and-swap se realiza mediante snapshots esperados y revisiones dentro de una instancia del almacén. La implementación JSON actual no coordina escrituras concurrentes de varias instancias o procesos.
+
+## 6. Pruebas
+
+Las pruebas verifican round-trip, orden determinista, rechazo de snapshots obsoletos y persistencia conjunta de wallet, personaje y combate mediante la transacción de progresión. La compatibilidad del documento compartido v8 también cubre la migración desde esquemas anteriores.
