@@ -873,16 +873,29 @@ public sealed class HeadlessCombatRuntime
             _eligibility.TryGetValue(entityId, out var eligible) && eligible;
     }
 
-    private sealed class HeadlessCombatImpactEventSink : ICombatImpactEventSink
+    private sealed class HeadlessCombatImpactEventSink :
+        ICombatImpactEventSink,
+        ICombatImpactEventAcknowledgementSink
     {
-        private readonly List<CombatImpactResolutionResult> _published = [];
-        private readonly HashSet<Guid> _publishedImpactIds = [];
+        private const int PublishedHistoryCapacity = 256;
+        private readonly Queue<CombatImpactResolutionResult> _published = [];
+        private readonly HashSet<Guid> _unacknowledgedImpactIds = [];
 
         public void Publish(Guid impactId, CombatImpactResolutionResult impact)
         {
-            if (_publishedImpactIds.Add(impactId))
-                _published.Add(impact);
+            // The outbox stops at the first failed delivery, so an unacknowledged
+            // impact is the only event that can be retried before later entries.
+            if (!_unacknowledgedImpactIds.Add(impactId))
+                return;
+
+            if (_published.Count == PublishedHistoryCapacity)
+                _published.Dequeue();
+
+            _published.Enqueue(impact);
         }
+
+        public void Acknowledge(Guid impactId) =>
+            _unacknowledgedImpactIds.Remove(impactId);
 
         public IReadOnlyList<CombatImpactResolutionResult> Snapshot() =>
             Array.AsReadOnly(_published.ToArray());
