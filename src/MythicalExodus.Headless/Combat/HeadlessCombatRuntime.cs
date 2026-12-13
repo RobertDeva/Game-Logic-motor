@@ -325,6 +325,67 @@ public sealed class HeadlessCombatRuntime
             weaponGeometryRequests: scheduled);
     }
 
+    /// <summary>
+    /// Detects weapon-to-weapon contacts for the current logical tick after the
+    /// normal runtime advance. This is evidence-only: it does not invent clash
+    /// consequences or alter either action's execution state.
+    /// </summary>
+    public Result<IReadOnlyList<CombatWeaponClashContact>> DetectWeaponClashesAtCurrentInstant(
+        IReadOnlyList<ScheduledCombatWeaponClashRequest> clashRequests)
+    {
+        ArgumentNullException.ThrowIfNull(clashRequests);
+        var contacts = new List<CombatWeaponClashContact>();
+        foreach (var request in clashRequests)
+        {
+            if (request is null)
+                return Result<IReadOnlyList<CombatWeaponClashContact>>.Failure(
+                    new GameError("combat.runtime.null_weapon_clash_request", "A weapon clash batch cannot contain null requests."));
+
+            if (!_actionScheduler.IsRegistered(request.FirstCombatantId) ||
+                !_actionScheduler.IsRegistered(request.SecondCombatantId))
+                return Result<IReadOnlyList<CombatWeaponClashContact>>.Failure(
+                    new GameError("combat.runtime.weapon_clash_combatant_not_registered", "Both weapon owners must be registered with the action scheduler."));
+
+            var firstAction = _actionScheduler.GetActiveActions(request.FirstCombatantId)
+                .FirstOrDefault(action => action.ActionInstanceId == request.FirstActionInstanceId);
+            var secondAction = _actionScheduler.GetActiveActions(request.SecondCombatantId)
+                .FirstOrDefault(action => action.ActionInstanceId == request.SecondActionInstanceId);
+            if (firstAction is null || secondAction is null)
+                return Result<IReadOnlyList<CombatWeaponClashContact>>.Failure(
+                    new GameError("combat.runtime.weapon_clash_action_not_active", "Both weapon clash actions must be active at the current logical instant."));
+
+            if (!firstAction.Execution.IsHitboxActive || !secondAction.Execution.IsHitboxActive ||
+                firstAction.Kind is not (CombatScheduledActionKind.Offensive or CombatScheduledActionKind.CombatArt) ||
+                secondAction.Kind is not (CombatScheduledActionKind.Offensive or CombatScheduledActionKind.CombatArt))
+                continue;
+
+            if (request.FirstPoseTrack.ActionId != firstAction.Execution.Definition.ActionId ||
+                request.SecondPoseTrack.ActionId != secondAction.Execution.Definition.ActionId)
+                return Result<IReadOnlyList<CombatWeaponClashContact>>.Failure(
+                    new GameError("combat.runtime.weapon_clash_pose_track_identity_mismatch", "Each exact pose track must belong to its scheduled weapon action."));
+
+            var firstElapsed = firstAction.Execution.ElapsedTicks;
+            var secondElapsed = secondAction.Execution.ElapsedTicks;
+            if (firstElapsed <= 0 || secondElapsed <= 0 ||
+                !request.FirstPoseTrack.TryGetPose(firstElapsed - 1, out var previousFirstPose) || previousFirstPose is null ||
+                !request.FirstPoseTrack.TryGetPose(firstElapsed, out var currentFirstPose) || currentFirstPose is null ||
+                !request.SecondPoseTrack.TryGetPose(secondElapsed - 1, out var previousSecondPose) || previousSecondPose is null ||
+                !request.SecondPoseTrack.TryGetPose(secondElapsed, out var currentSecondPose) || currentSecondPose is null)
+                return Result<IReadOnlyList<CombatWeaponClashContact>>.Failure(
+                    new GameError("combat.runtime.weapon_clash_pose_not_authored_for_tick", "Exact authored poses for both weapons must exist at both ends of the current logical tick."));
+
+            contacts.AddRange(CombatWeaponToWeaponContactDetector.FindSweptContacts(
+                request.FirstWeaponProfile, previousFirstPose, currentFirstPose,
+                _spatialSimulation.GetPreviousState(request.FirstCombatantId),
+                _spatialSimulation.GetState(request.FirstCombatantId),
+                request.SecondWeaponProfile, previousSecondPose, currentSecondPose,
+                _spatialSimulation.GetPreviousState(request.SecondCombatantId),
+                _spatialSimulation.GetState(request.SecondCombatantId),
+                _ticksPerSecond));
+        }
+
+        return Result<IReadOnlyList<CombatWeaponClashContact>>.Success(Array.AsReadOnly(contacts.ToArray()));
+    }
     private Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcessCore(
         SimulationDuration elapsed,
         IReadOnlyList<CombatImpactResolutionRequest> impactRequests,
