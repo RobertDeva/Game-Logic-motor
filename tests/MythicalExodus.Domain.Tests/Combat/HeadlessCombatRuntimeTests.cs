@@ -942,6 +942,7 @@ public sealed class HeadlessCombatRuntimeTests
                     weapon,
                     firstTrack,
                     defenderProfile,
+                    defenderBlockIntent: heldBlock.Intent,
                     executionQuality: executionQuality)]);
 
             Assert.True(blockedAttack.IsSuccess);
