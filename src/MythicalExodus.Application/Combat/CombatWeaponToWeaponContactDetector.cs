@@ -77,9 +77,10 @@ public static class CombatWeaponToWeaponContactDetector
             MaximumDisplacement(firstPrevious, firstCurrent),
             MaximumDisplacement(secondPrevious, secondCurrent));
         var threshold = Math.Min(firstProfile.SubstepThresholdMeters, secondProfile.SubstepThresholdMeters);
-        var substeps = Math.Max(firstProfile.SubstepsPerTick, secondProfile.SubstepsPerTick);
-        if (maximumDisplacementSquared <= threshold * threshold)
-            substeps = 1;
+        var substeps = CalculateSubsteps(
+            maximumDisplacementSquared,
+            threshold,
+            Math.Max(firstProfile.SubstepsPerTick, secondProfile.SubstepsPerTick));
 
         var contacts = new List<CombatWeaponClashContact>();
         for (var firstIndex = 0; firstIndex < firstPrevious.Count; firstIndex++)
@@ -125,6 +126,26 @@ public static class CombatWeaponToWeaponContactDetector
             }
         }
         return Array.AsReadOnly(contacts.ToArray());
+    }
+
+    // Keep every sampled endpoint movement within the configured spatial threshold.
+    // The configured count is a minimum once subdivision is required; fast sweeps
+    // increase it rather than silently stretching a fixed number of samples.
+    private static int CalculateSubsteps(decimal maximumDisplacementSquared, decimal threshold, int minimumSubsteps)
+    {
+        var thresholdSquared = threshold * threshold;
+        if (maximumDisplacementSquared <= thresholdSquared)
+            return 1;
+
+        var substeps = minimumSubsteps;
+        while (maximumDisplacementSquared > thresholdSquared * substeps * substeps)
+        {
+            if (substeps == 256)
+                throw new InvalidOperationException("Weapon sweep exceeds the supported per-tick subdivision limit.");
+            substeps++;
+        }
+
+        return substeps;
     }
 
     private static bool IsBlade(CombatWeaponCollisionPart part) =>
