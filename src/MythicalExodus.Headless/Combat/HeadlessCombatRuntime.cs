@@ -676,11 +676,11 @@ public sealed class HeadlessCombatRuntime
                         {
                             _contactRearmTracker.ObserveSeparation(
                                 new CombatContactPair(
-                                    pairActionInstanceId: weaponContactPairs[0].ActionInstanceId,
-                                    attackerId: request.Attacker.EntityId,
-                                    defenderId: request.Defender.EntityId,
-                                    weaponPartId: separation.WeaponPartId,
-                                    defenderZoneId: separation.DefenderZoneId),
+                                    weaponContactPairs[0].ActionInstanceId,
+                                    request.Attacker.EntityId,
+                                    request.Defender.EntityId,
+                                    separation.WeaponPartId,
+                                    separation.DefenderZoneId),
                                 separation.SeparationDistanceMeters);
                         }
                     }
