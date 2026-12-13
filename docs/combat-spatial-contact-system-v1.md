@@ -60,7 +60,7 @@ CombatWeaponExecutionQualityValidator is independent of collision detection:
 
 Angular comparisons use decimal dot-product bounds, not runtime trigonometry. Missing/zero orientation vectors fail closed. The validated multiplier is carried by CombatImpactResolutionRequest and applied by the central coordinator before affinity and defensive mitigation.
 
-The validator currently consumes explicit orientation vectors and measured relative speeds. The runtime does not yet derive these measurements automatically from all authored pose tracks. The movement catalog also still needs authored per-tick trajectories and active-edge/cut-plane or thrust-axis metadata before every longsword movement can be certified. No fallback vectors or guessed speeds are allowed.
+The validator can consume the relative point velocity calculated by the contact system, so the speed test is based on the actual interacting weapon/body points rather than actor-center motion. Orientation vectors remain explicitly authored inputs. The runtime does not yet derive those orientation vectors from every movement's authored edge/cut-plane/thrust-axis metadata. The movement catalog also still needs authored per-tick trajectories and active-edge/cut-plane or thrust-axis metadata before every longsword movement can be certified. No fallback vectors or guessed speeds are allowed.
 
 ## Weapon-to-weapon contact
 
