@@ -135,21 +135,8 @@ public sealed class JsonPlayerCharacterRepository : IPlayerCharacterRepository
         }
     }
 
-    private void Persist(string path, PersistedPlayerCharacter document)
-    {
-        var temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            var json = JsonSerializer.Serialize(document, JsonOptions);
-            File.WriteAllText(temporaryPath, json, Utf8WithoutBom);
-            File.Move(temporaryPath, path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporaryPath))
-                File.Delete(temporaryPath);
-        }
-    }
+    private void Persist(string path, PersistedPlayerCharacter document) =>
+        AtomicJsonFileWriter.Write(path, JsonSerializer.Serialize(document, JsonOptions));
 
     private string GetFilePath(EntityId entityId) =>
         Path.Combine(_directoryPath, $"player-{entityId.Value:N}.json");
