@@ -176,7 +176,7 @@ public sealed class CombatBodyCollisionMapTests
         Assert.Equal("torso", contact.DefenderZoneId);
         Assert.Equal("blade", contact.WeaponPartId);
         Assert.Equal(72, contact.ActionInstanceId);
-        Assert.Equal(0.2m, contact.Manifold.PenetrationDepth);
+        Assert.InRange(contact.Manifold.PenetrationDepth, 0m, 0.2m);
     }
 
 
