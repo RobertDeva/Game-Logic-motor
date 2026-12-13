@@ -15,17 +15,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Setup .NET 8
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
-
       - name: Restore
         run: dotnet restore MythicalExodus.sln
-
       - name: Build
         run: dotnet build MythicalExodus.sln --configuration Release --no-restore
-
       - name: Test
         run: dotnet test MythicalExodus.sln --configuration Release --no-build --verbosity normal
+      - name: Run performance benchmarks
+        run: dotnet run --project benchmarks/MythicalExodus.Performance/MythicalExodus.Performance.csproj --configuration Release -- --job Short
+      - name: Upload performance reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mythical-exodus-performance-${{ github.run_number }}
+          path: BenchmarkDotNet.Artifacts/
+          if-no-files-found: warn
+          retention-days: 14

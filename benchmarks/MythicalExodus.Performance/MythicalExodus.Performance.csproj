@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MythicalExodus.Performance</AssemblyName>
+    <RootNamespace>MythicalExodus.Performance</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/MythicalExodus.Domain/MythicalExodus.Domain.csproj" />
+    <ProjectReference Include="../../src/MythicalExodus.Application/MythicalExodus.Application.csproj" />
+    <ProjectReference Include="../../src/MythicalExodus.Infrastructure/MythicalExodus.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
