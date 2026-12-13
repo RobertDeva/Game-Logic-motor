@@ -70,7 +70,8 @@ public sealed class CombatImpactResolutionCoordinator
         foreach (var component in request.Components)
         {
             var offensiveComponent = offensiveByKey[component.Definition.ComponentKey];
-            var componentPower = offensiveComponent.FinalPower;
+            // Physical execution quality is applied before affinity, armor, resistance and absorption.
+            var componentPower = offensiveComponent.FinalPower * request.ExecutionQualityMultiplier;
 
             if (component.IsContextualCounterattack)
             {
@@ -272,7 +273,8 @@ public sealed class CombatImpactResolutionCoordinator
             defenderBlockedPosturePressure,
             attackerBlockedPosturePressure,
             defenderImpactDebt,
-            attackerImpactDebt);
+            attackerImpactDebt,
+            request.Contacts);
 
         try
         {

@@ -27,6 +27,8 @@ public sealed class HeadlessCombatRuntime
     private readonly CombatActionInputRouter _actionInputs;
     private readonly CombatSpatialSimulation _spatialSimulation;
     private readonly CombatWeaponImpactLedger _weaponImpactLedger = new();
+    private readonly CombatContactRearmTracker _contactRearmTracker = new();
+    private readonly Dictionary<EntityId, CombatBodyCollisionMap> _bodyCollisionMaps = [];
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly IPlayerCharacterRepository _playerCharacters;
     private readonly ISoulWalletRepository _soulWallets;
@@ -149,6 +151,10 @@ public sealed class HeadlessCombatRuntime
     {
         ArgumentNullException.ThrowIfNull(definition);
         _combatantRegistration.Register(definition);
+        if (definition.BodyCollisionMap is { } bodyCollisionMap)
+            _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
+        else
+            _bodyCollisionMaps.Remove(definition.EntityId);
         _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
         _spatialSimulation.Register(new CombatantSpatialState(
             definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
@@ -162,6 +168,10 @@ public sealed class HeadlessCombatRuntime
     {
         ArgumentNullException.ThrowIfNull(definition);
         _combatantRegistration.AttachRestored(definition);
+        if (definition.BodyCollisionMap is { } bodyCollisionMap)
+            _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
+        else
+            _bodyCollisionMaps.Remove(definition.EntityId);
         _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
         _spatialSimulation.Register(new CombatantSpatialState(
             definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
@@ -364,6 +374,7 @@ public sealed class HeadlessCombatRuntime
             .Select(action => action.ActionInstanceId)
             .ToHashSet();
         _weaponImpactLedger.RemoveInactiveActions(activeActionIds);
+        _contactRearmTracker.RemoveInactiveActions(activeActionIds);
 
         return _stepCoordinator.ProcessCurrentInstant(() =>
         {
@@ -372,6 +383,10 @@ public sealed class HeadlessCombatRuntime
             {
                 var request = requests[index];
                 long? weaponActionInstanceId = null;
+                IReadOnlyList<CombatImpactContact>? detectedWeaponContacts = null;
+                decimal? weaponExecutionMultiplier = null;
+                IReadOnlyList<CombatContactPair>? weaponContactPairs = null;
+                IReadOnlyList<CombatNamedBodySeparation>? weaponContactSeparations = null;
                 if (scheduledActionInstanceIds is not null)
                 {
                     if (!_actionScheduler.IsRegistered(request.Attacker.EntityId) ||
@@ -460,6 +475,44 @@ public sealed class HeadlessCombatRuntime
                                     "The weapon request, pose track, and scheduled action must share the same attacker and action identity."));
                         }
 
+                        var expectedExecutionKind = request.AttackResponseDefinition.AttackClass switch
+                        {
+                            CombatAttackClass.Slash => CombatWeaponExecutionKind.Cut,
+                            CombatAttackClass.Thrust => CombatWeaponExecutionKind.Thrust,
+                            _ => (CombatWeaponExecutionKind?)null
+                        };
+                        if (expectedExecutionKind is { } requiredKind)
+                        {
+                            if (weaponRequest.ExecutionQuality is null)
+                            {
+                                return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                    new GameError(
+                                        "combat.runtime.weapon_execution_quality_missing",
+                                        "Slash and thrust impacts require authored orientation and measured relative-speed validation."));
+                            }
+                            if (!weaponRequest.ExecutionQuality.IsValid ||
+                                weaponRequest.ExecutionQuality.Kind != requiredKind)
+                            {
+                                var code = weaponRequest.ExecutionQuality.FailureCode ??
+                                           "combat.runtime.weapon_execution_quality_invalid";
+                                return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                    new GameError(code,
+                                        "The measured weapon execution does not satisfy the required cut or thrust constraints."));
+                            }
+                            weaponExecutionMultiplier = weaponRequest.ExecutionQuality.DamageMultiplier;
+                        }
+                        else if (weaponRequest.ExecutionQuality is { } suppliedQuality)
+                        {
+                            if (!suppliedQuality.IsValid)
+                            {
+                                return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                    new GameError(
+                                        suppliedQuality.FailureCode ?? "combat.runtime.weapon_execution_quality_invalid",
+                                        "The supplied weapon execution quality is invalid."));
+                            }
+                            weaponExecutionMultiplier = suppliedQuality.DamageMultiplier;
+                        }
+
                         if (_weaponImpactLedger.HasResolvedImpact(
                             action.ActionInstanceId, request.Defender.EntityId))
                         {
@@ -484,22 +537,95 @@ public sealed class HeadlessCombatRuntime
                                     "Exact authored weapon poses must exist for both ends of the current logical tick."));
                         }
 
-                        var contacts = CombatWeaponGeometryContactDetector.FindSweptContacts(
-                            action,
-                            weaponRequest.WeaponProfile,
-                            previousWeaponPose,
-                            weaponPose,
-                            _spatialSimulation.GetPreviousState(request.Attacker.EntityId),
-                            _spatialSimulation.GetState(request.Attacker.EntityId),
-                            weaponRequest.DefenderProfile,
-                            _spatialSimulation.GetPreviousState(request.Defender.EntityId),
-                            _spatialSimulation.GetState(request.Defender.EntityId));
-                        if (contacts.Count == 0)
+                        var previousAttackerState = _spatialSimulation.GetPreviousState(request.Attacker.EntityId);
+                        var currentAttackerState = _spatialSimulation.GetState(request.Attacker.EntityId);
+                        var previousDefenderState = _spatialSimulation.GetPreviousState(request.Defender.EntityId);
+                        var currentDefenderState = _spatialSimulation.GetState(request.Defender.EntityId);
+
+                        var defenderBodyMap = weaponRequest.DefenderBodyMap;
+                        if (defenderBodyMap is null)
+                            _bodyCollisionMaps.TryGetValue(request.Defender.EntityId, out defenderBodyMap);
+                        if (defenderBodyMap is not null)
                         {
-                            return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
-                                new GameError(
-                                    "combat.runtime.no_weapon_geometric_contact",
-                                    "No authored weapon component intersects the defender at the impact tick."));
+                            var previousSeparations = CombatNamedBodyContactDetector.FindCurrentSeparations(
+                                action, weaponRequest.WeaponProfile, previousWeaponPose,
+                                previousAttackerState, defenderBodyMap, previousDefenderState);
+                            foreach (var separation in previousSeparations.Where(item =>
+                                         item.SeparationDistanceMeters >= CombatContactRearmTracker.RequiredSeparationMeters))
+                            {
+                                _contactRearmTracker.ObserveSeparation(
+                                    new CombatContactPair(action.ActionInstanceId, request.Attacker.EntityId,
+                                        request.Defender.EntityId, separation.WeaponPartId, separation.DefenderZoneId),
+                                    separation.SeparationDistanceMeters);
+                            }
+
+                            var namedContacts = CombatNamedBodyContactDetector.FindSweptContacts(
+                                action,
+                                weaponRequest.WeaponProfile,
+                                previousWeaponPose,
+                                weaponPose,
+                                previousAttackerState,
+                                currentAttackerState,
+                                defenderBodyMap,
+                                previousDefenderState,
+                                currentDefenderState);
+                            weaponContactSeparations = CombatNamedBodyContactDetector.FindCurrentSeparations(
+                                action, weaponRequest.WeaponProfile, weaponPose,
+                                currentAttackerState, defenderBodyMap, currentDefenderState);
+
+                            if (namedContacts.Count == 0)
+                            {
+                                foreach (var separation in weaponContactSeparations.Where(item =>
+                                             item.SeparationDistanceMeters >= CombatContactRearmTracker.RequiredSeparationMeters))
+                                {
+                                    _contactRearmTracker.ObserveSeparation(
+                                        new CombatContactPair(action.ActionInstanceId, request.Attacker.EntityId,
+                                            request.Defender.EntityId, separation.WeaponPartId, separation.DefenderZoneId),
+                                        separation.SeparationDistanceMeters);
+                                }
+                                return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                    new GameError(
+                                        "combat.runtime.no_weapon_named_body_contact",
+                                        "No weapon component intersects an authored defender body zone during the current tick."));
+                            }
+
+                            weaponContactPairs = namedContacts.Select(contact => new CombatContactPair(
+                                action.ActionInstanceId, contact.AttackerId, contact.DefenderId,
+                                contact.WeaponPartId, contact.DefenderZoneId)).ToArray();
+                            if (weaponContactPairs.Any(pair => !_contactRearmTracker.IsArmed(pair)))
+                            {
+                                return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                    new GameError(
+                                        "combat.runtime.weapon_contact_not_rearmed",
+                                        "A persistent weapon/body contact must separate by at least 0.08 m before it can begin another contact."));
+                            }
+
+                            detectedWeaponContacts = namedContacts.Select(contact => new CombatImpactContact(
+                                contact.WeaponPartId,
+                                contact.DefenderZoneId,
+                                contact.Manifold.Point,
+                                contact.Manifold.Normal,
+                                contact.Manifold.PenetrationDepth)).ToArray();
+                        }
+                        else
+                        {
+                            var contacts = CombatWeaponGeometryContactDetector.FindSweptContacts(
+                                action,
+                                weaponRequest.WeaponProfile,
+                                previousWeaponPose,
+                                weaponPose,
+                                previousAttackerState,
+                                currentAttackerState,
+                                weaponRequest.DefenderProfile,
+                                previousDefenderState,
+                                currentDefenderState);
+                            if (contacts.Count == 0)
+                            {
+                                return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                    new GameError(
+                                        "combat.runtime.no_weapon_geometric_contact",
+                                        "No authored weapon component intersects the defender at the impact tick."));
+                            }
                         }
                     }
                 }
@@ -507,6 +633,10 @@ public sealed class HeadlessCombatRuntime
                 var currentRequest = request.WithCombatants(
                     RefreshContext(request.Attacker),
                     RefreshContext(request.Defender));
+                if (detectedWeaponContacts is not null)
+                    currentRequest = currentRequest.WithContacts(detectedWeaponContacts);
+                if (weaponExecutionMultiplier is { } qualityMultiplier)
+                    currentRequest = currentRequest.WithExecutionQualityMultiplier(qualityMultiplier);
 
                 if (defenderBlockIntents is not null &&
                     defenderBlockIntents[index] is { } blockIntent)
@@ -534,6 +664,27 @@ public sealed class HeadlessCombatRuntime
 
                 if (weaponActionInstanceId is { } resolvedWeaponActionId)
                     _weaponImpactLedger.RecordImpact(resolvedWeaponActionId, request.Defender.EntityId);
+
+                if (weaponContactPairs is not null)
+                {
+                    foreach (var pair in weaponContactPairs)
+                        _contactRearmTracker.TryBeginContact(pair);
+                    if (weaponContactSeparations is not null)
+                    {
+                        foreach (var separation in weaponContactSeparations.Where(item =>
+                                     item.SeparationDistanceMeters >= CombatContactRearmTracker.RequiredSeparationMeters))
+                        {
+                            _contactRearmTracker.ObserveSeparation(
+                                new CombatContactPair(
+                                    weaponContactPairs[0].ActionInstanceId,
+                                    request.Attacker.EntityId,
+                                    request.Defender.EntityId,
+                                    separation.WeaponPartId,
+                                    separation.DefenderZoneId),
+                                separation.SeparationDistanceMeters);
+                        }
+                    }
+                }
 
                 resolved.Add(result.Value);
             }

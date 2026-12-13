@@ -230,6 +230,8 @@ public sealed class CombatImpactResolutionRequest
     private readonly CombatAttackDamageComponent[] _components;
     private readonly IReadOnlyList<CombatAttackDamageComponent> _readOnlyComponents;
     private readonly IReadOnlyDictionary<DamageTypeId, DamageResistanceProfile> _resistanceProfiles;
+    private readonly CombatImpactContact[] _contacts;
+    private readonly IReadOnlyList<CombatImpactContact> _readOnlyContacts;
 
     public CombatImpactResolutionRequest(
         CombatantImpactContext attacker,
@@ -242,7 +244,9 @@ public sealed class CombatImpactResolutionRequest
         bool wasWithinPerfectWindow,
         decimal attackSignatureLog,
         ImpactResonanceParameters resonanceParameters,
-        Guid? impactId = null)
+        Guid? impactId = null,
+        decimal executionQualityMultiplier = 1m,
+        IEnumerable<CombatImpactContact>? contacts = null)
     {
         ArgumentNullException.ThrowIfNull(attacker);
         ArgumentNullException.ThrowIfNull(defender);
@@ -256,6 +260,8 @@ public sealed class CombatImpactResolutionRequest
         ArgumentNullException.ThrowIfNull(resistanceProfiles);
         ArgumentNullException.ThrowIfNull(attackResponseDefinition);
         ArgumentNullException.ThrowIfNull(resonanceParameters);
+        if (executionQualityMultiplier < 0m || executionQualityMultiplier > 1m)
+            throw new ArgumentOutOfRangeException(nameof(executionQualityMultiplier));
 
         if (actionCategory is CombatActionCategory.PlayerNormalAttack or CombatActionCategory.PlayerCombatArt &&
             attacker.Role != CombatantRole.Player)
@@ -269,6 +275,10 @@ public sealed class CombatImpactResolutionRequest
         _readOnlyComponents = Array.AsReadOnly(_components);
         _resistanceProfiles = new System.Collections.ObjectModel.ReadOnlyDictionary<DamageTypeId, DamageResistanceProfile>(
             new Dictionary<DamageTypeId, DamageResistanceProfile>(resistanceProfiles));
+        _contacts = contacts?.ToArray() ?? [];
+        if (_contacts.Any(contact => contact is null))
+            throw new ArgumentException("Impact contacts cannot contain null entries.", nameof(contacts));
+        _readOnlyContacts = Array.AsReadOnly(_contacts);
 
         Attacker = attacker;
         Defender = defender;
@@ -278,6 +288,7 @@ public sealed class CombatImpactResolutionRequest
         WasWithinPerfectWindow = wasWithinPerfectWindow;
         AttackSignatureLog = attackSignatureLog;
         ResonanceParameters = resonanceParameters;
+        ExecutionQualityMultiplier = executionQualityMultiplier;
         ImpactId = impactId ?? Guid.NewGuid();
         if (ImpactId == Guid.Empty)
             throw new ArgumentException("An impact requires a non-empty stable identifier.", nameof(impactId));
@@ -293,6 +304,9 @@ public sealed class CombatImpactResolutionRequest
     public bool WasWithinPerfectWindow { get; }
     public decimal AttackSignatureLog { get; }
     public ImpactResonanceParameters ResonanceParameters { get; }
+    /// <summary>Measured cut/thrust execution-quality multiplier applied before defense; defaults to one.</summary>
+    public decimal ExecutionQualityMultiplier { get; }
+    public IReadOnlyList<CombatImpactContact> Contacts => _readOnlyContacts;
     /// <summary>Stable identity retained when the same impact is retried.</summary>
     public Guid ImpactId { get; }
 
@@ -311,7 +325,43 @@ public sealed class CombatImpactResolutionRequest
             WasWithinPerfectWindow,
             AttackSignatureLog,
             ResonanceParameters,
-            ImpactId);
+            ImpactId,
+            ExecutionQualityMultiplier,
+            _contacts);
+
+    /// <summary>Creates the same impact with a validated physical execution-quality multiplier.</summary>
+    public CombatImpactResolutionRequest WithExecutionQualityMultiplier(decimal multiplier) =>
+        new(
+            Attacker,
+            Defender,
+            ActionCategory,
+            _components,
+            _resistanceProfiles,
+            AttackResponseDefinition,
+            DefenseResponse,
+            WasWithinPerfectWindow,
+            AttackSignatureLog,
+            ResonanceParameters,
+            ImpactId,
+            multiplier,
+            _contacts);
+
+    /// <summary>Creates the same impact with the actual contacts discovered by spatial detection.</summary>
+    public CombatImpactResolutionRequest WithContacts(IEnumerable<CombatImpactContact> contacts) =>
+        new(
+            Attacker,
+            Defender,
+            ActionCategory,
+            _components,
+            _resistanceProfiles,
+            AttackResponseDefinition,
+            DefenseResponse,
+            WasWithinPerfectWindow,
+            AttackSignatureLog,
+            ResonanceParameters,
+            ImpactId,
+            ExecutionQualityMultiplier,
+            contacts);
 
     /// <summary>Creates the same impact with a defense response resolved from the same-tick input intent.</summary>
     public CombatImpactResolutionRequest WithDefenseResponse(
@@ -328,7 +378,9 @@ public sealed class CombatImpactResolutionRequest
             wasWithinPerfectWindow,
             AttackSignatureLog,
             ResonanceParameters,
-            ImpactId);
+            ImpactId,
+            ExecutionQualityMultiplier,
+            _contacts);
 }
 
 /// <summary>Complete calculation and resource-application result for one impact.</summary>
@@ -336,6 +388,8 @@ public sealed class CombatImpactResolutionResult
 {
     private readonly EnergyAffinityResult[] _affinities;
     private readonly IReadOnlyList<EnergyAffinityResult> _readOnlyAffinities;
+    private readonly CombatImpactContact[] _contacts;
+    private readonly IReadOnlyList<CombatImpactContact> _readOnlyContacts;
 
     [JsonConstructor]
     public CombatImpactResolutionResult(
@@ -352,7 +406,8 @@ public sealed class CombatImpactResolutionResult
         decimal defenderBlockedPosturePressure,
         decimal attackerBlockedPosturePressure,
         decimal defenderImpactDebt,
-        decimal attackerImpactDebt)
+        decimal attackerImpactDebt,
+        IReadOnlyList<CombatImpactContact>? contacts = null)
         : this(
             offense,
             (IEnumerable<EnergyAffinityResult>)affinities,
@@ -367,7 +422,8 @@ public sealed class CombatImpactResolutionResult
             defenderBlockedPosturePressure,
             attackerBlockedPosturePressure,
             defenderImpactDebt,
-            attackerImpactDebt)
+            attackerImpactDebt,
+            contacts)
     {
     }
 
@@ -385,7 +441,8 @@ public sealed class CombatImpactResolutionResult
         decimal defenderBlockedPosturePressure,
         decimal attackerBlockedPosturePressure,
         decimal defenderImpactDebt,
-        decimal attackerImpactDebt)
+        decimal attackerImpactDebt,
+        IEnumerable<CombatImpactContact>? contacts = null)
     {
         ArgumentNullException.ThrowIfNull(offense);
         ArgumentNullException.ThrowIfNull(affinities);
@@ -398,6 +455,10 @@ public sealed class CombatImpactResolutionResult
 
         _affinities = affinities.ToArray();
         _readOnlyAffinities = Array.AsReadOnly(_affinities);
+        _contacts = contacts?.ToArray() ?? [];
+        if (_contacts.Any(contact => contact is null))
+            throw new ArgumentException("Impact contacts cannot contain null entries.", nameof(contacts));
+        _readOnlyContacts = Array.AsReadOnly(_contacts);
         Offense = offense;
         Defense = defense;
         Resonance = resonance;
@@ -411,6 +472,7 @@ public sealed class CombatImpactResolutionResult
         AttackerBlockedPosturePressure = attackerBlockedPosturePressure;
         DefenderImpactDebt = defenderImpactDebt;
         AttackerImpactDebt = attackerImpactDebt;
+        Contacts = _readOnlyContacts;
     }
 
     public OffensiveDamageCalculationResult Offense { get; }
@@ -427,4 +489,5 @@ public sealed class CombatImpactResolutionResult
     public decimal AttackerBlockedPosturePressure { get; }
     public decimal DefenderImpactDebt { get; }
     public decimal AttackerImpactDebt { get; }
+    public IReadOnlyList<CombatImpactContact> Contacts { get; }
 }

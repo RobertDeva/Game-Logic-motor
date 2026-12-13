@@ -11,7 +11,8 @@ public sealed record ScheduledCombatWeaponImpactRequest
         CombatWeaponCollisionProfile weaponProfile,
         CombatWeaponPoseTrack poseTrack,
         CombatCollisionProfile defenderProfile,
-        CombatBlockInputIntent? defenderBlockIntent = null)
+        CombatBlockInputIntent? defenderBlockIntent = null,
+        CombatWeaponExecutionQualityResult? executionQuality = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(actionInstanceId);
         ImpactRequest = impactRequest ?? throw new ArgumentNullException(nameof(impactRequest));
@@ -23,12 +24,36 @@ public sealed record ScheduledCombatWeaponImpactRequest
 
         ActionInstanceId = actionInstanceId;
         DefenderBlockIntent = defenderBlockIntent;
+        ExecutionQuality = executionQuality;
     }
 
     public long ActionInstanceId { get; }
+    public CombatBodyCollisionMap? DefenderBodyMap { get; private init; }
     public CombatImpactResolutionRequest ImpactRequest { get; }
     public CombatWeaponCollisionProfile WeaponProfile { get; }
     public CombatWeaponPoseTrack PoseTrack { get; }
     public CombatCollisionProfile DefenderProfile { get; }
     public CombatBlockInputIntent? DefenderBlockIntent { get; }
+    public CombatWeaponExecutionQualityResult? ExecutionQuality { get; }
+
+    public ScheduledCombatWeaponImpactRequest(
+        long actionInstanceId,
+        CombatImpactResolutionRequest impactRequest,
+        CombatWeaponCollisionProfile weaponProfile,
+        CombatWeaponPoseTrack poseTrack,
+        CombatBodyCollisionMap defenderBodyMap,
+        CombatBlockInputIntent? defenderBlockIntent = null,
+        CombatWeaponExecutionQualityResult? executionQuality = null)
+        : this(
+            actionInstanceId,
+            impactRequest,
+            weaponProfile,
+            poseTrack,
+            new CombatCollisionProfile([]),
+            defenderBlockIntent,
+            executionQuality)
+    {
+        DefenderBodyMap = defenderBodyMap ?? throw new ArgumentNullException(nameof(defenderBodyMap));
+    }
+
 }

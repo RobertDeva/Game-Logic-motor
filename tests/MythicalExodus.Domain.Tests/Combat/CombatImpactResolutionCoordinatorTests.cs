@@ -120,6 +120,54 @@ public sealed class CombatImpactResolutionCoordinatorTests
     }
 
 
+
+    [Fact]
+    public void Execution_quality_multiplier_is_applied_before_defensive_calculation()
+    {
+        var attacker = CreateCombatant("player", CombatantRole.Player);
+        var defender = CreateCombatant("enemy", CombatantRole.Enemy);
+        var physical = new DamageTypeId("physical");
+        var request = new CombatImpactResolutionRequest(
+            attacker,
+            defender,
+            CombatActionCategory.PlayerNormalAttack,
+            [new CombatAttackDamageComponent(physical, Component("blade", 100m), isPhysical: true)],
+            new Dictionary<DamageTypeId, DamageResistanceProfile> { [physical] = Profile(physical) },
+            new CombatAttackResponseDefinition(CombatAttackClass.Slash, true, true),
+            CombatDefenseResponse.None,
+            false,
+            0m,
+            ResonanceParameters).WithExecutionQualityMultiplier(0.65m);
+
+        var result = CreateCoordinator().Resolve(request);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(65m, result.Value.DamageBeforeActionCap);
+        Assert.Equal(65m, result.Value.DamageAfterActionCap);
+    }
+
+    [Fact]
+    public void Execution_quality_multiplier_rejects_values_outside_zero_to_one()
+    {
+        var attacker = CreateCombatant("player", CombatantRole.Player);
+        var defender = CreateCombatant("enemy", CombatantRole.Enemy);
+        var physical = new DamageTypeId("physical");
+        var request = new CombatImpactResolutionRequest(
+            attacker,
+            defender,
+            CombatActionCategory.PlayerNormalAttack,
+            [new CombatAttackDamageComponent(physical, Component("blade", 100m), isPhysical: true)],
+            new Dictionary<DamageTypeId, DamageResistanceProfile> { [physical] = Profile(physical) },
+            new CombatAttackResponseDefinition(CombatAttackClass.Slash, true, true),
+            CombatDefenseResponse.None,
+            false,
+            0m,
+            ResonanceParameters);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => request.WithExecutionQualityMultiplier(1.01m));
+        Assert.Throws<ArgumentOutOfRangeException>(() => request.WithExecutionQualityMultiplier(-0.01m));
+    }
+
     [Fact]
     public void Vitality_to_posture_conversion_uses_only_damage_actually_applied_when_remaining_vitality_is_lower()
     {
