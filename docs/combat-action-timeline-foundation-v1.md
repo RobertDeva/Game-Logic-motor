@@ -1,6 +1,6 @@
 # Fundamento temporal de acciones de combate — v1
 
-**Estado:** modelo de línea temporal de una acción implementado en el dominio; integración con el scheduler de encuentro y con el host headless pendiente.
+**Estado:** modelo de línea temporal implementado en Domain e integrado con el scheduler de encuentro y el host headless mediante PR #39/#41. La integración de entradas, movimiento y geometría sigue pendiente.
 **Frecuencia de Mythical Exodus:** 60 ticks lógicos por segundo.
 **Primera fuente de contenido:** catálogo de espada larga v3.0.
 
@@ -51,19 +51,24 @@ No se infieren ventanas universales ni se permite cancelar durante Recovery. Las
 - El avance temporal es monotónico.
 - Una acción cancelada no puede seguir avanzando.
 - El modelo no aplica movimiento, daño, presión de Postura, consumo de energía ni efectos.
-- La detección de contacto y el scheduler que coordina a varios combatientes son capas posteriores.
+- La detección de contacto y la generación de candidatos geométricos siguen siendo capas posteriores. El scheduler que coordina a varios combatientes ya está integrado.
 
 ## Cobertura de pruebas
 
 Las pruebas cubren transición Startup/Active/Recovery/Completed, múltiples ventanas activas y huecos entre ellas, apertura de hitbox independiente de la fase, cancelación solo en ventanas explícitas, rechazo de cancelación en Recovery, avance monotónico y adaptación de perfiles de arma.
 
-## Siguiente integración
+## Integraciones completadas y pendientes
 
-1. Incorporar estas ejecuciones a un scheduler por combatiente y por encuentro.
-2. Definir las reglas de concurrencia compartidas de COMBAT-003/005 sin reducirlas a una única acción por personaje.
-3. Conectar la entrada `Block` ya implementada con la fase lógica de su acción en el tick del impacto.
-4. Coordinar el lote de impactos con `CombatImpactResolutionCoordinator` y mantener su atomicidad por impacto.
-5. Incorporar dos instancias de Player al runtime headless para validar ataques, defensas y resultados simétricos.
-6. Añadir después movimiento raíz y consultas geométricas barridas, sin usar i-frames.
+Completado:
+1. Integración de ejecuciones temporales con el scheduler por combatiente y encuentro.
+2. Reglas de concurrencia, cola y cancelación del scheduler conforme a perfiles y ventanas explícitas.
+3. Integración del scheduler con el reloj común del host headless y pruebas con dos instancias reales de `PlayerCharacter`.
+4. Validación de impactos programados contra la propiedad de la acción, el rol/categoría y la ventana activa de hitbox.
 
-Este documento describe únicamente el fundamento temporal de una acción. No afirma que el scheduler completo, la concurrencia, el movimiento ni las colisiones estén implementados.
+Pendiente:
+1. Conectar entradas de ataque y la unidad `Block` al scheduler y al flujo de resolución de impacto.
+2. Generar candidatos de impacto mediante geometría real; la validación actual es temporal, no espacial.
+3. Añadir movimiento raíz, posiciones/orientaciones autoritativas y consultas geométricas barridas, sin i-frames.
+4. Ejecutar escenarios integrales de combate entre dos personajes.
+
+Este documento describe el fundamento temporal de una acción. La integración temporal y el scheduler están implementados; el movimiento, las colisiones y el ciclo completo de combate no lo están.
