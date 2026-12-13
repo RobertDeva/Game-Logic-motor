@@ -82,18 +82,27 @@ public sealed class CombatWeaponCollisionProfile
 {
     private readonly CombatWeaponCollisionPart[] _parts;
 
-    public CombatWeaponCollisionProfile(IEnumerable<CombatWeaponCollisionPart> parts)
+    public CombatWeaponCollisionProfile(
+        IEnumerable<CombatWeaponCollisionPart> parts,
+        int substepsPerTick,
+        decimal substepThresholdMeters)
     {
         ArgumentNullException.ThrowIfNull(parts);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(substepsPerTick);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(substepThresholdMeters);
         _parts = parts.ToArray();
         if (_parts.Any(part => part is null))
             throw new ArgumentException("Weapon collision profiles cannot contain null parts.", nameof(parts));
         if (_parts.Select(part => part.Id).Distinct(StringComparer.Ordinal).Count() != _parts.Length)
             throw new ArgumentException("Weapon collision part IDs must be unique.", nameof(parts));
         Parts = Array.AsReadOnly(_parts);
+        SubstepsPerTick = substepsPerTick;
+        SubstepThresholdMeters = substepThresholdMeters;
     }
 
     public IReadOnlyList<CombatWeaponCollisionPart> Parts { get; }
+    public int SubstepsPerTick { get; }
+    public decimal SubstepThresholdMeters { get; }
 
     /// <summary>Local origin is guard center; blade extends +Z and grip extends -Z.</summary>
     public static CombatWeaponCollisionProfile FromGeometry(WeaponGeometryDefinition geometry)
@@ -110,7 +119,7 @@ public sealed class CombatWeaponCollisionProfile
                 new CombatVector3(halfGuardWidth, 0m, 0m), geometry.GuardRadius)),
             new CombatWeaponCollisionPart("pommel", new CombatLocalSphere(
                 new CombatVector3(0m, 0m, -geometry.GripLength), geometry.PommelRadius))
-        ]);
+        ], geometry.SubstepsPerTick, geometry.SubstepThresholdMeters);
     }
 
     public IReadOnlyList<ICombatCollisionShape> ToWorldShapes(

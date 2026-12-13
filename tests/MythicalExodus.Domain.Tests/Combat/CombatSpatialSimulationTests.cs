@@ -36,6 +36,7 @@ public sealed class CombatSpatialSimulationTests
 
         Assert.Equal(new CombatVector3(1m, 0m, 0m), simulation.GetState(id).Position);
         Assert.Equal(new CombatVector3(1m, 0m, 0m), simulation.GetState(id).VelocityPerTick);
+        Assert.Equal(new CombatVector3(0m, 0m, 0m), simulation.GetPreviousState(id).Position);
 
         simulation.AdvanceOneTick(2, [
             new CombatScheduledActionSnapshot(1, id, CombatScheduledActionKind.Offensive,

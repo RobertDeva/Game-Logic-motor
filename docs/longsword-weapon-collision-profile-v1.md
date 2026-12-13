@@ -32,9 +32,11 @@ La empuñadura no tiene volumen de colisión porque el documento no define su ra
 
 ## Pose temporal exacta
 
-`CombatWeaponPoseTrack` contiene muestras discretas, explícitas y ordenadas por tick transcurrido, vinculadas a un `ActionId`. Solo se acepta una muestra exacta: no hay interpolación, extrapolación ni pose por defecto. Los ticks sin muestra no generan contacto.
+`CombatWeaponPoseTrack` contiene muestras discretas, explícitas y ordenadas por tick transcurrido, vinculadas a un `ActionId`. Se requieren muestras exactas para ambos extremos del tick: no hay interpolación ni extrapolación de keyframes ni pose por defecto. Los ticks sin cualquiera de las muestras no generan contacto.
 
-`AdvanceAndProcessWeaponGeometryScheduled` avanza primero reloj, movimiento raíz y scheduler; valida la identidad de acción; busca la pose del tick resultante; la transforma con el estado espacial actual del portador; y detecta el contacto antes de invocar el coordinador central. Una muestra ausente o una geometría sin intersección hace fallar la solicitud de forma cerrada. La defensa opcional sigue pasando por el mismo resolvedor de Bloqueo.
+`AdvanceAndProcessWeaponGeometryScheduled` avanza primero reloj, movimiento raíz y scheduler; valida la identidad de acción; busca las poses exactas de ambos extremos del tick; transforma cada pose con el snapshot espacial correspondiente del portador y del objetivo; y detecta el barrido antes de invocar el coordinador central. Una muestra ausente o una geometría sin intersección hace fallar la solicitud de forma cerrada. La defensa opcional sigue pasando por el mismo resolvedor de Bloqueo.
+
+La geometría carga del JSON `substepsPerTick = 4` y `substepThresholdMeters = 0.08`. Si cualquier punto de las formas del arma se desplaza más de 0,08 m entre snapshots, el detector evalúa cuatro subintervalos deterministas, interpolando los extremos geométricos entre las dos poses ya authored. Los snapshots espaciales anterior y actual se conservan por tick; un `SetState` externo reinicia la referencia anterior para no convertir teletransportes en barridos.
 
 ## Límite de datos de movimiento
 
@@ -46,7 +48,7 @@ Hasta que se autoricen trayectorias exactas, el contenido no puede producir impa
 
 - Radio o forma de la empuñadura.
 - Keyframes tridimensionales para los 32 movimientos.
-- Interpolación angular, barrido de cápsulas móviles o subpasos de hoja.
+- Interpolación angular continua o barrido matemáticamente exacto de cápsulas móviles; el barrido implementado es una aproximación determinista por subpasos.
 - Clasificación de corte por filo, ángulo o velocidad.
 - Colisiones de entorno, obstáculos o contacto arma-contra-arma.
 - Cambio alguno a daño, postura, bloqueo o COMBAT-002.
