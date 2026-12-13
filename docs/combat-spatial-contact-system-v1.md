@@ -42,7 +42,8 @@ For sphere/capsule pairs, CombatContactManifoldCalculator returns:
 - normal from the first shape toward the second (nullable when coincident centerlines make it geometrically undefined),
 - penetration depth,
 - centerline distance,
-- measured non-overlap surface separation.
+- measured non-overlap surface separation,
+- normalized time fraction of first contact within the swept tick.
 
 CombatNamedBodyContactDetector derives the same material point on the weapon and body zone from the manifold's segment parameters, transforms those local points through the exact previous/current poses and spatial snapshots, and computes their relative velocity in metres per second. This captures actor translation and authored weapon/body rotation between the exact samples. CombatContactKinematicsCalculator then projects that relative velocity onto the contact normal to calculate closing speed. Both values are carried into CombatImpactContact. No actor-center velocity is substituted for rotational point velocity.
 
@@ -63,11 +64,11 @@ The validator currently consumes explicit orientation vectors and measured relat
 
 ## Weapon-to-weapon contact
 
-CombatWeaponToWeaponContactDetector evaluates the complete geometries of both weapons over exact previous/current poses. It returns the actual contacting parts, contact manifold, and relative point kinematics. When the contacting part is the blade capsule, its manifold segment parameter classifies the contact along the blade: strong 0–35% from the guard, middle 35–70%, and weak 70–100%. These are contact-location categories only; no force, damage, or automatic-deflection multiplier is invented. The detector is not yet connected to runtime clash resolution.
+CombatWeaponToWeaponContactDetector evaluates the complete geometries of both weapons over exact previous/current poses. It returns the actual contacting parts, contact manifold, relative point kinematics, and normalized first-contact time within the tick. When the contacting part is the blade capsule, its manifold segment parameter classifies the contact along the blade: strong 0–35% from the guard, middle 35–70%, and weak 70–100%. These are contact-location categories only; no force, damage, or automatic-deflection multiplier is invented. The detector is not yet connected to runtime clash resolution.
 
 ## Contact data in impact results
 
-For named body maps, the headless runtime passes every actual swept contact's weapon-part ID, defender-zone ID, point, normal, and penetration depth into the impact request. The central resolver preserves that evidence in CombatImpactResolutionResult. Zone-specific damage, armor, or vulnerability multipliers are intentionally not invented; those require separately approved combat rules and content.
+For named body maps, the headless runtime passes every actual swept contact's weapon-part ID, defender-zone ID, point, normal, and penetration depth into the impact request. The central resolver preserves that evidence, including normalized contact time and point kinematics, in CombatImpactResolutionResult. Zone-specific damage, armor, or vulnerability multipliers are intentionally not invented; those require separately approved combat rules and content.
 
 ## Explicit remaining work before phase 3 can be certified complete
 
