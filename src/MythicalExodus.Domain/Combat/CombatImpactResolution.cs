@@ -312,6 +312,23 @@ public sealed class CombatImpactResolutionRequest
             AttackSignatureLog,
             ResonanceParameters,
             ImpactId);
+
+    /// <summary>Creates the same impact with a defense response resolved from the same-tick input intent.</summary>
+    public CombatImpactResolutionRequest WithDefenseResponse(
+        CombatDefenseResponse defenseResponse,
+        bool wasWithinPerfectWindow) =>
+        new(
+            Attacker,
+            Defender,
+            ActionCategory,
+            _components,
+            _resistanceProfiles,
+            AttackResponseDefinition,
+            defenseResponse,
+            wasWithinPerfectWindow,
+            AttackSignatureLog,
+            ResonanceParameters,
+            ImpactId);
 }
 
 /// <summary>Complete calculation and resource-application result for one impact.</summary>
