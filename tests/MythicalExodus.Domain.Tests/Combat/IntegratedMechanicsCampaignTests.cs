@@ -190,7 +190,14 @@ public sealed class IntegratedMechanicsCampaignTests
             runtime.PlayerCharacters.Save(attacker);
             runtime.PlayerCharacters.Save(defender);
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(attacker, 100m, 2m));
-            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(defender, 100m, 2m));
+            runtime.RegisterCombatant(new CombatantDefinition(
+                defender.Id,
+                CombatantRole.Player,
+                defender.Attributes,
+                impactDebtCapacity: 100m,
+                impactDebtDecayTimeSeconds: 2m,
+                vitalityBarMaximums: [1_000_000m],
+                maximumPosture: 1_000m));
 
             var initialDefender = runtime.CreateImpactContext(defender.Id).Value;
             const int impactCount = 32;
@@ -261,7 +268,7 @@ public sealed class IntegratedMechanicsCampaignTests
             [
                 new CombatAttackDamageComponent(
                     physical,
-                    new OffensiveDamageComponentDefinition("stress-strike", 1m, []),
+                    new OffensiveDamageComponentDefinition("stress-strike", 10_000m, []),
                     isPhysical: true)
             ],
             new Dictionary<DamageTypeId, DamageResistanceProfile>
