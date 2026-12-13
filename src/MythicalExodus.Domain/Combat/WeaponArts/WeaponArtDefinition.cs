@@ -49,14 +49,12 @@ public sealed record WeaponArtMovement
         decimal vitalityDamage,
         decimal posturePressure,
         int recoveryMilliseconds,
-        string collisionProfile,
         string notes)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(category);
         ArgumentException.ThrowIfNullOrWhiteSpace(provenance);
-        ArgumentException.ThrowIfNullOrWhiteSpace(collisionProfile);
         ArgumentNullException.ThrowIfNull(startStates);
         ArgumentNullException.ThrowIfNull(activeWindows);
         ArgumentNullException.ThrowIfNull(targetSectors);
@@ -95,7 +93,6 @@ public sealed record WeaponArtMovement
         PosturePressure = posturePressure;
         RecoveryMilliseconds = recoveryMilliseconds;
         RecoveryTicks = (int)Math.Round(recoveryMilliseconds * 60m / 1000m, MidpointRounding.AwayFromZero);
-        CollisionProfile = collisionProfile.Trim();
         Notes = notes.Trim();
     }
 
@@ -114,7 +111,6 @@ public sealed record WeaponArtMovement
     public decimal PosturePressure { get; }
     public int RecoveryMilliseconds { get; }
     public int RecoveryTicks { get; }
-    public string CollisionProfile { get; }
     public string Notes { get; }
 
     private static string Required(string value, string parameterName)
