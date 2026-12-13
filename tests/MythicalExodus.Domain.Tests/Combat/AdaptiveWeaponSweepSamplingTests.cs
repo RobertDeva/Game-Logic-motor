@@ -46,6 +46,38 @@ public sealed class AdaptiveWeaponSweepSamplingTests
     }
 
     [Fact]
+    public void Weapon_to_body_sweep_samples_fast_defender_motion_against_stationary_weapon()
+    {
+        var attackerId = EntityId.New();
+        var defenderId = EntityId.New();
+        var action = CreateActiveAttack(attackerId, 72);
+        var weapon = new CombatWeaponCollisionProfile([
+            new CombatWeaponCollisionPart("blade", new CombatLocalCapsule(
+                CombatVector3.Zero, new CombatVector3(0m, 0m, 1m), 0.02m))
+        ], 4, 0.08m);
+        var body = new CombatCollisionProfile([
+            new CombatLocalSphere(CombatVector3.Zero, 0.02m)
+        ]);
+        var attacker = State(attackerId, CombatVector3.Zero);
+        var previousDefender = State(defenderId, new CombatVector3(-1m, 0m, 0.5m));
+        var currentDefender = State(defenderId, new CombatVector3(1m, 0m, 0.5m));
+
+        Assert.Empty(CombatWeaponGeometryContactDetector.FindContacts(
+            action, weapon, IdentityPose, attacker, body, previousDefender));
+        Assert.Empty(CombatWeaponGeometryContactDetector.FindContacts(
+            action, weapon, IdentityPose, attacker, body, currentDefender));
+
+        var contact = Assert.Single(CombatWeaponGeometryContactDetector.FindSweptContacts(
+            action, weapon, IdentityPose, IdentityPose,
+            attacker, attacker, body, previousDefender, currentDefender));
+
+        Assert.Equal("blade", contact.WeaponPartId);
+        Assert.Equal(attackerId, contact.AttackerId);
+        Assert.Equal(defenderId, contact.DefenderId);
+        Assert.Equal(72, contact.ActionInstanceId);
+    }
+
+    [Fact]
     public void Weapon_clash_sweep_finds_contact_between_legacy_fixed_samples()
     {
         var firstId = EntityId.New();
