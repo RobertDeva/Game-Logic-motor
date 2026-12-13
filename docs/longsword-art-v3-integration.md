@@ -6,7 +6,7 @@
 
 La fuente normativa es *Arte_Espada_Larga_Mythical_Exodus_Definitivo_v3.pdf*, versión 3.0, 13 de diciembre de 2026. El contenido se representa en `content/weapon-arts/longsword.v1.json`; el lector valida el esquema y crea definiciones inmutables de dominio.
 
-La disciplina pertenece al **Espadachín Mágico**. Se incluyen seis guardias, 31 perfiles cuantificados, siete técnicas originales, siete perfiles de locomoción, geometría de referencia y reglas de transición. La media espada queda excluida de esta versión.
+La disciplina pertenece al **Espadachín Mágico**. Se incluyen seis guardias, 32 perfiles cuantificados, siete técnicas originales, siete perfiles de locomoción, geometría de referencia y reglas de transición. La media espada queda excluida de esta versión.
 
 ## Contrato lógico registrado
 
