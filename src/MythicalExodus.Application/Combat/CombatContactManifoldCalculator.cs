@@ -11,7 +11,11 @@ public sealed record CombatContactManifold(
     CombatVector3 Point,
     CombatVector3? Normal,
     decimal PenetrationDepth,
-    decimal CenterlineDistance);
+    decimal CenterlineDistance)
+{
+    /// <summary>Non-overlap gap between the two volume surfaces, zero while touching or penetrating.</summary>
+    public decimal SeparationDistanceMeters { get; init; }
+}
 
 /// <summary>
 /// Calculates a deterministic contact point, normal and penetration from the
@@ -41,7 +45,10 @@ public static class CombatContactManifoldCalculator
             point,
             normal,
             Math.Max(0m, radiusA + radiusB - distance),
-            distance);
+            distance)
+        {
+            SeparationDistanceMeters = Math.Max(0m, distance - radiusA - radiusB)
+        };
     }
 
     private static (CombatVector3 Start, CombatVector3 End, decimal Radius) Segment(
