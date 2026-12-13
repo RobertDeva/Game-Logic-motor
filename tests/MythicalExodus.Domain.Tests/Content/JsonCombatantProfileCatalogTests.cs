@@ -1,4 +1,5 @@
 using MythicalExodus.Application.Content;
+using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Infrastructure.Content;
@@ -65,6 +66,66 @@ public sealed class JsonCombatantProfileCatalogTests
         {
             DeleteDirectory(directory);
         }
+    }
+
+
+    [Fact]
+    public void Load_restores_authored_named_body_collision_zones()
+    {
+        var directory = CreateTemporaryDirectory();
+        try
+        {
+            var path = Path.Combine(directory, "combatants.json");
+            File.WriteAllText(path, """
+            {
+              "schemaVersion": 1,
+              "profiles": [{
+                "id": "enemy.guard",
+                "version": 1,
+                "role": "enemy",
+                "attributes": { "vitality": 10, "strength": 10, "agility": 10, "endurance": 10, "willpower": 10, "rupture": 10, "dexterity": 10, "harmony": 10 },
+                "impactDebtCapacity": 100,
+                "impactDebtDecayTimeSeconds": 2,
+                "bodyCollisionZones": [
+                  { "id": "torso", "shape": "sphere", "radius": 0.35, "centerX": 0, "centerY": 1.1, "centerZ": 0 },
+                  { "id": "left-forearm", "shape": "capsule", "radius": 0.08, "startX": -0.3, "startY": 0.8, "startZ": 0, "endX": -0.5, "endY": 0.5, "endZ": 0 }
+                ]
+              }]
+            }
+            """);
+
+            var definition = new JsonCombatantProfileCatalog(path)
+                .GetRequired(new ContentId("enemy.guard"))
+                .CreateDefinition(EntityId.New());
+
+            var zones = Assert.IsType<CombatBodyCollisionMap>(definition.BodyCollisionMap);
+            Assert.Equal(new[] { "torso", "left-forearm" }, zones.Zones.Select(zone => zone.Id));
+            Assert.IsType<CombatLocalSphere>(zones.Zones[0].Shape);
+            Assert.IsType<CombatLocalCapsule>(zones.Zones[1].Shape);
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
+    [Fact]
+    public void Load_rejects_incomplete_authored_body_zone_geometry()
+    {
+        AssertInvalidDocument("""
+        {
+          "schemaVersion": 1,
+          "profiles": [{
+            "id": "enemy.invalid-zone",
+            "version": 1,
+            "role": "enemy",
+            "attributes": { "vitality": 1, "strength": 1, "agility": 1, "endurance": 1, "willpower": 1, "rupture": 1, "dexterity": 1, "harmony": 1 },
+            "impactDebtCapacity": 1,
+            "impactDebtDecayTimeSeconds": 1,
+            "bodyCollisionZones": [{ "id": "torso", "shape": "sphere", "radius": 0.2 }]
+          }]
+        }
+        """);
     }
 
     [Fact]
