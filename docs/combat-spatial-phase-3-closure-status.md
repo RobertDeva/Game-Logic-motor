@@ -51,7 +51,7 @@ Esta rama puede corregir integración, validación, documentación y pruebas que
 
 ## Addendum de corrección — 13 de diciembre de 2026
 
-El barrido arma-cuerpo ahora calcula el presupuesto de subdivisiones considerando también el movimiento del defensor. Antes, un arma inmóvil frente a un defensor que cruzara rápidamente su volumen podía evaluarse solo en los extremos del tick y perder el contacto intermedio. La prueba `Weapon_to_body_sweep_samples_fast_defender_motion_against_stationary_weapon` cubre ese caso y confirma que los extremos por separado no intersectan, mientras que el barrido sí detecta el contacto. El cambio conserva la aritmética decimal y el límite explícito de 256 subdivisiones.
+Los barridos arma-cuerpo (incluida la ruta de zonas anatómicas nombradas) ahora calculan el presupuesto de subdivisiones considerando también el movimiento del defensor. Antes, un arma inmóvil frente a un defensor que cruzara rápidamente su volumen podía evaluarse solo en los extremos del tick y perder el contacto intermedio. Las pruebas `Weapon_to_body_sweep_samples_fast_defender_motion_against_stationary_weapon` y `Named_body_sweep_samples_fast_defender_motion_against_stationary_weapon` cubren tanto la ruta geométrica genérica como la ruta de zonas anatómicas nombradas y confirma que los extremos por separado no intersectan, mientras que el barrido sí detecta el contacto. El cambio conserva la aritmética decimal y el límite explícito de 256 subdivisiones.
 
 
 ## Addendum de persistencia — 13 de diciembre de 2026
