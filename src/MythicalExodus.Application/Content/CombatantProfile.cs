@@ -25,7 +25,8 @@ public sealed class CombatantProfile
         decimal? maximumPosture = null,
         bool hasShield = false,
         decimal equipmentAbsorptionLog = 0m,
-        decimal guardAlignmentLog = 0m)
+        decimal guardAlignmentLog = 0m,
+        CombatBodyCollisionMap? bodyCollisionMap = null)
     {
         if (!id.IsValid)
             throw new ArgumentException("A valid content identifier is required.", nameof(id));
@@ -56,6 +57,7 @@ public sealed class CombatantProfile
         HasShield = hasShield;
         EquipmentAbsorptionLog = equipmentAbsorptionLog;
         GuardAlignmentLog = guardAlignmentLog;
+        BodyCollisionMap = bodyCollisionMap;
     }
 
     public ContentId Id { get; }
@@ -69,6 +71,7 @@ public sealed class CombatantProfile
     public bool HasShield { get; }
     public decimal EquipmentAbsorptionLog { get; }
     public decimal GuardAlignmentLog { get; }
+    public CombatBodyCollisionMap? BodyCollisionMap { get; }
 
     public CombatantDefinition CreateDefinition(EntityId entityId) =>
         new(
@@ -81,5 +84,6 @@ public sealed class CombatantProfile
             MaximumPosture,
             HasShield,
             EquipmentAbsorptionLog,
-            GuardAlignmentLog);
+            GuardAlignmentLog,
+            bodyCollisionMap: BodyCollisionMap);
 }
