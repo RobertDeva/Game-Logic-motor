@@ -79,7 +79,7 @@ public sealed class CombatActionInputRouterTests
             player,
             new CombatBlockInputFrame(PressedThisTick: false, IsHeld: false),
             perfectWindow: null,
-            timeline);
+            blockTimeline: timeline);
 
         Assert.False(released.Intent.StartActionRequested);
         Assert.False(released.Intent.IsHeld);
@@ -97,7 +97,7 @@ public sealed class CombatActionInputRouterTests
             player,
             new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
             perfectWindow: null,
-            NonContactTimeline("player.block"),
+            blockTimeline: NonContactTimeline("player.block"),
             new CombatActionConcurrencyProfile(IsAirCompatible: true));
 
         Assert.Equal(CombatActionScheduleStatus.StartedConcurrently, block.ScheduleReceipt!.Status);
