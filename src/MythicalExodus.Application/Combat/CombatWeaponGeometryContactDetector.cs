@@ -107,6 +107,13 @@ public static class CombatWeaponGeometryContactDetector
                 maximumPointDisplacementSquared,
                 MaximumEndpointDisplacementSquared(previousWeaponShapes[index], currentWeaponShapes[index]));
 
+        // A moving defender can cross a stationary weapon between endpoint samples.
+        // Bound relative motion by considering both sides of every candidate pair.
+        for (var index = 0; index < previousTargetShapes.Count; index++)
+            maximumPointDisplacementSquared = Math.Max(
+                maximumPointDisplacementSquared,
+                MaximumEndpointDisplacementSquared(previousTargetShapes[index], currentTargetShapes[index]));
+
         var substeps = CalculateSubsteps(
             maximumPointDisplacementSquared,
             weaponProfile.SubstepThresholdMeters,
