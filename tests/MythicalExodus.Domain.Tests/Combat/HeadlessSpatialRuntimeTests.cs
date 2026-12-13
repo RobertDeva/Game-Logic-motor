@@ -80,6 +80,8 @@ public sealed class HeadlessSpatialRuntimeTests
             var contact = Assert.Single(resolved.Contacts);
             Assert.Equal("blade", contact.WeaponPartId);
             Assert.Equal("torso", contact.DefenderZoneId);
+            Assert.Equal(CombatVector3.Zero, contact.RelativeVelocity);
+            Assert.Equal(0m, contact.ClosingSpeedMetersPerSecond);
         }
         finally
         {
