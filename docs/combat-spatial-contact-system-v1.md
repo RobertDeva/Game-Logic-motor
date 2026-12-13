@@ -64,7 +64,7 @@ The validator currently consumes explicit orientation vectors and measured relat
 
 ## Weapon-to-weapon contact
 
-CombatWeaponToWeaponContactDetector evaluates the complete geometries of both weapons over exact previous/current poses. It returns the actual contacting parts, contact manifold, relative point kinematics, and normalized first-contact time within the tick. When the contacting part is the blade capsule, its manifold segment parameter classifies the contact along the blade: strong 0–35% from the guard, middle 35–70%, and weak 70–100%. These are contact-location categories only; no force, damage, or automatic-deflection multiplier is invented. The detector is not yet connected to runtime clash resolution.
+CombatWeaponToWeaponContactDetector evaluates the complete geometries of both weapons over exact previous/current poses. It returns the actual contacting parts, contact manifold, relative point kinematics, and normalized first-contact time within the tick. When the contacting part is the blade capsule, its manifold segment parameter classifies the contact along the blade: strong 0–35% from the guard, middle 35–70%, and weak 70–100%. These are contact-location categories only; no force, damage, or automatic-deflection multiplier is invented. The detector is not yet connected to runtime clash resolution. The first-contact time fraction is retained so a future resolver can compare clash timing with body-contact timing.
 
 ## Contact data in impact results
 
