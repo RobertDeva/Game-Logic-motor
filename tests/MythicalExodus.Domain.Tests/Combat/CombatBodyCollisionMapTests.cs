@@ -65,9 +65,11 @@ public sealed class CombatBodyCollisionMapTests
         spatialMap.Register(distant, map, State(distant, 10m));
 
         var candidate = Assert.Single(spatialMap.FindPotentialContacts());
-        var expected = new[] { first, second }.OrderBy(id => id.ToString(), StringComparer.Ordinal).ToArray();
-        Assert.Equal(expected[0], candidate.First);
-        Assert.Equal(expected[1], candidate.Second);
+        var actual = new[] { candidate.First, candidate.Second }
+            .OrderBy(id => id.ToString(), StringComparer.Ordinal).ToArray();
+        var expected = new[] { first, second }
+            .OrderBy(id => id.ToString(), StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected, actual);
         Assert.True(spatialMap.Remove(distant));
         Assert.Equal(2, spatialMap.Count);
     }
@@ -91,8 +93,13 @@ public sealed class CombatBodyCollisionMapTests
 
         var candidates = spatialMap.FindPotentialContacts();
         var candidate = Assert.Single(candidates);
-        Assert.Equal(new[] { first, second }.OrderBy(id => id.ToString(), StringComparer.Ordinal),
-            new[] { candidate.First, candidate.Second });
+        var actual = new[] { candidate.First, candidate.Second }
+            .OrderBy(id => id.ToString(), StringComparer.Ordinal)
+            .ToArray();
+        var expected = new[] { first, second }
+            .OrderBy(id => id.ToString(), StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(expected, actual);
 
         spatialMap.Register(fourth, emptyBody, State(fourth, 0m));
         Assert.Equal(candidates, spatialMap.FindPotentialContacts());
