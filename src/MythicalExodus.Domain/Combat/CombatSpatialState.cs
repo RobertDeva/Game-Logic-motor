@@ -16,7 +16,7 @@ public readonly record struct CombatVector3(decimal X, decimal Y, decimal Z)
 /// Quantized planar facing represented as a unit vector instead of an angle.
 /// This avoids platform-dependent trigonometric calculations in authoritative movement.
 /// </summary>
-public readonly record struct CombatFacing
+public sealed record CombatFacing
 {
     private const decimal UnitTolerance = 0.0001m;
 
@@ -49,6 +49,7 @@ public sealed record CombatantSpatialState
     {
         if (combatantId.IsEmpty)
             throw new ArgumentException("A valid combatant identifier is required.", nameof(combatantId));
+        ArgumentNullException.ThrowIfNull(facing);
 
         CombatantId = combatantId;
         Position = position;
@@ -94,6 +95,8 @@ public sealed class CombatRootMotionProfile
     {
         ArgumentNullException.ThrowIfNull(keyframes);
         _keyframes = keyframes.ToArray();
+        if (_keyframes.Any(keyframe => keyframe is null))
+            throw new ArgumentException("Root-motion keyframes cannot contain null entries.", nameof(keyframes));
         if (_keyframes.Length < 2)
             throw new ArgumentException("Root motion requires at least a start and an end keyframe.", nameof(keyframes));
         if (_keyframes[0].Tick != 0 || _keyframes[0].CumulativeDisplacement != CombatVector3.Zero)

@@ -3,17 +3,17 @@
 **Proyecto:** Mythical Exodus  
 **Repositorio:** `RobertDeva/Game-Logic-motor`  
 **Rama revisada:** `main`  
-**Commit de referencia:** `9ad5409f286ed9dc01b5c99034ab812bd6b60fb8`  
+**Commit de referencia de la rama de trabajo:** `950a2127bb82ba884aa8be39c978e7cb6a565afd` (PR #47; pendiente de integración en `main`)  
 **Fecha de revisión:** 13 de diciembre de 2026  
-**Alcance:** revisión dirigida de arquitectura, documentación, runtime headless, línea temporal de acciones, scheduler de encuentro, validación de impactos programados, interpretación de Block y CI. Esta auditoría no afirma haber inspeccionado exhaustivamente cada línea de todos los archivos.
+**Alcance:** revisión dirigida de arquitectura, documentación, runtime headless, línea temporal de acciones, scheduler de encuentro, validación de impactos programados, entrada Block, simulación espacial y CI. Esta auditoría no afirma haber inspeccionado exhaustivamente cada línea de todos los archivos.
 
 ## 1. Dictamen ejecutivo
 
 El repositorio contiene un núcleo lógico funcional con varios subsistemas ya implementados e integrados. La arquitectura por capas se conserva. Desde la auditoría anterior se completó una parte importante de la infraestructura temporal de combate: el modelo de línea temporal se conecta a un scheduler de encuentro, el runtime headless coordina dos instancias reales de `PlayerCharacter` en un reloj común y una ruta de impacto programado valida que la acción del atacante esté en su ventana activa de hitbox.
 
-La Fase 1 de integración lógica de entradas quedó completada: `CombatActionInputRouter` conecta solicitudes normalizadas al scheduler; `Block` se interpreta, programa y transporta hasta el impacto; el runtime consulta la fase real de la acción defensiva y entrega la respuesta al coordinador central. La CI de las dos PR de esta fase y la CI posterior de `main` finalizaron correctamente. La implementación todavía no constituye un combate jugable completo: la validación del impacto sigue siendo temporal y de propiedad/tipo, no geométrica. Movimiento, hitboxes físicas, colisiones y generación de candidatos por contacto real siguen pendientes.
+La Fase 1 de integración lógica de entradas quedó completada: `CombatActionInputRouter` conecta solicitudes normalizadas al scheduler; `Block` se interpreta, programa y transporta hasta el impacto; el runtime consulta la fase real de la acción defensiva y entrega la respuesta al coordinador central. La CI de las dos PR de esta fase y la CI posterior de `main` finalizaron correctamente. La implementación todavía no constituye un combate jugable completo: la validación del impacto sigue siendo temporal y de propiedad/tipo, no geométrica. La base espacial y el movimiento raíz determinista se incorporan en PR #47. Hitboxes físicas, colisiones y generación de candidatos por contacto real siguen pendientes.
 
-La CI .NET asociada al commit de referencia terminó correctamente. No se fija aquí un recuento de pruebas porque la salida consultada no ofrece una cifra verificable para esa ejecución.
+La CI de PR #47 completó Restore, Build y Test correctamente: 472/472 pruebas aprobadas en el commit `950a2127bb82ba884aa8be39c978e7cb6a565afd`.
 
 ## 2. Matriz de capacidades
 
@@ -42,7 +42,9 @@ La CI .NET asociada al commit de referencia terminó correctamente. No se fija a
 | Interpretación de entrada Block | Conectada al scheduler y a la resolución de impacto en Headless; intent por fotograma |
 | Enrutamiento de comandos de ataque/acción | `CombatActionInputRouter` conectado al scheduler; las definiciones y precondiciones siguen siendo responsabilidad del caller |
 | Integración de Block con scheduler y resolución de impacto | Implementada en runtime headless; consulta la fase activa y preserva COMBAT-002 |
-| Movimiento raíz y estado espacial autoritativo | Pendientes |
+| Estado espacial decimal autoritativo y orientación planar | Implementados en PR #47; estado runtime headless |
+| Movimiento raíz por perfiles acumulativos y simulación por tick | Implementados en PR #47; sin contenido de movimiento final balanceado |
+| Movimiento raíz simultáneo por combatiente | No se permite sin política de mezcla; la segunda acción queda en cola |
 | Hitboxes físicas, consultas barridas y colisiones | Pendientes |
 | Generación geométrica de candidatos de impacto | Pendiente |
 | Esquiva/salto físicos y empuje COMBAT-006 | Pendientes |
@@ -99,7 +101,6 @@ El calculador central mantiene 54 salidas derivadas tipadas. El grafo de depende
 - No reejecutar impactos ya confirmados al reintentar la fase temporal.
 - No usar la ruta de bajo nivel para gameplay si el contacto no ha sido validado previamente.
 - No confundir una ventana de hitbox temporal con una hitbox geométrica.
-- No tratar el interpretador Block como integrado al scheduler.
 - No introducir ventanas de cancelación, geometría, i-frames ni reglas de respuesta no aprobadas.
 - No presentar el JSON v8 como guardado integral del mundo.
 - No presentar sinks headless como Event Bus de producción.
@@ -108,11 +109,13 @@ El calculador central mantiene 54 salidas derivadas tipadas. El grafo de depende
 
 **Fase 1 — Enrutamiento lógico de entradas: completada e integrada.** El router conecta comandos normalizados, el scheduler admite compatibilidades simétricas y Block llega al impacto mediante un intent asociado a la solicitud programada. Las pruebas headless cubren enrutamiento, bloqueo normal, liberación antes del impacto y activación perfecta.
 
+**Fase 2 — Fundación espacial autoritativa: implementada en PR #47; CI aprobada con 472/472 pruebas.** Incluye estado espacial decimal, orientación planar, perfiles de movimiento raíz acumulativo, avance determinista por tick e integración con reloj/scheduler headless.
+
 **Siguiente secuencia:**
 
-1. Incorporar un estado espacial determinista de posición, orientación y movimiento, sin delegar la autoridad al cliente gráfico.
-2. Implementar consultas geométricas barridas, colisiones y generación de candidatos de impacto por contacto real.
-3. Conectar esquiva, salto, bloqueo en salto y empuje COMBAT-006 a la geometría real.
+1. Implementar consultas geométricas barridas, colisiones y generación de candidatos de impacto por contacto real.
+2. Conectar esquiva, salto, bloqueo en salto y empuje COMBAT-006 a la geometría real.
+3. Definir y aprobar contenido de movimiento raíz para locomoción y técnicas, además de una futura política de mezcla cuando varias capas de movimiento deban coexistir.
 4. Validar escenarios de dos PlayerCharacter de principio a fin: entrada, acción, movimiento, contacto, defensa, Vitalidad, Postura y continuidad.
 5. Mantener IA y networking fuera de esta fase.
 
