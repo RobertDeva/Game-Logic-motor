@@ -14,7 +14,7 @@ public sealed class CombatWeaponMovementProfileTests
     {
         var art = new JsonWeaponArtCatalog().Load(ContentPath);
         var geometry = Assert.IsType<WeaponGeometryDefinition>(art.Geometry);
-        var profile = CombatWeaponCollisionProfile.FromMovementGeometry(geometry);
+        var profile = CombatWeaponCollisionProfile.FromGeometry(geometry);
 
         Assert.Equal(new[] { "blade", "point", "guard", "pommel" }, profile.Parts.Select(part => part.Id));
         Assert.Equal(geometry.SubstepsPerTick, profile.SubstepsPerTick);
