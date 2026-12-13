@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MythicalExodus.Application.Content;
+using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
@@ -71,7 +72,8 @@ public sealed class JsonCombatantProfileCatalog : ICombatantProfileCatalog
                 persisted.MaximumPosture,
                 persisted.HasShield,
                 persisted.EquipmentAbsorptionLog,
-                persisted.GuardAlignmentLog);
+                persisted.GuardAlignmentLog,
+                RestoreBodyCollisionMap(persisted.BodyCollisionZones));
         }
         catch (ArgumentException exception)
         {
@@ -80,6 +82,49 @@ public sealed class JsonCombatantProfileCatalog : ICombatantProfileCatalog
                 exception);
         }
     }
+
+
+    private static CombatBodyCollisionMap? RestoreBodyCollisionMap(PersistedBodyCollisionZone[]? persistedZones)
+    {
+        if (persistedZones is null)
+            return null;
+        try
+        {
+            return new CombatBodyCollisionMap(persistedZones.Select(zone =>
+            {
+                if (zone is null)
+                    throw new ArgumentException("Body collision zones cannot contain null entries.");
+                ICombatLocalCollisionShape shape = zone.Shape switch
+                {
+                    "sphere" => new CombatLocalSphere(
+                        new CombatVector3(
+                            Required(zone.CenterX, zone.Id, "centerX"),
+                            Required(zone.CenterY, zone.Id, "centerY"),
+                            Required(zone.CenterZ, zone.Id, "centerZ")),
+                        Required(zone.Radius, zone.Id, "radius")),
+                    "capsule" => new CombatLocalCapsule(
+                        new CombatVector3(
+                            Required(zone.StartX, zone.Id, "startX"),
+                            Required(zone.StartY, zone.Id, "startY"),
+                            Required(zone.StartZ, zone.Id, "startZ")),
+                        new CombatVector3(
+                            Required(zone.EndX, zone.Id, "endX"),
+                            Required(zone.EndY, zone.Id, "endY"),
+                            Required(zone.EndZ, zone.Id, "endZ")),
+                        Required(zone.Radius, zone.Id, "radius")),
+                    _ => throw new ArgumentException($"Body zone '{zone.Id}' has unsupported shape '{zone.Shape}'.")
+                };
+                return new CombatBodyCollisionZone(zone.Id, shape);
+            }));
+        }
+        catch (ArgumentException exception)
+        {
+            throw new InvalidDataException("The combatant body collision map violates its content invariants.", exception);
+        }
+    }
+
+    private static decimal Required(decimal? value, string zoneId, string field) =>
+        value ?? throw new ArgumentException($"Body zone '{zoneId}' is missing required field '{field}'.");
 
     private static CharacterAttributes RestoreAttributes(PersistedAttributes attributes)
     {
@@ -121,7 +166,22 @@ public sealed class JsonCombatantProfileCatalog : ICombatantProfileCatalog
         decimal? MaximumPosture,
         bool HasShield,
         decimal EquipmentAbsorptionLog,
-        decimal GuardAlignmentLog);
+        decimal GuardAlignmentLog,
+        PersistedBodyCollisionZone[]? BodyCollisionZones = null);
+
+    private sealed record PersistedBodyCollisionZone(
+        string Id,
+        string Shape,
+        decimal? Radius = null,
+        decimal? CenterX = null,
+        decimal? CenterY = null,
+        decimal? CenterZ = null,
+        decimal? StartX = null,
+        decimal? StartY = null,
+        decimal? StartZ = null,
+        decimal? EndX = null,
+        decimal? EndY = null,
+        decimal? EndZ = null);
 
     private sealed record PersistedAttributes(
         int Vitality,
