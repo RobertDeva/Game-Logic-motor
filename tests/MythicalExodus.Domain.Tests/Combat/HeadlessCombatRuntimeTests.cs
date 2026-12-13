@@ -997,7 +997,9 @@ public sealed class HeadlessCombatRuntimeTests
 
             Assert.True(landedCounter.IsSuccess);
             var counterImpact = Assert.Single(landedCounter.Value.ImpactBatch);
-            Assert.Equal("torso", Assert.Single(counterImpact.Contacts).DefenderZoneId);
+            var counterContact = Assert.Single(counterImpact.Contacts);
+            Assert.Equal("torso", counterContact.DefenderZoneId);
+            Assert.True(counterContact.ClosingSpeedMetersPerSecond > 0m);
             Assert.True(counterImpact.DefenderImpact.VitalityDamageApplied > 0m);
 
             var finalFirst = runtime.CreateImpactContext(firstPlayer.Id).Value;
