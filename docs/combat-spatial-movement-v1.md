@@ -1,6 +1,6 @@
 # Movimiento espacial autoritativo v1.0
 
-**Estado:** implementado como fundamento técnico en PR #47; pendiente de integración en `main`.
+**Estado:** implementado e integrado en `main` mediante PR #47.
 **Runtime:** `HeadlessCombatRuntime` — reloj lógico compartido (60 ticks/s como configuración de Mythical Exodus).
 
 ## 1. Objetivo y autoridad

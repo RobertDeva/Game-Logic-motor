@@ -3,7 +3,7 @@
 **Proyecto:** Mythical Exodus  
 **Repositorio:** `RobertDeva/Game-Logic-motor`  
 **Rama revisada:** `main`  
-**Commit de referencia de la rama de trabajo:** `950a2127bb82ba884aa8be39c978e7cb6a565afd` (PR #47; pendiente de integración en `main`)  
+**Commit de referencia:** `f9fc7e6399e5b1d3bfc540669c0fe9746d15def5` (`main`; PR #47 integrada)  
 **Fecha de revisión:** 13 de diciembre de 2026  
 **Alcance:** revisión dirigida de arquitectura, documentación, runtime headless, línea temporal de acciones, scheduler de encuentro, validación de impactos programados, entrada Block, simulación espacial y CI. Esta auditoría no afirma haber inspeccionado exhaustivamente cada línea de todos los archivos.
 
@@ -11,7 +11,7 @@
 
 El repositorio contiene un núcleo lógico funcional con varios subsistemas ya implementados e integrados. La arquitectura por capas se conserva. Desde la auditoría anterior se completó una parte importante de la infraestructura temporal de combate: el modelo de línea temporal se conecta a un scheduler de encuentro, el runtime headless coordina dos instancias reales de `PlayerCharacter` en un reloj común y una ruta de impacto programado valida que la acción del atacante esté en su ventana activa de hitbox.
 
-La Fase 1 de integración lógica de entradas quedó completada: `CombatActionInputRouter` conecta solicitudes normalizadas al scheduler; `Block` se interpreta, programa y transporta hasta el impacto; el runtime consulta la fase real de la acción defensiva y entrega la respuesta al coordinador central. La CI de las dos PR de esta fase y la CI posterior de `main` finalizaron correctamente. La implementación todavía no constituye un combate jugable completo: la validación del impacto sigue siendo temporal y de propiedad/tipo, no geométrica. La base espacial y el movimiento raíz determinista se incorporan en PR #47. Hitboxes físicas, colisiones y generación de candidatos por contacto real siguen pendientes.
+La Fase 1 de integración lógica de entradas quedó completada: `CombatActionInputRouter` conecta solicitudes normalizadas al scheduler; `Block` se interpreta, programa y transporta hasta el impacto; el runtime consulta la fase real de la acción defensiva y entrega la respuesta al coordinador central. La CI de las dos PR de esta fase y la CI posterior de `main` finalizaron correctamente. La implementación todavía no constituye un combate jugable completo: la validación del impacto sigue siendo temporal y de propiedad/tipo, no geométrica. La base espacial y el movimiento raíz determinista quedaron integrados en `main` mediante PR #47. Hitboxes físicas, colisiones y generación de candidatos por contacto real siguen pendientes.
 
 La CI de PR #47 completó Restore, Build y Test correctamente: 472/472 pruebas aprobadas en el commit `950a2127bb82ba884aa8be39c978e7cb6a565afd`.
 
@@ -42,8 +42,8 @@ La CI de PR #47 completó Restore, Build y Test correctamente: 472/472 pruebas a
 | Interpretación de entrada Block | Conectada al scheduler y a la resolución de impacto en Headless; intent por fotograma |
 | Enrutamiento de comandos de ataque/acción | `CombatActionInputRouter` conectado al scheduler; las definiciones y precondiciones siguen siendo responsabilidad del caller |
 | Integración de Block con scheduler y resolución de impacto | Implementada en runtime headless; consulta la fase activa y preserva COMBAT-002 |
-| Estado espacial decimal autoritativo y orientación planar | Implementados en PR #47; estado runtime headless |
-| Movimiento raíz por perfiles acumulativos y simulación por tick | Implementados en PR #47; sin contenido de movimiento final balanceado |
+| Estado espacial decimal autoritativo y orientación planar | Implementados e integrados en `main` mediante PR #47; estado runtime headless |
+| Movimiento raíz por perfiles acumulativos y simulación por tick | Implementados e integrados en `main` mediante PR #47; sin contenido de movimiento final balanceado |
 | Movimiento raíz simultáneo por combatiente | No se permite sin política de mezcla; la segunda acción queda en cola |
 | Hitboxes físicas, consultas barridas y colisiones | Pendientes |
 | Generación geométrica de candidatos de impacto | Pendiente |
@@ -109,7 +109,7 @@ El calculador central mantiene 54 salidas derivadas tipadas. El grafo de depende
 
 **Fase 1 — Enrutamiento lógico de entradas: completada e integrada.** El router conecta comandos normalizados, el scheduler admite compatibilidades simétricas y Block llega al impacto mediante un intent asociado a la solicitud programada. Las pruebas headless cubren enrutamiento, bloqueo normal, liberación antes del impacto y activación perfecta.
 
-**Fase 2 — Fundación espacial autoritativa: implementada en PR #47; CI aprobada con 472/472 pruebas.** Incluye estado espacial decimal, orientación planar, perfiles de movimiento raíz acumulativo, avance determinista por tick e integración con reloj/scheduler headless.
+**Fase 2 — Fundación espacial autoritativa: implementada e integrada en `main` mediante PR #47; CI aprobada con 472/472 pruebas.** Incluye estado espacial decimal, orientación planar, perfiles de movimiento raíz acumulativo, avance determinista por tick e integración con reloj/scheduler headless.
 
 **Siguiente secuencia:**
 
