@@ -52,7 +52,8 @@ public sealed class CombatActionTimelineDefinition
         int recoveryTicks,
         IEnumerable<CombatActionTickWindow> activeWindows,
         IEnumerable<CombatActionTickWindow>? cancellationWindows = null,
-        int? activePhaseStartsAtTick = null)
+        int? activePhaseStartsAtTick = null,
+        CombatRootMotionProfile? rootMotion = null)
     {
         if (!actionId.IsValid)
             throw new ArgumentException("A valid action identifier is required.", nameof(actionId));
@@ -90,6 +91,9 @@ public sealed class CombatActionTimelineDefinition
         DurationTicks = durationTicks;
         RecoveryTicks = recoveryTicks;
         ActivePhaseStartsAtTick = phaseStart;
+        if (rootMotion is not null && rootMotion.DurationTicks > durationTicks)
+            throw new ArgumentOutOfRangeException(nameof(rootMotion), "Root motion cannot outlast the action movement phase.");
+        RootMotion = rootMotion;
         ActiveWindows = Array.AsReadOnly(_activeWindows);
         CancellationWindows = Array.AsReadOnly(_cancellationWindows);
     }
@@ -98,6 +102,7 @@ public sealed class CombatActionTimelineDefinition
     public int DurationTicks { get; }
     public int RecoveryTicks { get; }
     public int ActivePhaseStartsAtTick { get; }
+    public CombatRootMotionProfile? RootMotion { get; }
     public int TotalTicks => checked(DurationTicks + RecoveryTicks);
     public IReadOnlyList<CombatActionTickWindow> ActiveWindows { get; }
     public IReadOnlyList<CombatActionTickWindow> CancellationWindows { get; }

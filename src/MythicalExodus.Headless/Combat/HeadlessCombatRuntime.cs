@@ -25,6 +25,7 @@ public sealed class HeadlessCombatRuntime
     private readonly ManualGameClock _clock;
     private readonly CombatEncounterActionScheduler _actionScheduler;
     private readonly CombatActionInputRouter _actionInputs;
+    private readonly CombatSpatialSimulation _spatialSimulation;
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly IPlayerCharacterRepository _playerCharacters;
     private readonly ISoulWalletRepository _soulWallets;
@@ -52,6 +53,7 @@ public sealed class HeadlessCombatRuntime
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
         _actionScheduler = new CombatEncounterActionScheduler(_clock.Now.Tick);
         _actionInputs = new CombatActionInputRouter(_actionScheduler);
+        _spatialSimulation = new CombatSpatialSimulation(_clock.Now.Tick);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: durableStore);
 
         var calculationCoordinator = new CalculationCoordinator();
@@ -77,6 +79,9 @@ public sealed class HeadlessCombatRuntime
 
     /// <summary>Normalized combat command input routed into the encounter scheduler.</summary>
     public CombatActionInputRouter ActionInputs => _actionInputs;
+
+    /// <summary>Authoritative decimal spatial state and root-motion simulation.</summary>
+    public CombatSpatialSimulation Spatial => _spatialSimulation;
 
     /// <summary>Player-character repository sharing the same atomic save document as combat state.</summary>
     public IPlayerCharacterRepository PlayerCharacters => _playerCharacters;
@@ -121,6 +126,8 @@ public sealed class HeadlessCombatRuntime
         }
 
         _stateStore.Register(state);
+        _spatialSimulation.Register(new CombatantSpatialState(
+            state.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
     }
 
     /// <summary>
@@ -142,6 +149,8 @@ public sealed class HeadlessCombatRuntime
         ArgumentNullException.ThrowIfNull(definition);
         _combatantRegistration.Register(definition);
         _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
+        _spatialSimulation.Register(new CombatantSpatialState(
+            definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
     }
 
     /// <summary>
@@ -153,6 +162,8 @@ public sealed class HeadlessCombatRuntime
         ArgumentNullException.ThrowIfNull(definition);
         _combatantRegistration.AttachRestored(definition);
         _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
+        _spatialSimulation.Register(new CombatantSpatialState(
+            definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
         if (!_stateStore.GetActiveCombatants().Any(state => state.EntityId == definition.EntityId))
             _actionScheduler.SetCombatantActive(definition.EntityId, isActive: false);
     }
@@ -284,8 +295,13 @@ public sealed class HeadlessCombatRuntime
 
         var nextInstant = _clock.Now.Add(elapsed);
         _stateStore.SetCurrentInstant(nextInstant);
+        var previousTick = _clock.Now.Tick;
         _clock.Advance(elapsed);
-        _actionScheduler.AdvanceTo(_clock.Now.Tick);
+        for (var tick = previousTick + 1; tick <= _clock.Now.Tick; tick++)
+        {
+            _spatialSimulation.AdvanceOneTick(tick, _actionScheduler.GetAllActiveActions());
+            _actionScheduler.AdvanceTo(tick);
+        }
 
         return _stepCoordinator.ProcessCurrentInstant(() =>
         {

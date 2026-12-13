@@ -208,6 +208,12 @@ public sealed class CombatEncounterActionScheduler
             .ToArray();
     }
 
+    public IReadOnlyList<CombatScheduledActionSnapshot> GetAllActiveActions() =>
+        _combatants.Keys
+            .OrderBy(id => id.ToString(), StringComparer.Ordinal)
+            .SelectMany(GetActiveActions)
+            .ToArray();
+
     public IReadOnlyList<CombatScheduledActionSnapshot> GetActiveActions(EntityId combatantId)
     {
         EnsureRegistered(combatantId);
