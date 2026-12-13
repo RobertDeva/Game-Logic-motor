@@ -208,9 +208,18 @@ public sealed class IntegratedMechanicsCampaignTests
             Assert.Equal(1L, runtime.Now.Tick);
 
             var finalDefender = runtime.CreateImpactContext(defender.Id).Value;
-            Assert.Equal(initialDefender.StateRevision + impactCount, finalDefender.StateRevision);
-            Assert.True(finalDefender.Resources.Vitality.CurrentBar!.Current <
-                        initialDefender.Resources.Vitality.CurrentBar!.Current);
+            Assert.All(result.Value.ImpactBatch, impact =>
+                Assert.True(impact.DefenderImpact.VitalityDamageApplied > 0m));
+
+            var totalAppliedVitalityDamage = result.Value.ImpactBatch.Sum(
+                impact => impact.DefenderImpact.VitalityDamageApplied);
+            var actualVitalityDamage =
+                initialDefender.Resources.Vitality.CurrentBar!.Current -
+                finalDefender.Resources.Vitality.CurrentBar!.Current;
+            Assert.Equal(totalAppliedVitalityDamage, actualVitalityDamage);
+
+            // Each impact commits one revision; the subsequent temporal pass commits one more.
+            Assert.Equal(initialDefender.StateRevision + impactCount + 1, finalDefender.StateRevision);
 
             // All notifications were accepted and acknowledged during the runtime step.
             // A retry must not replay already delivered impacts.
