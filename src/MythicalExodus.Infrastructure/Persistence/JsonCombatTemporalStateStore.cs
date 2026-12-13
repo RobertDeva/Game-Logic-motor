@@ -19,7 +19,7 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// temporal state. Every mutation writes the complete versioned document through a same-directory
 /// atomic replacement. Separate instances and processes are not coordinated by this adapter.
 /// </summary>
-public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore
+public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore
 {
     private const int CurrentSchemaVersion = 8;
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
@@ -61,7 +61,8 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
 
 
     private readonly object _gate = new();
-    private readonly string _filePath;
+    private readonly IGameSaveDocumentStorage _documentStorage;
+    private long _storageRevision;
     private readonly Dictionary<EntityId, CombatTemporalState> _states;
     private readonly HashSet<EntityId> _activeCombatants;
     private readonly HashSet<Guid> _committedImpactIds;
@@ -73,10 +74,19 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
     private decimal? _ticksPerSecond;
 
     public JsonCombatTemporalStateStore(string filePath)
+        : this(new JsonFileGameSaveDocumentStorage(filePath))
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        _filePath = Path.GetFullPath(filePath);
-        var loaded = Load(_filePath);
+    }
+
+    protected JsonCombatTemporalStateStore(IGameSaveDocumentStorage documentStorage)
+    {
+        ArgumentNullException.ThrowIfNull(documentStorage);
+        _documentStorage = documentStorage;
+        var storedDocument = documentStorage.Read();
+        _storageRevision = storedDocument.Revision;
+        var loaded = Load(storedDocument.Json);
+        if (storedDocument.Json is not null && storedDocument.Revision == 0)
+            _storageRevision = documentStorage.Write(storedDocument.Json, expectedRevision: 0);
         _states = loaded.States;
         _activeCombatants = loaded.ActiveCombatants;
         _committedImpactIds = loaded.CommittedImpactIds;
@@ -750,12 +760,11 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         Dictionary<EntityId, SoulWallet> SoulWallets,
         Dictionary<EntityId, PlayerEnergyState> PlayerEnergyStates,
         SimulationInstant CurrentInstant,
-        decimal? TicksPerSecond) Load(string path)
+        decimal? TicksPerSecond) Load(string? json)
     {
-        if (!File.Exists(path))
+        if (json is null)
             return (new Dictionary<EntityId, CombatTemporalState>(), [], [], [], [], [], [], SimulationInstant.Zero, null);
 
-        var json = File.ReadAllText(path);
         var document = JsonSerializer.Deserialize<PersistedDocument>(json, JsonOptions)
             ?? throw new InvalidDataException("The combat temporal persistence document is empty or invalid.");
 
@@ -869,9 +878,6 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
         IReadOnlyDictionary<EntityId, SoulWallet>? soulWallets = null,
         IReadOnlyDictionary<EntityId, PlayerEnergyState>? playerEnergyStates = null)
     {
-        var directory = Path.GetDirectoryName(_filePath)!;
-        Directory.CreateDirectory(directory);
-
         var document = new PersistedDocument(
             CurrentSchemaVersion,
             currentInstant.Tick,
@@ -895,10 +901,9 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
                 .Select(ToPersistedPlayerEnergyState)
                 .ToArray());
 
-        AtomicJsonFileWriter.Write(
-            _filePath,
+        _storageRevision = _documentStorage.Write(
             JsonSerializer.Serialize(document, JsonOptions),
-            flushToDisk: true);
+            _storageRevision);
     }
 
     private static PersistedPlayerCharacter ToPersistedPlayerCharacter(PlayerCharacter character) =>
