@@ -905,7 +905,7 @@ public sealed class HeadlessCombatRuntimeTests
 
             var blockTimeline = new CombatActionTimelineDefinition(
                 new ActionId("second-player.block"),
-                durationTicks: 10,
+                durationTicks: 3,
                 recoveryTicks: 0,
                 activeWindows: [],
                 activePhaseStartsAtTick: 1);
@@ -964,12 +964,16 @@ public sealed class HeadlessCombatRuntimeTests
             var counterAttack = runtime.Actions.Schedule(
                 secondPlayer.Id,
                 CombatScheduledActionKind.Offensive,
-                CreateActionTimeline("second-player.counterattack", openTick: 2, closeTick: 3));
+                CreateActionTimeline("second-player.counterattack", openTick: 1, closeTick: 2));
+            Assert.Equal(CombatActionScheduleStatus.Queued, counterAttack.Status);
 
             var counterWindup = runtime.AdvanceAndProcess(
                 SimulationDuration.FromTicks(1),
                 Array.Empty<CombatImpactResolutionRequest>());
             Assert.True(counterWindup.IsSuccess);
+            Assert.Contains(
+                runtime.Actions.GetActiveActions(secondPlayer.Id),
+                action => action.ActionInstanceId == counterAttack.ActionInstanceId);
 
             var landedCounter = runtime.AdvanceAndProcessScheduled(
                 SimulationDuration.FromTicks(1),
