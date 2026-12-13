@@ -44,7 +44,7 @@ For sphere/capsule pairs, CombatContactManifoldCalculator returns:
 - centerline distance,
 - measured non-overlap surface separation.
 
-CombatContactKinematicsCalculator calculates relative velocity and closing speed from point velocities supplied in metres per second. Those inputs must include translational and rotational motion at the contact point. The current headless named-contact result does not yet derive and attach those point velocities from pose tracks; callers must not substitute actor-center velocity for rotational point velocity.
+CombatNamedBodyContactDetector derives the same material point on the weapon and body zone from the manifold's segment parameters, transforms those local points through the exact previous/current poses and spatial snapshots, and computes their relative velocity in metres per second. This captures actor translation and authored weapon/body rotation between the exact samples. CombatContactKinematicsCalculator then projects that relative velocity onto the contact normal to calculate closing speed. Both values are carried into CombatImpactContact. No actor-center velocity is substituted for rotational point velocity.
 
 ## Contact rearming
 
