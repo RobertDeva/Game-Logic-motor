@@ -1,6 +1,6 @@
 # Scheduler de acciones por encuentro — v1
 
-**Estado:** scheduler determinista integrado en el runtime headless; `CombatActionInputRouter` conecta comandos normalizados y entrada Block. La ruta de impacto programado valida la ventana de hitbox. La geometría física sigue pendiente.  
+**Estado:** scheduler determinista y `CombatActionInputRouter` integrados en el runtime headless. Los impactos programados pueden transportar el intent Block del defensor; el runtime evalúa su acción activa y resuelve la respuesta antes del coordinador central. La geometría física sigue pendiente.  
 **Frecuencia objetivo:** 60 ticks lógicos por segundo.  
 **Decisiones de autoridad:** COMBAT-003 y COMBAT-005; comportamiento defensivo compartido en `shared-defensive-combat-runtime-v1.md`.
 
@@ -78,7 +78,7 @@ Los movimientos de arma existentes siguen derivando el inicio de Active de su pr
 
 ## Validación temporal de impactos
 
-El runtime expone `AdvanceAndProcessScheduled`, que recibe un identificador de instancia de acción junto con el candidato de impacto. Antes de resolverlo, verifica que:
+El runtime expone `AdvanceAndProcessScheduled`, que recibe un identificador de instancia de acción junto con el candidato de impacto y, opcionalmente, el intent Block del defensor correspondiente al mismo tick. Antes de resolverlo, verifica que:
 
 1. la acción siga activa para el atacante indicado;
 2. la acción sea ofensiva o un arte de combate;
@@ -103,7 +103,7 @@ El scheduler coordina el tiempo y la coexistencia de acciones. El runtime físic
 
 ## Siguiente integración funcional
 
-1. Conectar el intent Block por tick con el resolver defensivo y el coordinador de impactos.
+1. Conectar los dispositivos del cliente con el router de comandos normalizados.
 2. Generar candidatos de impacto mediante geometría y enviarlos por `AdvanceAndProcessScheduled`.
 3. Añadir movimiento y consultas geométricas barridas para validar esquiva, salto y contacto real.
 
