@@ -73,3 +73,16 @@ La atomicidad es por impacto, no por lote completo. Si un impacto posterior fall
 ## 7. Criterio de cierre de la integración autoritativa
 
 La fase queda cubierta cuando las pruebas verifican que jugador, enemigo y jefe pueden ser definidos, registrados, consultados, desactivados, reactivados y rehidratados sin reinicializar su estado temporal; que los contextos se crean desde datos derivados y recursos actuales; y que el runtime conserva las garantías previas de impactos y reloj.
+
+
+## Addendum de reconciliación — 13 de diciembre de 2026
+
+Las secciones de estado y límites anteriores son históricas y no describen ya todo el código actual. La implementación posterior incorpora:
+
+- `CombatSpatialSimulation` con snapshots anterior/actual y aplicación determinista de root motion.
+- Scheduler de entradas de combate y lectura contextual de la intención de bloqueo normal/perfecto en el runtime.
+- Rutas programadas de geometría arma-cuerpo, barrido entre snapshots, ledger de impacto y rearme por separación.
+- Detector de evidencia de choque arma-contra-arma y submuestreo adaptativo para desplazamientos rápidos.
+- Broad phase conservadora de entidades y formas antes de las consultas narrow phase.
+
+Estas incorporaciones no equivalen a un sistema completo de colisión del mundo: no resuelven suelo/obstáculos, no reconstruyen curvas angulares no authored, no generan perfiles corporales ausentes y no definen consecuencias físicas del choque entre armas. La atomicidad del almacén sigue siendo por impacto, no por lote completo.
