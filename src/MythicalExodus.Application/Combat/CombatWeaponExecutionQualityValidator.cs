@@ -55,6 +55,31 @@ public static class CombatWeaponExecutionQualityValidator
         return new CombatWeaponExecutionQualityResult(CombatWeaponExecutionKind.Thrust, true, 1m, null);
     }
 
+
+    public static CombatWeaponExecutionQualityResult ValidateCutFromContact(
+        CombatContactKinematics contactKinematics,
+        CombatVector3 activeEdgeOrientation,
+        CombatVector3 expectedCutPlaneOrientation)
+    {
+        ArgumentNullException.ThrowIfNull(contactKinematics);
+        return ValidateCut(
+            activeEdgeOrientation,
+            expectedCutPlaneOrientation,
+            Magnitude(contactKinematics.RelativeVelocity));
+    }
+
+    public static CombatWeaponExecutionQualityResult ValidateThrustFromContact(
+        CombatContactKinematics contactKinematics,
+        CombatVector3 thrustAxis,
+        CombatVector3 intendedThrustAxis)
+    {
+        ArgumentNullException.ThrowIfNull(contactKinematics);
+        return ValidateThrust(
+            thrustAxis,
+            intendedThrustAxis,
+            Magnitude(contactKinematics.RelativeVelocity));
+    }
+
     private static bool IsWithinAngularTolerance(
         CombatVector3 actual,
         CombatVector3 expected,
@@ -69,6 +94,23 @@ public static class CombatWeaponExecutionQualityValidator
             return false;
         return (dot * dot) >=
                (minimumCosine * minimumCosine * actualLengthSquared * expectedLengthSquared);
+    }
+
+
+    private static decimal Magnitude(CombatVector3 vector)
+    {
+        var squared = Dot(vector, vector);
+        if (squared == 0m)
+            return 0m;
+        var estimate = squared >= 1m ? squared : 1m;
+        for (var iteration = 0; iteration < 64; iteration++)
+        {
+            var next = (estimate + (squared / estimate)) / 2m;
+            if (next == estimate)
+                return estimate;
+            estimate = next;
+        }
+        return estimate;
     }
 
     private static decimal Dot(CombatVector3 first, CombatVector3 second) =>
