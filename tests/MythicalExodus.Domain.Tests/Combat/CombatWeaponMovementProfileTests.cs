@@ -19,8 +19,8 @@ public sealed class CombatWeaponMovementProfileTests
         Assert.Equal(new[] { "blade", "point", "guard", "pommel" }, profile.Parts.Select(part => part.Id));
         Assert.Equal(geometry.SubstepsPerTick, profile.SubstepsPerTick);
         Assert.Equal(geometry.SubstepThresholdMeters, profile.SubstepThresholdMeters);
-        Assert.All(art.Movements, movement => Assert.False(
-            typeof(WeaponArtMovement).GetProperties().Any(property =>
-                property.Name.Contains("Collision", StringComparison.OrdinalIgnoreCase))));
+        Assert.DoesNotContain(
+            typeof(WeaponArtMovement).GetProperties(),
+            property => property.Name.Contains("Collision", StringComparison.OrdinalIgnoreCase));
     }
 }
