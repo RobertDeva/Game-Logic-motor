@@ -382,6 +382,7 @@ public sealed class HeadlessCombatRuntime
                 var request = requests[index];
                 long? weaponActionInstanceId = null;
                 IReadOnlyList<CombatImpactContact>? detectedWeaponContacts = null;
+                decimal? weaponExecutionMultiplier = null;
                 if (scheduledActionInstanceIds is not null)
                 {
                     if (!_actionScheduler.IsRegistered(request.Attacker.EntityId) ||
@@ -468,6 +469,44 @@ public sealed class HeadlessCombatRuntime
                                 new GameError(
                                     "combat.runtime.weapon_pose_track_identity_mismatch",
                                     "The weapon request, pose track, and scheduled action must share the same attacker and action identity."));
+                        }
+
+                        var expectedExecutionKind = request.AttackResponseDefinition.AttackClass switch
+                        {
+                            CombatAttackClass.Slash => CombatWeaponExecutionKind.Cut,
+                            CombatAttackClass.Thrust => CombatWeaponExecutionKind.Thrust,
+                            _ => (CombatWeaponExecutionKind?)null
+                        };
+                        if (expectedExecutionKind is { } requiredKind)
+                        {
+                            if (weaponRequest.ExecutionQuality is null)
+                            {
+                                return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                    new GameError(
+                                        "combat.runtime.weapon_execution_quality_missing",
+                                        "Slash and thrust impacts require authored orientation and measured relative-speed validation."));
+                            }
+                            if (!weaponRequest.ExecutionQuality.IsValid ||
+                                weaponRequest.ExecutionQuality.Kind != requiredKind)
+                            {
+                                var code = weaponRequest.ExecutionQuality.FailureCode ??
+                                           "combat.runtime.weapon_execution_quality_invalid";
+                                return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                    new GameError(code,
+                                        "The measured weapon execution does not satisfy the required cut or thrust constraints."));
+                            }
+                            weaponExecutionMultiplier = weaponRequest.ExecutionQuality.DamageMultiplier;
+                        }
+                        else if (weaponRequest.ExecutionQuality is { } suppliedQuality)
+                        {
+                            if (!suppliedQuality.IsValid)
+                            {
+                                return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                    new GameError(
+                                        suppliedQuality.FailureCode ?? "combat.runtime.weapon_execution_quality_invalid",
+                                        "The supplied weapon execution quality is invalid."));
+                            }
+                            weaponExecutionMultiplier = suppliedQuality.DamageMultiplier;
                         }
 
                         if (_weaponImpactLedger.HasResolvedImpact(
@@ -557,6 +596,8 @@ public sealed class HeadlessCombatRuntime
                     RefreshContext(request.Defender));
                 if (detectedWeaponContacts is not null)
                     currentRequest = currentRequest.WithContacts(detectedWeaponContacts);
+                if (weaponExecutionMultiplier is { } qualityMultiplier)
+                    currentRequest = currentRequest.WithExecutionQualityMultiplier(qualityMultiplier);
 
                 if (defenderBlockIntents is not null &&
                     defenderBlockIntents[index] is { } blockIntent)
