@@ -45,7 +45,19 @@ public sealed class JsonWeaponArtCatalog
                 document.Art.SimulationFrequencyHz,
                 document.Art.Guards,
                 movements,
-                document.Art.TransitionRules);
+                document.Art.TransitionRules,
+                document.Art.Geometry is null
+                    ? throw new InvalidDataException("The weapon-art document must declare physical geometry.")
+                    : new WeaponGeometryDefinition(
+                        document.Art.Geometry.Units,
+                        document.Art.Geometry.TotalLength,
+                        document.Art.Geometry.BladeLength,
+                        document.Art.Geometry.GripLength,
+                        document.Art.Geometry.GuardWidth,
+                        document.Art.Geometry.BladeSweepRadius,
+                        document.Art.Geometry.PointRadius,
+                        document.Art.Geometry.GuardRadius,
+                        document.Art.Geometry.PommelRadius));
         }
         catch (Exception exception) when (exception is ArgumentException or NullReferenceException)
         {
@@ -56,7 +68,11 @@ public sealed class JsonWeaponArtCatalog
     private sealed record WeaponArtDocument(int SchemaVersion, PersistedWeaponArt? Art);
     private sealed record PersistedWeaponArt(
         string Id, int Version, string Weapon, string ClassIdentity, int SimulationFrequencyHz,
-        string[] Guards, PersistedMovement[] Movements, string[] TransitionRules);
+        string[] Guards, PersistedMovement[] Movements, string[] TransitionRules,
+        PersistedWeaponGeometry? Geometry);
+    private sealed record PersistedWeaponGeometry(
+        string Units, decimal TotalLength, decimal BladeLength, decimal GripLength, decimal GuardWidth,
+        decimal BladeSweepRadius, decimal PointRadius, decimal GuardRadius, decimal PommelRadius);
     private sealed record PersistedMovement(
         string Id, string Name, string Category, string Provenance, string[] StartStates,
         int DurationMilliseconds, decimal RootMotionX, decimal RootMotionZ,

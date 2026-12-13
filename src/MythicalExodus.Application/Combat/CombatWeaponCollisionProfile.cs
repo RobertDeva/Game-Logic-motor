@@ -1,0 +1,110 @@
+using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Combat.WeaponArts;
+
+namespace MythicalExodus.Application.Combat;
+
+/// <summary>Explicit right-handed orthonormal 3D weapon pose; no animation is inferred.</summary>
+public sealed record CombatWeaponPose
+{
+    private const decimal Tolerance = 0.0001m;
+
+    public CombatWeaponPose(CombatVector3 origin, CombatVector3 right, CombatVector3 up, CombatVector3 forward)
+    {
+        if (!IsUnit(right) || !IsUnit(up) || !IsUnit(forward) ||
+            Math.Abs(Dot(right, up)) > Tolerance ||
+            Math.Abs(Dot(right, forward)) > Tolerance ||
+            Math.Abs(Dot(up, forward)) > Tolerance ||
+            Math.Abs(Dot(Cross(right, up), forward) - 1m) > Tolerance)
+            throw new ArgumentException("Weapon pose axes must form a right-handed orthonormal basis.");
+
+        Origin = origin;
+        Right = right;
+        Up = up;
+        Forward = forward;
+    }
+
+    public CombatVector3 Origin { get; }
+    public CombatVector3 Right { get; }
+    public CombatVector3 Up { get; }
+    public CombatVector3 Forward { get; }
+
+    public CombatVector3 TransformPoint(CombatVector3 localPoint) =>
+        Origin + (Right * localPoint.X) + (Up * localPoint.Y) + (Forward * localPoint.Z);
+
+    private static bool IsUnit(CombatVector3 value) => Math.Abs(Dot(value, value) - 1m) <= Tolerance;
+    private static decimal Dot(CombatVector3 a, CombatVector3 b) =>
+        (a.X * b.X) + (a.Y * b.Y) + (a.Z * b.Z);
+    private static CombatVector3 Cross(CombatVector3 a, CombatVector3 b) =>
+        new((a.Y * b.Z) - (a.Z * b.Y), (a.Z * b.X) - (a.X * b.Z), (a.X * b.Y) - (a.Y * b.X));
+}
+
+/// <summary>A named authored weapon component.</summary>
+public sealed record CombatWeaponCollisionPart
+{
+    public CombatWeaponCollisionPart(string id, ICombatLocalCollisionShape shape)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        ArgumentNullException.ThrowIfNull(shape);
+        if (shape is not CombatLocalSphere and not CombatLocalCapsule)
+            throw new ArgumentException("Unsupported weapon collision shape.", nameof(shape));
+        Id = id.Trim();
+        Shape = shape;
+    }
+    public string Id { get; }
+    public ICombatLocalCollisionShape Shape { get; }
+}
+
+/// <summary>Immutable weapon geometry expressed in the weapon's own local frame.</summary>
+public sealed class CombatWeaponCollisionProfile
+{
+    private readonly CombatWeaponCollisionPart[] _parts;
+
+    public CombatWeaponCollisionProfile(IEnumerable<CombatWeaponCollisionPart> parts)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        _parts = parts.ToArray();
+        if (_parts.Any(part => part is null))
+            throw new ArgumentException("Weapon collision profiles cannot contain null parts.", nameof(parts));
+        if (_parts.Select(part => part.Id).Distinct(StringComparer.Ordinal).Count() != _parts.Length)
+            throw new ArgumentException("Weapon collision part IDs must be unique.", nameof(parts));
+        Parts = Array.AsReadOnly(_parts);
+    }
+
+    public IReadOnlyList<CombatWeaponCollisionPart> Parts { get; }
+
+    /// <summary>
+    /// Local origin is the guard center; blade extends +Z and grip extends -Z.
+    /// Grip body is omitted because no grip collision radius is authored.
+    /// </summary>
+    public static CombatWeaponCollisionProfile FromGeometry(WeaponGeometryDefinition geometry)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        var halfGuardWidth = geometry.GuardWidth / 2m;
+        return new CombatWeaponCollisionProfile([
+            new CombatWeaponCollisionPart("blade", new CombatLocalCapsule(
+                CombatVector3.Zero, new CombatVector3(0m, 0m, geometry.BladeLength), geometry.BladeSweepRadius)),
+            new CombatWeaponCollisionPart("point", new CombatLocalSphere(
+                new CombatVector3(0m, 0m, geometry.BladeLength), geometry.PointRadius)),
+            new CombatWeaponCollisionPart("guard", new CombatLocalCapsule(
+                new CombatVector3(-halfGuardWidth, 0m, 0m),
+                new CombatVector3(halfGuardWidth, 0m, 0m), geometry.GuardRadius)),
+            new CombatWeaponCollisionPart("pommel", new CombatLocalSphere(
+                new CombatVector3(0m, 0m, -geometry.GripLength), geometry.PommelRadius))
+        ]);
+    }
+
+    public IReadOnlyList<ICombatCollisionShape> ToWorldShapes(CombatWeaponPose pose)
+    {
+        ArgumentNullException.ThrowIfNull(pose);
+        return Array.AsReadOnly(_parts.Select(part => Transform(part.Shape, pose)).ToArray());
+    }
+
+    private static ICombatCollisionShape Transform(ICombatLocalCollisionShape shape, CombatWeaponPose pose) =>
+        shape switch
+        {
+            CombatLocalSphere sphere => new CombatSphere(pose.TransformPoint(sphere.Center), sphere.Radius),
+            CombatLocalCapsule capsule => new CombatCapsule(
+                pose.TransformPoint(capsule.Start), pose.TransformPoint(capsule.End), capsule.Radius),
+            _ => throw new ArgumentException("Unsupported weapon collision shape.", nameof(shape))
+        };
+}

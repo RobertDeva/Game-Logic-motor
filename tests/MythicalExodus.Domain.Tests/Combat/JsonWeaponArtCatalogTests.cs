@@ -13,6 +13,9 @@ public sealed class JsonWeaponArtCatalogTests
         Assert.Equal("weapon-art.longsword.magic-swordsman", art.Id.Value);
         Assert.Equal(3, art.Version);
         Assert.Equal(60, art.SimulationFrequencyHz);
+        Assert.NotNull(art.Geometry);
+        Assert.Equal(0.95m, art.Geometry.BladeLength);
+        Assert.Equal(0.018m, art.Geometry.BladeSweepRadius);
         Assert.Equal(6, art.Guards.Count);
         Assert.Equal(32, art.Movements.Count);
         Assert.Equal(49, art.GetRequiredMovement("longsword.unterhau").DurationTicks);

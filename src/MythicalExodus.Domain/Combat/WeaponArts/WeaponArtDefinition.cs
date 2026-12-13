@@ -124,6 +124,57 @@ public sealed record WeaponArtMovement
     }
 }
 
+/// <summary>
+/// Physical reference dimensions authored for a weapon. Units are explicit;
+/// this definition does not imply a pose or motion trajectory.
+/// </summary>
+public sealed record WeaponGeometryDefinition
+{
+    public WeaponGeometryDefinition(
+        string units,
+        decimal totalLength,
+        decimal bladeLength,
+        decimal gripLength,
+        decimal guardWidth,
+        decimal bladeSweepRadius,
+        decimal pointRadius,
+        decimal guardRadius,
+        decimal pommelRadius)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(units);
+        if (!string.Equals(units, "metres", StringComparison.Ordinal))
+            throw new ArgumentException("Weapon geometry must be expressed in metres.", nameof(units));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(totalLength);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bladeLength);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(gripLength);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(guardWidth);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bladeSweepRadius);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pointRadius);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(guardRadius);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pommelRadius);
+
+        Units = units;
+        TotalLength = totalLength;
+        BladeLength = bladeLength;
+        GripLength = gripLength;
+        GuardWidth = guardWidth;
+        BladeSweepRadius = bladeSweepRadius;
+        PointRadius = pointRadius;
+        GuardRadius = guardRadius;
+        PommelRadius = pommelRadius;
+    }
+
+    public string Units { get; }
+    public decimal TotalLength { get; }
+    public decimal BladeLength { get; }
+    public decimal GripLength { get; }
+    public decimal GuardWidth { get; }
+    public decimal BladeSweepRadius { get; }
+    public decimal PointRadius { get; }
+    public decimal GuardRadius { get; }
+    public decimal PommelRadius { get; }
+}
+
 /// <summary>Immutable weapon-art definition loaded from authored content.</summary>
 public sealed class WeaponArtDefinition
 {
@@ -137,7 +188,8 @@ public sealed class WeaponArtDefinition
         int simulationFrequencyHz,
         IReadOnlyList<string> guards,
         IReadOnlyList<WeaponArtMovement> movements,
-        IReadOnlyList<string> transitionRules)
+        IReadOnlyList<string> transitionRules,
+        WeaponGeometryDefinition? geometry = null)
     {
         if (!id.IsValid) throw new ArgumentException("A valid weapon-art ID is required.", nameof(id));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(version);
@@ -168,6 +220,7 @@ public sealed class WeaponArtDefinition
         }
         Movements = Array.AsReadOnly(movementArray);
         TransitionRules = Array.AsReadOnly(transitionRules.Select(value => Required(value, nameof(transitionRules))).ToArray());
+        Geometry = geometry;
     }
 
     public WeaponArtId Id { get; }
@@ -178,6 +231,7 @@ public sealed class WeaponArtDefinition
     public IReadOnlyList<string> Guards { get; }
     public IReadOnlyList<WeaponArtMovement> Movements { get; }
     public IReadOnlyList<string> TransitionRules { get; }
+    public WeaponGeometryDefinition? Geometry { get; }
 
     public WeaponArtMovement? FindMovement(string id) =>
         !string.IsNullOrWhiteSpace(id) && _movements.TryGetValue(id, out var movement) ? movement : null;
