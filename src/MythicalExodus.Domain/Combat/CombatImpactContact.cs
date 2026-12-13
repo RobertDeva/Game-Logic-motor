@@ -8,16 +8,22 @@ public sealed record CombatImpactContact
         string defenderZoneId,
         CombatVector3 point,
         CombatVector3? normal,
-        decimal penetrationDepth)
+        decimal penetrationDepth,
+        CombatVector3? relativeVelocity = null,
+        decimal? closingSpeedMetersPerSecond = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(weaponPartId);
         ArgumentException.ThrowIfNullOrWhiteSpace(defenderZoneId);
         ArgumentOutOfRangeException.ThrowIfNegative(penetrationDepth);
+        if (closingSpeedMetersPerSecond is < 0m)
+            throw new ArgumentOutOfRangeException(nameof(closingSpeedMetersPerSecond));
         WeaponPartId = weaponPartId.Trim();
         DefenderZoneId = defenderZoneId.Trim();
         Point = point;
         Normal = normal;
         PenetrationDepth = penetrationDepth;
+        RelativeVelocity = relativeVelocity;
+        ClosingSpeedMetersPerSecond = closingSpeedMetersPerSecond;
     }
 
     public string WeaponPartId { get; }
@@ -25,4 +31,6 @@ public sealed record CombatImpactContact
     public CombatVector3 Point { get; }
     public CombatVector3? Normal { get; }
     public decimal PenetrationDepth { get; }
+    public CombatVector3? RelativeVelocity { get; }
+    public decimal? ClosingSpeedMetersPerSecond { get; }
 }
