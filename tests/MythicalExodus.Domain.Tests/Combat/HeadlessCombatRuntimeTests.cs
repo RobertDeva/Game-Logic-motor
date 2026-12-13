@@ -855,6 +855,151 @@ public sealed class HeadlessCombatRuntimeTests
         }
     }
 
+    [Fact]
+    public void Two_player_exchange_resolves_a_geometric_held_block_then_a_scheduled_counterattack()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var firstPlayer = new PlayerCharacter(
+                EntityId.New(), PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            var secondPlayer = new PlayerCharacter(
+                EntityId.New(), PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(firstPlayer);
+            runtime.PlayerCharacters.Save(secondPlayer);
+
+            var bodyMap = new CombatBodyCollisionMap([
+                new CombatBodyCollisionZone("torso", new CombatLocalSphere(CombatVector3.Zero, 0.1m))
+            ]);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(
+                firstPlayer, 100m, 2m, bodyCollisionMap: bodyMap));
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(
+                secondPlayer, 100m, 2m, bodyCollisionMap: bodyMap));
+            runtime.Spatial.SetState(new CombatantSpatialState(
+                firstPlayer.Id, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+            runtime.Spatial.SetState(new CombatantSpatialState(
+                secondPlayer.Id, new CombatVector3(0m, 0m, 0.5m), CombatFacing.Forward, CombatVector3.Zero));
+
+            var initialFirst = runtime.CreateImpactContext(firstPlayer.Id).Value;
+            var initialSecond = runtime.CreateImpactContext(secondPlayer.Id).Value;
+            var weapon = new CombatWeaponCollisionProfile([
+                new CombatWeaponCollisionPart("blade",
+                    new CombatLocalSphere(new CombatVector3(0m, 0m, 0.5m), 0.1m))
+            ], 4, 0.08m);
+            var forwardPose = new CombatWeaponPose(
+                CombatVector3.Zero,
+                new CombatVector3(1m, 0m, 0m),
+                new CombatVector3(0m, 1m, 0m),
+                new CombatVector3(0m, 0m, 1m));
+            var forwardWindupPose = new CombatWeaponPose(
+                new CombatVector3(0m, 0m, -0.3m),
+                new CombatVector3(1m, 0m, 0m),
+                new CombatVector3(0m, 1m, 0m),
+                new CombatVector3(0m, 0m, 1m));
+            var defenderProfile = new CombatCollisionProfile([]);
+            var executionQuality = CombatWeaponExecutionQualityValidator.ValidateCut(
+                new CombatVector3(1m, 0m, 0m),
+                new CombatVector3(1m, 0m, 0m),
+                3m);
+
+            var blockTimeline = new CombatActionTimelineDefinition(
+                new ActionId("second-player.block"),
+                durationTicks: 3,
+                recoveryTicks: 0,
+                activeWindows: [],
+                activePhaseStartsAtTick: 1);
+            runtime.ActionInputs.SubmitBlockInput(
+                secondPlayer.Id,
+                new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
+                perfectWindow: null,
+                blockTimeline: blockTimeline);
+
+            var firstAttackTimeline = CreateActionTimeline(
+                "first-player.attack", openTick: 2, closeTick: 3);
+            var firstAttack = runtime.Actions.Schedule(
+                firstPlayer.Id, CombatScheduledActionKind.Offensive, firstAttackTimeline);
+
+            var setupStep = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(1),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(setupStep.IsSuccess);
+
+            var heldBlock = runtime.ActionInputs.SubmitBlockInput(
+                secondPlayer.Id,
+                new CombatBlockInputFrame(PressedThisTick: false, IsHeld: true),
+                perfectWindow: null,
+                blockTimeline: blockTimeline);
+            var firstTrack = new CombatWeaponPoseTrack(firstAttackTimeline.ActionId, [
+                new CombatWeaponPoseKeyframe(1, forwardWindupPose),
+                new CombatWeaponPoseKeyframe(2, forwardPose)
+            ]);
+            var blockedAttack = runtime.AdvanceAndProcessWeaponGeometryScheduled(
+                SimulationDuration.FromTicks(1),
+                [new ScheduledCombatWeaponImpactRequest(
+                    firstAttack.ActionInstanceId,
+                    CreatePlayerImpactRequest(runtime, firstPlayer.Id, secondPlayer.Id),
+                    weapon,
+                    firstTrack,
+                    defenderProfile,
+                    defenderBlockIntent: heldBlock.Intent,
+                    executionQuality: executionQuality)]);
+
+            Assert.True(blockedAttack.IsSuccess);
+            var blockedImpact = Assert.Single(blockedAttack.Value.ImpactBatch);
+            Assert.Equal("torso", Assert.Single(blockedImpact.Contacts).DefenderZoneId);
+            Assert.Equal(0m, blockedImpact.DefenderImpact.VitalityDamageApplied);
+            Assert.True(blockedImpact.DefenderBlockedPosturePressure > 0m);
+
+            var secondPostureAfterBlock =
+                runtime.CreateImpactContext(secondPlayer.Id).Value.Resources.Posture.Current;
+            Assert.True(secondPostureAfterBlock < initialSecond.Resources.Posture.Current);
+
+            runtime.ActionInputs.SubmitBlockInput(
+                secondPlayer.Id,
+                new CombatBlockInputFrame(PressedThisTick: false, IsHeld: false),
+                perfectWindow: null,
+                blockTimeline: blockTimeline);
+
+            var counterAttack = runtime.Actions.Schedule(
+                secondPlayer.Id,
+                CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("second-player.counterattack", openTick: 1, closeTick: 2));
+            Assert.Equal(CombatActionScheduleStatus.Queued, counterAttack.Status);
+
+            var counterWindup = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(1),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(counterWindup.IsSuccess);
+            Assert.Contains(
+                runtime.Actions.GetActiveActions(secondPlayer.Id),
+                action => action.ActionInstanceId == counterAttack.ActionInstanceId);
+
+            var landedCounter = runtime.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(1),
+                [new ScheduledCombatImpactRequest(
+                    counterAttack.ActionInstanceId,
+                    CreatePlayerImpactRequest(runtime, secondPlayer.Id, firstPlayer.Id))]);
+
+            Assert.True(landedCounter.IsSuccess);
+            var counterImpact = Assert.Single(landedCounter.Value.ImpactBatch);
+            Assert.True(counterImpact.DefenderImpact.VitalityDamageApplied > 0m);
+
+            var finalFirst = runtime.CreateImpactContext(firstPlayer.Id).Value;
+            var finalSecond = runtime.CreateImpactContext(secondPlayer.Id).Value;
+            Assert.True(finalFirst.Resources.Vitality.CurrentBar!.Current <
+                        initialFirst.Resources.Vitality.CurrentBar!.Current);
+            Assert.Equal(initialSecond.Resources.Vitality.CurrentBar!.Current,
+                finalSecond.Resources.Vitality.CurrentBar!.Current);
+            Assert.Equal(4L, runtime.Now.Tick);
+            Assert.Equal(2, runtime.PublishedImpacts.Count);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static CombatActionTimelineDefinition CreateActionTimeline(
         string actionId,
         int openTick = 1,
