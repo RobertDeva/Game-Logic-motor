@@ -32,7 +32,8 @@ public static class CombatContactManifoldCalculator
         var delta = closestB - closestA;
         var distanceSquared = Dot(delta, delta);
         var distance = Sqrt(distanceSquared);
-        var normal = distance == 0m ? null : delta * (1m / distance);
+        var normal = distance == 0m ? null : new CombatVector3(
+            delta.X / distance, delta.Y / distance, delta.Z / distance);
         var pointA = normal.HasValue ? closestA + (normal.Value * radiusA) : closestA;
         var pointB = normal.HasValue ? closestB - (normal.Value * radiusB) : closestB;
         var point = (pointA + pointB) * 0.5m;
