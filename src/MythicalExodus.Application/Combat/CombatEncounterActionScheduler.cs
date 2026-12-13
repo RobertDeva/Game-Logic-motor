@@ -74,6 +74,13 @@ public sealed class CombatEncounterActionScheduler
     public bool IsRegistered(EntityId combatantId) =>
         _combatants.ContainsKey(combatantId);
 
+    public CombatantRole GetCombatantRole(EntityId combatantId)
+    {
+        if (!_combatants.TryGetValue(combatantId, out var role))
+            throw new KeyNotFoundException($"Combatant '{combatantId}' is not registered in this encounter.");
+        return role;
+    }
+
     public void RegisterCombatant(EntityId combatantId, CombatantRole role)
     {
         if (combatantId.IsEmpty)
