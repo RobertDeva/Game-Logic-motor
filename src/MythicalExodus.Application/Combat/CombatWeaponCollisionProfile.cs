@@ -122,10 +122,6 @@ public sealed class CombatWeaponCollisionProfile
         ], geometry.SubstepsPerTick, geometry.SubstepThresholdMeters);
     }
 
-    /// <summary>Builds the complete physical weapon geometry, independent of the martial movement.</summary>
-    public static CombatWeaponCollisionProfile FromMovementGeometry(WeaponGeometryDefinition geometry) =>
-        FromGeometry(geometry);
-
     public IReadOnlyList<ICombatCollisionShape> ToWorldShapes(
         CombatWeaponPose wielderLocalPose,
         CombatantSpatialState wielder)
