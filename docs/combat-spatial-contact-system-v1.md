@@ -28,7 +28,7 @@ Zone identifiers must be unique within a combatant map. Geometry is content-auth
 
 ## Broad and narrow phase
 
-CombatSpatialMap returns conservative candidate pairs using bounding spheres around authored body zones and exposes a shape-level broad-phase query. Capsule bounds use a decimal L1 upper bound, so the broad phase may return false positives but does not intentionally discard a possible overlap. The shape-level query is now applied before narrow-phase tests in named-body, legacy weapon, and generic geometry contact detectors. It never confirms contact.
+CombatSpatialMap returns conservative candidate pairs using bounding spheres around authored body zones and exposes a shape-level broad-phase query. Capsule bounds use a decimal L1 upper bound, so the broad phase may return false positives but does not intentionally discard a possible overlap. The shape-level query is now applied before narrow-phase tests in named-body, legacy weapon, generic geometry, and weapon-to-weapon contact detectors. It never confirms contact.
 
 CombatGeometryQuery remains the narrow-phase authority. CombatNamedBodyContactDetector supports both current-pose and swept-tick contacts. Swept evaluation uses exact authored endpoint poses and the configured deterministic substeps. It does not invent intermediate angular poses.
 
@@ -60,6 +60,10 @@ CombatWeaponExecutionQualityValidator is independent of collision detection:
 Angular comparisons use decimal dot-product bounds, not runtime trigonometry. Missing/zero orientation vectors fail closed. The validated multiplier is carried by CombatImpactResolutionRequest and applied by the central coordinator before affinity and defensive mitigation.
 
 The validator currently consumes explicit orientation vectors and measured relative speeds. The runtime does not yet derive these measurements automatically from all authored pose tracks. The movement catalog also still needs authored per-tick trajectories and active-edge/cut-plane or thrust-axis metadata before every longsword movement can be certified. No fallback vectors or guessed speeds are allowed.
+
+## Weapon-to-weapon contact
+
+CombatWeaponToWeaponContactDetector evaluates the complete geometries of both weapons over exact previous/current poses. It returns the actual contacting parts, contact manifold, and relative point kinematics. When the contacting part is the blade capsule, its manifold segment parameter classifies the contact along the blade: strong 0–35% from the guard, middle 35–70%, and weak 70–100%. These are contact-location categories only; no force, damage, or automatic-deflection multiplier is invented. The detector is not yet connected to runtime clash resolution.
 
 ## Contact data in impact results
 
