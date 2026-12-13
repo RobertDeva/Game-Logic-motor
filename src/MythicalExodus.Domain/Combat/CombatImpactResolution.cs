@@ -351,7 +351,8 @@ public sealed class CombatImpactResolutionRequest
             wasWithinPerfectWindow,
             AttackSignatureLog,
             ResonanceParameters,
-            ImpactId);
+            ImpactId,
+            ExecutionQualityMultiplier);
 }
 
 /// <summary>Complete calculation and resource-application result for one impact.</summary>
