@@ -3,7 +3,7 @@
 **Estado:** especificación funcional aprobada; implementación pendiente.  
 **Ámbito:** todas las artes marciales y armas de Mythical Exodus.  
 **Frecuencia lógica:** 60 Hz.  
-**Autoridad:** esta especificación consolida las aclaraciones aprobadas más recientes y prevalece sobre interpretaciones anteriores incompatibles.
+**Autoridad:** esta especificación define la orquestación compartida. COMBAT-002, COMBAT-003, COMBAT-004, COMBAT-005 y COMBAT-006 conservan la autoridad sobre sus reglas funcionales específicas; este documento las integra sin sustituirlas.
 
 ## 1. Principio arquitectónico
 
@@ -35,7 +35,7 @@ No debe existir un comando independiente `Guard` ni una acción universal de man
 Existe un único comando de entrada, `Block`, con dos formas de ejecución claramente diferenciadas:
 
 - **Bloqueo sostenido:** mantener `Block` activo para adoptar y conservar la acción de bloqueo. Si el ataque alcanza al defensor mientras el bloqueo es viable y el ataque admite bloqueo normal, se resuelve un bloqueo normal.
-- **Desvío (bloqueo perfecto):** activar `Block` mediante una pulsación precisa en el instante correspondiente a la ventana de bloqueo perfecto del ataque. Esta ejecución puntual produce el desvío de la fuerza del ataque conforme a COMBAT-002, siempre que también se cumplan la compatibilidad, la pose, la geometría y las condiciones de contacto.
+- **Desvío (bloqueo perfecto):** activar `Block` mediante una pulsación precisa en el instante correspondiente a la ventana de bloqueo perfecto del ataque. Esta ejecución puntual produce el desvío de la fuerza del ataque conforme a COMBAT-002, siempre que se cumplan la compatibilidad del ataque, la ventana temporal y las condiciones reales de contacto/intercepción. La pose natural se consulta como contexto del movimiento, pero no introduce una comprobación de capacidad técnica del defensor ni modifica la distribución de COMBAT-002.
 
 Por tanto, el desvío no es un comando independiente ni se obtiene simplemente por mantener el bloqueo. Es la ejecución temporalmente precisa del comando `Block`. El bloqueo sostenido y el desvío son modalidades de entrada distintas y producen resultados defensivos distintos.
 
@@ -79,7 +79,7 @@ Las respuestas espaciales de referencia de COMBAT-003/004 son:
 
 Son referencias, no resultados garantizados. En especial, para un ataque de área la salida óptima puede ser lateral, diagonal o incluso hacia delante si esa trayectoria permite abandonar antes el volumen efectivo. El runtime debe evaluar la geometría real y el tiempo de salida.
 
-Se conserva el compromiso especial de la esquiva: no puede cancelarse para sustituirla por otra acción; durante su animación puede coexistir con acciones ofensivas compatibles sin cancelar su desplazamiento; no se puede bloquear ni saltar durante ella. Los consumibles están prohibidos durante esquiva y salto. El uso de consumibles requiere su propia animación y no puede solaparse con acciones ofensivas o defensivas incompatibles; la excepción aprobada es su uso durante la carrera cuando la combinación sea compatible.
+Se conserva el compromiso especial de la esquiva: no puede cancelarse para sustituirla por otra acción; durante su animación pueden coexistir acciones ofensivas compatibles sin cancelar su desplazamiento. No se puede bloquear ni saltar durante ella. Tampoco se permiten habilidades, artes de combate ni consumibles durante la esquiva. Los consumibles requieren su propia animación y no pueden solaparse con acciones ofensivas o defensivas incompatibles; la excepción aprobada es su uso durante la carrera cuando la combinación sea compatible.
 
 ### 3.3 Salto
 
@@ -95,6 +95,51 @@ Se conserva el compromiso especial de la esquiva: no puede cancelarse para susti
 | Ataque de área | No; debe abandonarse la zona efectiva |
 
 La matriz expresa permiso, no éxito automático. El volumen del personaje debe superar realmente la zona de impacto antes del contacto. La elegibilidad concreta por ataque se conserva en los metadatos/reglas de ese ataque y en la matriz funcional aprobada.
+
+
+#### Acciones concurrentes durante el salto y empuje por bloqueo normal
+
+El salto no se cancela ni se reemplaza automáticamente por el inicio de una acción concurrente compatible. Durante el salto se permiten expresamente ataques, bloqueo normal, bloqueo perfecto, habilidades y artes de combate compatibles con el movimiento aéreo. El uso de consumibles está prohibido.
+
+El aterrizaje o el contacto con una superficie no interrumpe, cancela ni modifica por sí mismo una acción ya iniciada durante el salto. Después de aterrizar puede iniciarse una acción terrestre mientras la acción aérea anterior continúa, siempre que ambas sean compatibles; si no lo son, la nueva acción espera a que termine la anterior.
+
+Cuando se ejecuta un **bloqueo normal durante el salto**, el impacto aplica un empuje físico puntual porque el personaje carece de una base de apoyo estable. La dirección sigue la fuerza del impacto; la distancia depende de la fuerza del impacto y de la resistencia estructural efectiva del receptor. El empuje modifica el desplazamiento, no la orientación, y no cancela ni termina el salto. No mantiene una fuerza ni aceleración posterior.
+
+La distancia se calcula con la fórmula aprobada en COMBAT-006:
+
+\\[
+D=2\\left(1-e^{-2{,}5\\cdot\\frac{I}{I+R}}\\right)
+\\]
+
+Donde \\(D\\) es la distancia en metros, \\(I\\) la magnitud de la fuerza del impacto y \\(R\\) la resistencia estructural efectiva del receptor, en escala compatible y con \\(R>0\\). La distancia máxima es 2 metros. La curva tiene incrementos decrecientes; con \\(I=R\\), el desplazamiento es aproximadamente 1,43 metros.
+
+El empuje respeta las colisiones del entorno. Ante un obstáculo sólido se detiene en el punto de contacto y descarta el desplazamiento restante, sin rebote ni deslizamiento. Puede alterar la trayectoria aérea, sacar al personaje de una plataforma o modificar su exposición a ataques posteriores. No garantiza una ventaja. **El bloqueo perfecto no produce este empuje.**
+
+
+
+## 3.5 Ciclo de vida, cancelaciones y compromiso de acciones
+
+La interpretación defensiva se integra con el ciclo de vida general de acciones y no crea un sistema de cancelación paralelo.
+
+- El jugador puede cancelar una acción e iniciar una respuesta permitida, por ejemplo: atacar → bloquear/bloqueo perfecto/esquivar/saltar; bloquear → atacar; bloqueo perfecto → contraatacar; saltar → atacar; carrera → esquivar/bloquear.
+- Estas transiciones son ejemplos de flexibilidad, no permisos universales en cualquier instante. Cada acción declara sus ventanas y transiciones válidas.
+- La cancelación solo puede ocurrir durante `Startup` o `Active`, dentro de una ventana declarada. Nunca durante `Recovery`.
+- Si se cancela un ataque durante `Active`, la interrupción es inmediata y su hitbox ofensiva se desactiva en ese mismo instante.
+- La acción sustituta comienza en el primer momento en que la transición pueda ejecutarse de forma fluida y coherente, sin espera fija ni demora artificial. No hereda el impulso ni componentes de movimiento de la acción cancelada.
+- La velocidad de ataque modifica la duración de `Startup`, `Active`, `Recovery` y las ventanas de cancelación que existan en `Startup` y `Active`.
+- La velocidad de recuperación de acciones amplía las ventanas para introducir los comandos de bloqueo normal y bloqueo perfecto. No alarga la animación de bloqueo ni retrasa el ataque enemigo. No se fijan valores universales: dependen de los movimientos y se calibrarán con repertorios simulables.
+- La velocidad de esquiva conserva su función de COMBAT-003 y no modifica las ventanas de bloqueo.
+- Los enemigos no pueden cancelar libremente ataques ya iniciados para bloquear, esquivar o cambiar instantáneamente de respuesta; conservan el compromiso propio del movimiento.
+
+**Excepciones de concurrencia:**
+
+- **Esquiva:** no puede cancelarse ni reemplazarse. Puede coexistir con acciones ofensivas compatibles, pero no con bloqueo, salto, habilidades, artes de combate ni consumibles. La acción concurrente no cancela el desplazamiento.
+- **Salto:** puede coexistir con ataques, bloqueos normal/perfecto, habilidades y artes de combate compatibles. El aterrizaje no cancela una acción en curso. Consumibles prohibidos.
+- **Carrera:** puede coexistir con acciones ofensivas, habilidades, artes de combate y consumibles compatibles sin interrumpir automáticamente el desplazamiento.
+- **Consumibles:** requieren su propia animación; no se solapan con acciones ofensivas/defensivas incompatibles. La excepción aprobada es la carrera cuando la combinación sea compatible.
+
+La validación de una solicitud no sustituye la máquina temporal de acciones. El runtime debe representar acción actual, fase, tiempo transcurrido, ventanas de cancelación, transiciones permitidas, acciones concurrentes, incompatibilidades y compromiso obligatorio.
+
 
 ## 4. Contraataques contextuales como habilidades pasivas
 
@@ -190,6 +235,13 @@ Un movimiento defensivo iniciado no equivale a una defensa exitosa. El éxito se
 ## 9. Pruebas requeridas antes de considerar el runtime implementado
 
 - El mismo ataque y estado producen la misma resolución en todas las disciplinas cuando sus perfiles cinemáticos equivalentes son idénticos.
+- La matriz de COMBAT-004 se cumple: tajos verticales/horizontales/diagonales bloqueables normalmente y perfectamente con cualquier arma; estocadas bloqueables normalmente solo con escudo y perfectamente con cualquier arma; barridos y áreas no bloqueables; salto solo contra barridos y tajos horizontales de media/baja altura.
+- Agarres y áreas nunca activan bloqueo perfecto; el bloqueo normal contra agarres no se infiere por analogía y requiere autorización explícita en los datos del ataque.
+- La velocidad de recuperación de acciones amplía las ventanas de entrada de bloqueo normal/perfecto; la velocidad de esquiva no las modifica.
+- Las cancelaciones se aceptan solo en ventanas declaradas de Startup/Active y se rechazan en Recovery; cancelar Active desactiva inmediatamente la hitbox ofensiva.
+- Los enemigos no cancelan libremente acciones comprometidas.
+- Las acciones concurrentes durante esquiva, salto y carrera respetan las excepciones de COMBAT-003/005.
+- El bloqueo normal durante el salto aplica el empuje de COMBAT-006, con máximo de 2 m, sin alterar orientación ni cancelar el salto; el bloqueo perfecto no aplica empuje.
 - La diferencia entre disciplinas se limita al movimiento/animación definido y no altera elegibilidad o reglas compartidas.
 - El bloqueo sostenido produce bloqueo normal cuando es viable; la activación puntual de `Block` dentro de la ventana perfecta produce bloqueo perfecto/desvío.
 - Una activación puntual fuera de la ventana perfecta no se transforma automáticamente en bloqueo sostenido.
@@ -207,4 +259,4 @@ Un movimiento defensivo iniciado no equivale a una defensa exitosa. El éxito se
 
 ## 10. Límites de esta especificación
 
-Este documento define el comportamiento funcional y los contratos necesarios; no afirma que el scheduler, las colisiones, las animaciones o el runtime defensivo estén implementados. La integración con `CombatImpactResolutionCoordinator` debe preservar COMBAT-002 y el flujo único de resolución. Los valores concretos de ventanas y balance solo pueden establecerse mediante decisiones de diseño y contenido aprobadas, no por inferencia de esta especificación.
+Este documento define el comportamiento funcional y los contratos necesarios; no afirma que el scheduler, las colisiones, las animaciones o el runtime defensivo estén implementados. La integración con `CombatImpactResolutionCoordinator` debe preservar COMBAT-002 y el flujo único de resolución. Los valores concretos de ventanas y balance solo pueden establecerse mediante decisiones de diseño y contenido aprobadas, no por inferencia de esta especificación. COMBAT-005 y COMBAT-006 son también autoridades funcionales: este runtime no debe omitir las reglas de cancelación/compromiso, concurrencia ni el empuje del bloqueo normal durante el salto.
