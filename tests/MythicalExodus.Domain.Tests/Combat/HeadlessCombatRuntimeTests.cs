@@ -1006,7 +1006,33 @@ public sealed class HeadlessCombatRuntimeTests
         var path = CreateTemporaryPath();
         try
         {
-            var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var attacker = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            var defender = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(attacker);
+            runtime.PlayerCharacters.Save(defender);
+            runtime.RegisterCombatant(new CombatantDefinition(
+                attacker.Id,
+                CombatantRole.Player,
+                attacker.Attributes,
+                impactDebtCapacity: 100m,
+                impactDebtDecayTimeSeconds: 2m,
+                vitalityBarMaximums: [1_000_000m],
+                maximumPosture: 1_000_000m));
+            runtime.RegisterCombatant(new CombatantDefinition(
+                defender.Id,
+                CombatantRole.Player,
+                defender.Attributes,
+                impactDebtCapacity: 100m,
+                impactDebtDecayTimeSeconds: 2m,
+                vitalityBarMaximums: [1_000_000m],
+                maximumPosture: 1_000_000m));
 
             for (var index = 0; index < 300; index++)
             {
