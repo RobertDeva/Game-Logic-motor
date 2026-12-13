@@ -51,6 +51,7 @@ public static class CombatWeaponClashResolver
             .ThenBy(contact => contact.SecondWeaponPartId, StringComparer.Ordinal)
             .ThenBy(contact => contact.Manifold.FirstShapeParameter)
             .ThenBy(contact => contact.Manifold.SecondShapeParameter)
+            .Take(1)
             .ToArray();
 
         var results = new List<CombatWeaponClashResolution>(ordered.Length);
