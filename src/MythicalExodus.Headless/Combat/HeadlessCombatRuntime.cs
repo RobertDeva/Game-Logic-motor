@@ -372,6 +372,7 @@ public sealed class HeadlessCombatRuntime
             {
                 var request = requests[index];
                 long? weaponActionInstanceId = null;
+                IReadOnlyList<CombatImpactContact>? detectedWeaponContacts = null;
                 if (scheduledActionInstanceIds is not null)
                 {
                     if (!_actionScheduler.IsRegistered(request.Attacker.EntityId) ||
@@ -484,22 +485,57 @@ public sealed class HeadlessCombatRuntime
                                     "Exact authored weapon poses must exist for both ends of the current logical tick."));
                         }
 
-                        var contacts = CombatWeaponGeometryContactDetector.FindSweptContacts(
-                            action,
-                            weaponRequest.WeaponProfile,
-                            previousWeaponPose,
-                            weaponPose,
-                            _spatialSimulation.GetPreviousState(request.Attacker.EntityId),
-                            _spatialSimulation.GetState(request.Attacker.EntityId),
-                            weaponRequest.DefenderProfile,
-                            _spatialSimulation.GetPreviousState(request.Defender.EntityId),
-                            _spatialSimulation.GetState(request.Defender.EntityId));
-                        if (contacts.Count == 0)
+                        var previousAttackerState = _spatialSimulation.GetPreviousState(request.Attacker.EntityId);
+                        var currentAttackerState = _spatialSimulation.GetState(request.Attacker.EntityId);
+                        var previousDefenderState = _spatialSimulation.GetPreviousState(request.Defender.EntityId);
+                        var currentDefenderState = _spatialSimulation.GetState(request.Defender.EntityId);
+
+                        if (weaponRequest.DefenderBodyMap is { } defenderBodyMap)
                         {
-                            return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
-                                new GameError(
-                                    "combat.runtime.no_weapon_geometric_contact",
-                                    "No authored weapon component intersects the defender at the impact tick."));
+                            var namedContacts = CombatNamedBodyContactDetector.FindSweptContacts(
+                                action,
+                                weaponRequest.WeaponProfile,
+                                previousWeaponPose,
+                                weaponPose,
+                                previousAttackerState,
+                                currentAttackerState,
+                                defenderBodyMap,
+                                previousDefenderState,
+                                currentDefenderState);
+                            if (namedContacts.Count == 0)
+                            {
+                                return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                    new GameError(
+                                        "combat.runtime.no_weapon_named_body_contact",
+                                        "No weapon component intersects an authored defender body zone during the current tick."));
+                            }
+
+                            detectedWeaponContacts = namedContacts.Select(contact => new CombatImpactContact(
+                                contact.WeaponPartId,
+                                contact.DefenderZoneId,
+                                contact.Manifold.Point,
+                                contact.Manifold.Normal,
+                                contact.Manifold.PenetrationDepth)).ToArray();
+                        }
+                        else
+                        {
+                            var contacts = CombatWeaponGeometryContactDetector.FindSweptContacts(
+                                action,
+                                weaponRequest.WeaponProfile,
+                                previousWeaponPose,
+                                weaponPose,
+                                previousAttackerState,
+                                currentAttackerState,
+                                weaponRequest.DefenderProfile,
+                                previousDefenderState,
+                                currentDefenderState);
+                            if (contacts.Count == 0)
+                            {
+                                return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                    new GameError(
+                                        "combat.runtime.no_weapon_geometric_contact",
+                                        "No authored weapon component intersects the defender at the impact tick."));
+                            }
                         }
                     }
                 }
@@ -507,6 +543,8 @@ public sealed class HeadlessCombatRuntime
                 var currentRequest = request.WithCombatants(
                     RefreshContext(request.Attacker),
                     RefreshContext(request.Defender));
+                if (detectedWeaponContacts is not null)
+                    currentRequest = currentRequest.WithContacts(detectedWeaponContacts);
 
                 if (defenderBlockIntents is not null &&
                     defenderBlockIntents[index] is { } blockIntent)
