@@ -6,16 +6,22 @@ Motor lógico independiente para **Mythical Exodus**, un dungeon crawler / hack 
 
 Construir en C# un núcleo de reglas de juego independiente de cualquier motor gráfico o interfaz. El mismo núcleo deberá poder ejecutarse en pruebas automatizadas y desde un host headless, y posteriormente integrarse con un motor gráfico sin incorporar dependencias de este.
 
-## Estado
+## Estado actual (13 de diciembre de 2026)
 
-El núcleo incluye identidad y ciclo de vida de entidades, atributos del jugador, 54 estadísticas derivadas tipadas, recursos segmentados, perfiles autoritativos de combatientes, contextos de impacto, resolución centralizada de impactos, recuperación temporal, persistencia compartida de personaje, combate, wallet de Almas y energías del jugador, y host headless. El jugador se registra desde PlayerCharacter; enemigos y jefes se registran mediante perfiles de contenido con sus propios máximos y barras de Vitalidad. El scheduler de acciones, la máquina de estados/cancelaciones, la simulación espacial y el guardado completo del mundo/personajes siguen pendientes.
+El repositorio contiene un núcleo lógico en desarrollo, con sistemas de dominio, aplicación, persistencia y un host headless probados mediante CI. Entre las capacidades integradas se encuentran identidad/ciclo de vida del jugador, clases y atributos, 54 estadísticas derivadas, grafo de dependencias y caché selectiva, recursos de combate, perfiles de combatientes, cálculo y resolución central de impactos, Resonancia del Impacto y Deuda, reloj y procesamiento temporal, wallet de Almas, seis pools de energía, progresión transaccional, persistencia compartida JSON v8, contratos y validación de acciones, y sistema Nemesis.
+
+En combate ya están integrados el modelo temporal de acciones, el scheduler determinista de encuentro, la concurrencia declarada, las colas/cancelaciones basadas en ventanas explícitas y la validación de impactos programados contra las ventanas activas de hitbox. La interpretación de entrada `Block` existe como componente de dominio independiente, pero todavía no está conectada al scheduler ni al flujo de entrada del runtime.
+
+Siguen pendientes la integración de entradas de ataque/defensa con el scheduler, movimiento raíz, posiciones/orientaciones autoritativas, hitboxes físicas, consultas geométricas y colisiones, generación de candidatos de impacto por contacto real, esquiva y salto espaciales, empuje COMBAT-006, contraataques contextuales y la validación integral del ciclo de combate. El documento compartido v8 no es un guardado completo de partida o mundo; Nemesis tampoco implica todavía un ciclo de vida completo de actores del mundo.
+
+Consulta [docs/architecture-audit.md](docs/architecture-audit.md) para la matriz de capacidades comprobadas y [docs/repository-documentation-audit-2026-12-13.md](docs/repository-documentation-audit-2026-12-13.md) para el alcance, evidencias y pendientes de esta revisión.
 
 ## Requisitos
 
 - .NET 8 SDK
 - Git
 
-## Estructura prevista
+## Estructura
 
 - `src/MythicalExodus.Domain`: modelo de dominio y reglas puras.
 - `src/MythicalExodus.Application`: casos de uso y coordinación del juego.
@@ -26,7 +32,7 @@ El núcleo incluye identidad y ciclo de vida de entidades, atributos del jugador
 
 ## Compilar y probar
 
-Cuando la solución esté inicializada:
+Desde la raíz del repositorio:
 
 ```bash
 dotnet restore
@@ -53,7 +59,7 @@ dotnet test --no-build
 - [Catálogo versionado de perfiles de combatientes v1.0](docs/versioned-combatant-content-catalog-v1.md): perfiles inmutables JSON para enemigos/jefes y validación de contenido sin fijar balance.
 
 - [Límites de propiedad de datos v1.0](docs/data-ownership-enforcement-v1.md): propietarios únicos, guard runtime y pruebas de encapsulación.
-- [Persistencia de la wallet de Almas v1.0](docs/soul-wallet-persistence-v1.md): saldo autoritativo inmutable, revisiones y guardado JSON v7 con migración desde v1–v6.
+- [Persistencia de la wallet de Almas v1.0](docs/soul-wallet-persistence-v1.md): saldo autoritativo inmutable, revisiones y guardado JSON v8 con migraciones compatibles desde esquemas anteriores.
 - [Verificación de límites arquitectónicos v1.0](docs/architecture-boundary-enforcement-v1.md): pruebas automatizadas de dependencias entre ensamblados y rutas actuales de escritura.
 
 - [Modificadores independientes de atributos v1.0](docs/independent-stat-modifiers-v1.md): modificadores ordenados, trazables y separados de atributos permanentes.
@@ -80,13 +86,13 @@ dotnet test --no-build
 - [Cálculo ofensivo](docs/offensive-damage-calculation.md): curvas de atributos v1.0, escalado explícito por componente y bonificación universal de Voluntad.
 - [Cálculo defensivo](docs/defensive-damage-calculation.md): defensa plana, resistencia por tipo derivada de Resistencia, límites configurables, vulnerabilidades e inmunidades.
 - [Afinidades energéticas](docs/energy-affinity-system.md): matriz dirigida de seis energías, relaciones recíprocas y multiplicadores confirmados.
-- [Presión y recuperación de Postura](docs/posture-pressure-and-recovery.md): conversión directa Vitalidad→Postura, resonancia de bloqueos, recuperación temporal y descarga de Deuda mediante reloj lógico; el host headless ya está compuesto, mientras la integración con el scheduler y la validación con contenido real siguen pendientes.
+- [Presión y recuperación de Postura](docs/posture-pressure-and-recovery.md): conversión directa Vitalidad→Postura, resonancia de bloqueos, recuperación temporal y descarga de Deuda mediante reloj lógico; el scheduler y el runtime headless ya están integrados; la simulación espacial y la validación con contenido real siguen pendientes.
 - [Integración temporal del combate](docs/combat-temporal-runtime-integration.md): composición del host headless, checkpoint/restauración del reloj, ciclo de vida de combatientes y orden impactos→tiempo.
 - [Integración autoritativa de combatientes](docs/player-combat-resource-integration-v1.md): definición, registro, creación de recursos, perfiles multi-barra y rehidratación.
 - [Resolución integral de impactos](docs/combat-impact-resolution-v1.md): flujo central para ataques normales, Artes de Combate y ataques enemigos, con ofensiva, afinidad, defensa, bloqueos, resonancia, Vitalidad, Postura y consumidores.
 - [Arquitectura de coordinación y contratos](docs/calculation-coordination-architecture-v1.md): separación de calculadores, coordinadores de caso de uso, contratos tipados y consumidores.
 - [Decisiones funcionales de combate](docs/combat-design-decisions.md): registro autoritativo de reglas aprobadas y pendientes.
-- [Modelo de Resonancia del Impacto y Deuda de Impacto](docs/posture-impact-resonance-model.md): especificación matemática integrada al coordinador central de impactos, con descarga temporal y persistencia JSON por archivo; faltan integración con el scheduler y validación amplia.
+- [Modelo de Resonancia del Impacto y Deuda de Impacto](docs/posture-impact-resonance-model.md): especificación matemática integrada al coordinador central de impactos, con descarga temporal y persistencia JSON por archivo; la coordinación temporal y el host headless están integrados; faltan integración espacial y validación jugable amplia.
 - [Muertebendita](docs/muertebendita-execution.md): elegibilidad y ejecuciones manuales de enemigos normales y resistentes.
 - [Fases de jefes](docs/boss-phase-transitions.md): 3–5 barras/fases, retención del 40 % de Postura y ventanas vulnerables/invulnerables.
 - [Expansión de conceptos y sistemas](docs/post-gdd-expansion-candidates.md): propuestas posteriores al GDD, incluidas exploración, misiones adaptativas, monturas, jefes colosos, reputación territorial, memoria histórica, eventos, facciones, entidades reactivas, misiones dinámicas y poblaciones simuladas de asentamientos, fauna y enemigos. Las ideas permanecen separadas del baseline hasta su aprobación.
@@ -96,7 +102,7 @@ dotnet test --no-build
 - [Composición de presión postural](src/MythicalExodus.Domain/Combat/CombatPosturePressureComposer.cs): combina el canal de daño directo efectivo a Vitalidad y el canal físico bloqueado; el coordinador central lo invoca una sola vez.
 
 - [Integración del arte de espada larga v3.0](docs/longsword-art-v3-integration.md): catálogo versionado de 32 movimientos, seis guardias, perfiles locomotores, geometría de referencia y reglas de transición.
-- [Runtime defensivo compartido v1.0](docs/shared-defensive-combat-runtime-v1.md): comandos comunes para todas las artes marciales, bloqueo normal/perfecto, desvío, esquiva direccional/retirada, salto y contraataques pasivos contextuales.
+- [Runtime defensivo compartido v1.0](docs/shared-defensive-combat-runtime-v1.md): comandos comunes para todas las artes marciales, especificación común de bloqueo, desvío, esquiva, salto y contraataques contextuales; la implementación compartida sigue parcial.
 
 ## Documento rector
 

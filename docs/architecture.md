@@ -1,61 +1,85 @@
 # Arquitectura de Mythical Exodus
 
+**Estado de referencia:** rama `main`, revisada desde el commit `6224004fb0eb5285341986f578ebd1ea07875b7a` (13 de diciembre de 2026).
+
 ## Objetivo arquitectónico
 
-El motor lógico debe poder ejecutarse sin Unity, Unreal, Godot, consola, interfaz gráfica ni acceso directo al sistema de archivos. Un motor gráfico futuro será un adaptador externo que traduzca entradas y presente el estado producido por el núcleo.
+El motor lógico se ejecuta sin depender de Unity, Unreal, Godot ni de una interfaz gráfica. Un motor gráfico futuro actuará como cliente/adaptador: traducirá entradas y presentará el estado autoritativo producido por el núcleo. El dominio no utiliza animaciones, GameObjects ni el reloj de pared como autoridad de las reglas.
 
 ## Capas y responsabilidades
 
 ### Domain — núcleo de reglas
 
-Contiene entidades, objetos de valor, invariantes y reglas puras del juego. No referencia ningún otro proyecto de la solución ni bibliotecas de presentación o infraestructura. No conoce JSON, archivos, reloj del sistema, consola ni motor gráfico.
+Contiene entidades, objetos de valor, invariantes, cálculos y transiciones puras. No referencia otros proyectos de la solución ni bibliotecas de presentación o infraestructura. No conoce JSON, archivos, consola ni motores gráficos.
 
-### Application — casos de uso
+### Application — casos de uso y coordinación
 
-Coordina operaciones del juego y define puertos/abstracciones que necesita. Depende de Domain. No implementa acceso concreto a archivos ni presentación.
+Coordina operaciones del juego y define puertos/abstracciones que necesita. Depende de Domain. Aquí se componen flujos como registro de combatientes, resolución de impactos, pasos temporales, progresión y runtime headless. No implementa acceso concreto a archivos ni presentación.
 
 ### Infrastructure — adaptadores externos
 
-Implementa carga y validación de contenido externo (inicialmente JSON), persistencia y adaptadores técnicos. Puede depender de Application y Domain, nunca al revés.
+Implementa carga/validación de contenido, persistencia y adaptadores técnicos. Puede depender de Application y Domain, nunca al revés. El almacén JSON compartido es persistencia durable de referencia y opera dentro de los límites de concurrencia documentados; no representa todavía almacenamiento de mundo a gran escala.
 
 ### Headless — host de composición
 
-Es el punto de entrada ejecutable para pruebas manuales y simulaciones sin gráficos. Compone dependencias y presenta información de diagnóstico. No contiene reglas del juego.
+Compone los servicios y almacenes necesarios para ejecutar simulaciones sin gráficos. El runtime headless comparte un reloj lógico y estado temporal entre combatientes, y ofrece rutas de procesamiento de impactos de bajo nivel y programados. No debe convertirse en propietario de reglas de dominio.
 
 ### Tests
 
-Prueban las reglas y casos de uso sin requerir un motor gráfico. Las pruebas de dominio deben ser deterministas y no depender del reloj real.
+Los proyectos de pruebas verifican reglas, invariantes, límites entre ensamblados, persistencia y flujos de integración. La CI .NET ejecuta restore, build y test.
 
 ## Dirección de dependencias
 
-```text
-Headless ───────► Application ───────► Domain
-    │                  ▲
-    └────► Infrastructure ───────────► Domain
-                       │
-                       └──────────────┘
-```
-
-Las referencias entre proyectos son deliberadamente unidireccionales. Domain permanece aislado.
+Las referencias entre proyectos son unidireccionales hacia Domain. Domain permanece aislado. Las pruebas automatizadas protegen las fronteras de ensamblados y determinadas rutas de escritura; el catálogo de propiedad y sus guards no interceptan universalmente todas las mutaciones posibles del proceso.
 
 ## Tiempo y simulación
 
-El diseño contempla simulación mediante pasos fijos (objetivo inicial: 60 ticks por segundo). La política de acumulación de tiempo, el reloj y la invocación del tick pertenecerán al host/capa de aplicación. Las reglas recibirán tiempo de simulación explícito; el dominio no consultará directamente el reloj del sistema. No se mezclará tiempo real de pared con tiempo determinista de simulación.
+Mythical Exodus utiliza una frecuencia lógica objetivo de 60 ticks por segundo. El reloj de simulación es explícito y determinista. Las reglas no consultan el reloj del sistema. El scheduler de encuentro y el runtime headless avanzan acciones sobre un reloj compartido; los intervalos y ventanas temporales se expresan en ticks enteros.
 
-## Datos externos
+La integración temporal del combate conserva el orden impactos → fase temporal de recuperación/descarga. El checkpoint lógico avanza antes de resolver el lote de impactos. La atomicidad es por impacto individual, no por lote global; si una solicitud posterior falla, los impactos anteriores ya confirmados permanecen confirmados. La fase temporal puede reintentarse de forma independiente.
 
-Las definiciones de clases, estadísticas iniciales, armas, energías, habilidades, enemigos, objetos y recetas se cargarán desde archivos externos. Infrastructure validará el formato y transformará los datos a modelos/contratos consumibles por Application y Domain. Las reglas e invariantes críticas no se delegarán a JSON.
+## Estado implementado comprobado
 
-## Decisiones iniciales
+- Solución .NET 8/C# 12 con Domain, Application, Infrastructure, Headless y pruebas.
+- Entidades, identidad/ciclo de vida del jugador, clases y atributos permanentes.
+- 54 estadísticas derivadas tipadas, trazabilidad, grafo de dependencias y caché selectiva.
+- Vitalidad segmentada, Postura, perfiles de combatientes y resolución central de impactos.
+- Cálculo ofensivo/defensivo, afinidades, Resonancia del Impacto y Deuda.
+- Reloj lógico, recuperación temporal y persistencia compartida JSON v8.
+- Wallet de Almas, seis pools de energía y progresión transaccional.
+- Contratos de acciones/condiciones y validación de solicitudes.
+- Scheduler determinista de acciones por encuentro, concurrencia declarada, cola y cancelaciones sujetas a ventanas explícitas.
+- Validación de impactos programados contra la ventana activa de hitbox de la acción.
+- Interpretador de entrada `Block` y resolver de respuesta defensiva como componentes de dominio independientes.
+- Sistema Nemesis con progresión/persistencia según los límites descritos en su documentación.
 
-- Runtime objetivo: .NET 8.
-- Lenguaje: C# 12.
-- Formato de contenido inicial: JSON con System.Text.Json.
-- Host de validación: consola headless.
-- Pruebas: xUnit.
-- No se introduce todavía un motor de física, ECS, framework de DI ni sistema de plugins; se evaluarán cuando exista una necesidad concreta.
-- No se codifican todavía las fórmulas de daño, postura, deflect o fusión: requieren especificación cuantitativa suficiente y pruebas de diseño.
+## Estado incompleto del runtime de combate
 
-## Límites de la Fase 1
+La existencia del scheduler no equivale a un sistema físico completo. A la fecha de referencia:
 
-Esta fase crea la solución, separa responsabilidades, establece la dirección de dependencias, prepara pruebas y CI, y documenta decisiones. No declara implementadas mecánicas de combate, parkour, progresión, magia o narrativa.
+- Las entradas de ataque y `Block` todavía no están conectadas de extremo a extremo al scheduler.
+- El interpretador `Block` no recibe todavía la fase real del scheduler desde el flujo de juego.
+- No hay movimiento raíz autoritativo, integración espacial ni actualización física de posiciones/orientaciones.
+- No hay hitboxes físicas, consultas barridas ni detección de colisiones que generen candidatos de impacto.
+- `AdvanceAndProcessScheduled` valida el tiempo/propiedad/tipo de acción y la ventana activa, pero presupone que el llamador ya comprobó el contacto geométrico.
+- Esquiva, salto, empuje de bloqueo en el aire y contraataques contextuales no están conectados como ciclo completo.
+- No se ha demostrado aún un encuentro completo de principio a fin entre dos personajes con entrada, movimiento, contacto, defensa y consecuencias.
+
+## Persistencia y límites
+
+El documento compartido JSON v8 conserva los dominios actualmente incorporados (personajes, wallet, energías y estado temporal de combate) mediante una escritura compartida. No incluye todavía equipo, inventario, habilidades, efectos, compañeros, misiones, reputación ni el estado completo del mundo. La coordinación de persistencia/CAS está limitada a una instancia del proceso; no ofrece bloqueo entre procesos o instancias independientes.
+
+La outbox de impactos ofrece entrega al menos una vez; los consumidores externos necesitan deduplicación durable. Los sinks headless son adaptadores de observación, no un Event Bus de producción.
+
+## Documentos de estado
+
+- [Auditoría arquitectónica](architecture-audit.md): matriz de capacidades y riesgos comprobados.
+- [Auditoría documental 2026-12-13](repository-documentation-audit-2026-12-13.md): discrepancias y cambios documentales de esta revisión.
+- [Integración temporal del combate](combat-temporal-runtime-integration.md): reloj, pasos, impactos, checkpoint y límites de atomicidad.
+- [Scheduler de acciones por encuentro](combat-encounter-action-scheduler-v1.md): ejecución temporal, concurrencia y validación de impactos programados.
+- [Fundamento temporal de acciones](combat-action-timeline-foundation-v1.md): línea temporal de una acción.
+- [Interpretación de Block](block-input-interpretation-v1.md): interpretación de entrada implementada como unidad independiente.
+- [Runtime defensivo compartido](shared-defensive-combat-runtime-v1.md): especificación funcional común y estado parcial de implementación.
+- [Decisiones funcionales de combate](combat-design-decisions.md): autoridad sobre reglas aprobadas y pendientes.
+
+La arquitectura describe responsabilidades y capacidades comprobadas; las especificaciones funcionales no deben interpretarse como evidencia de implementación por sí solas.

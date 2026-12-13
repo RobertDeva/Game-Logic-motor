@@ -2,7 +2,7 @@
 
 **Proyecto:** Mythical Exodus  
 **Versión:** 1.0 — propuesta matemática de referencia para simulación  
-**Estado:** el cálculo de Resonancia está integrado en `CombatImpactResolutionCoordinator`. La coordinación temporal de recuperación de Postura y descarga de Deuda está implementada mediante `CombatTemporalCoordinator` y `ICombatTemporalStateStore`, con pruebas automatizadas. `JsonCombatTemporalStateStore` aporta persistencia durable por archivo con reemplazo atómico dentro de una instancia; la composición del host, la validación amplia y la calibración jugable siguen pendientes.  
+**Estado:** el cálculo de Resonancia está integrado en `CombatImpactResolutionCoordinator`. La coordinación temporal de recuperación de Postura y descarga de Deuda está implementada mediante `CombatTemporalCoordinator` y `ICombatTemporalStateStore`, con pruebas automatizadas. `JsonCombatTemporalStateStore` aporta persistencia durable por archivo con reemplazo atómico dentro de una instancia. El host headless y el scheduler están compuestos; la integración de entradas, la geometría física, la validación amplia y la calibración jugable siguen pendientes.  
 **Autoría matemática:** modelo diseñado para el proyecto a partir de sus reglas funcionales.  
 **Autoridad:** este documento sustituye las fórmulas genéricas anteriores de presión por bloqueo de `combat-mathematical-model.md` (§§ 8–9) y `posture-pressure-and-recovery.md`. Las reglas funcionales confirmadas prevalecen sobre cualquier parámetro de esta propuesta.
 
