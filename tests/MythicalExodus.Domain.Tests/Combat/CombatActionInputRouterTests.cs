@@ -98,7 +98,7 @@ public sealed class CombatActionInputRouterTests
             new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
             perfectWindow: null,
             blockTimeline: NonContactTimeline("player.block"),
-            new CombatActionConcurrencyProfile(IsAirCompatible: true));
+            concurrency: new CombatActionConcurrencyProfile(IsAirCompatible: true));
 
         Assert.Equal(CombatActionScheduleStatus.StartedConcurrently, block.ScheduleReceipt!.Status);
         Assert.Equal(2, scheduler.GetActiveActions(player).Count);
