@@ -3,8 +3,9 @@ using MythicalExodus.Domain.Combat;
 namespace MythicalExodus.Application.Combat;
 
 /// <summary>
-/// Associates a prevalidated contact candidate with the scheduled action
+/// Associates a prevalidated contact candidate with the scheduled offensive action
 /// instance whose authored hitbox window must be active for the impact to resolve.
+/// It may also carry the defender's Block intent for this exact simulation tick.
 /// The caller remains responsible for establishing actual geometric contact.
 /// </summary>
 public sealed record ScheduledCombatImpactRequest
