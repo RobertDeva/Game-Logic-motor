@@ -3,120 +3,112 @@
 **Proyecto:** Mythical Exodus  
 **Repositorio:** `RobertDeva/Game-Logic-motor`  
 **Rama revisada:** `main`  
-**Commit de referencia:** `f9fc7e6399e5b1d3bfc540669c0fe9746d15def5` (`main`; PR #47 integrada)  
+**Commit de referencia:** `44d100a9840695ea510a236f3830679d1bd5e35e` (posterior a PR #77)  
 **Fecha de revisión:** 13 de diciembre de 2026  
-**Alcance:** revisión dirigida de arquitectura, documentación, runtime headless, línea temporal de acciones, scheduler de encuentro, validación de impactos programados, entrada Block, simulación espacial y CI. Esta auditoría no afirma haber inspeccionado exhaustivamente cada línea de todos los archivos.
+**Alcance:** revisión dirigida de documentación, arquitectura, persistencia, runtime headless, combate espacial/geométrico, tracks de espada larga, choques entre armas, integración de dos jugadores, campaña integrada y CI. No es una auditoría línea por línea de todo el repositorio.
 
 ## 1. Dictamen ejecutivo
 
-El repositorio contiene un núcleo lógico funcional con varios subsistemas ya implementados e integrados. La arquitectura por capas se conserva. Desde la auditoría anterior se completó una parte importante de la infraestructura temporal de combate: el modelo de línea temporal se conecta a un scheduler de encuentro, el runtime headless coordina dos instancias reales de `PlayerCharacter` en un reloj común y una ruta de impacto programado valida que la acción del atacante esté en su ventana activa de hitbox.
+El núcleo lógico ha avanzado desde scheduler y movimiento raíz hacia una primera cadena de combate que combina acciones temporales, movimiento, geometría, contacto, defensa y consecuencias. La arquitectura por capas sigue separando reglas, coordinación, adaptadores y host headless.
 
-La Fase 1 de integración lógica de entradas quedó completada: `CombatActionInputRouter` conecta solicitudes normalizadas al scheduler; `Block` se interpreta, programa y transporta hasta el impacto; el runtime consulta la fase real de la acción defensiva y entrega la respuesta al coordinador central. La CI de las dos PR de esta fase y la CI posterior de `main` finalizaron correctamente. La implementación todavía no constituye un combate jugable completo: la validación del impacto sigue siendo temporal y de propiedad/tipo, no geométrica. La base espacial y el movimiento raíz determinista quedaron integrados en `main` mediante PR #47. Hitboxes físicas, colisiones y generación de candidatos por contacto real siguen pendientes.
+La evidencia más importante es diferenciada: PR #73 valida integración runtime de choque arma-arma; PR #74 valida un intercambio corto de dos jugadores cuyo primer impacto usa contacto geométrico arma-cuerpo y cuyo contraataque posterior utiliza la ruta de impacto programado; PR #77 añade cuatro escenarios integrados para jefes, Muertebendita/Nemesis, derrota/resurrección y procesamiento ordenado de 32 impactos con outbox.
 
-La CI de PR #47 completó Restore, Build y Test correctamente: 472/472 pruebas aprobadas en el commit `950a2127bb82ba884aa8be39c978e7cb6a565afd`.
+La persistencia de partidas migró a SQLite con slots e importación de JSON legado mediante PR #72. El JSON sigue siendo válido para contenido authored/static. La retención acotada de memoria del sink headless no está integrada en este baseline: PR #78 continúa abierta y debe evaluarse separadamente.
 
-## 2. Matriz de capacidades
+**Dictamen:** el sistema de combate tiene una base funcional y varias integraciones reales, pero todavía no constituye un ciclo de combate completo de principio a fin ni cubre todos los comportamientos diseñados para Mythical Exodus.
 
-| Área | Estado comprobado |
+## 2. Matriz de capacidades comprobadas
+
+| Área | Estado en el commit de referencia |
 |---|---|
-| .NET 8 / C# 12, solución y CI | Implementados; CI de commit de referencia aprobada |
-| Domain / Application / Infrastructure / Headless | Implementados; límites de dependencias cubiertos por pruebas |
+| .NET 8 / C# 12, capas Domain/Application/Infrastructure/Headless | Implementadas; fronteras de ensamblado cubiertas por pruebas |
 | Identidad, clases y atributos permanentes | Implementados |
-| Estadísticas derivadas | 54 salidas tipadas, contribuciones trazables y calculador central |
-| Grafo de dependencias y caché selectiva | Implementados |
+| Estadísticas derivadas | 54 salidas tipadas, contribuciones trazables, grafo y caché selectiva |
 | Vitalidad segmentada y Postura | Implementadas |
-| Cálculo ofensivo/defensivo y afinidades | Implementados |
-| Resonancia del Impacto y Deuda | Integradas en resolución central de impactos |
-| Resolución central de impactos | Implementada para las rutas existentes, con consumidores y outbox |
-| Reloj lógico y fase temporal | Implementados en runtime headless |
-| Persistencia compartida | JSON v8; no equivale a guardado completo del mundo |
-| Wallet de Almas y seis pools de energía | Modelo, servicios y persistencia implementados |
-| Progresión transaccional | Commit conjunto de personaje, wallet y combate; energía incluida cuando existe su snapshot |
-| Modificadores de atributos | Modelo declarativo; evaluación/stacking pendiente |
-| Contratos de acciones y condiciones | Implementados |
-| Línea temporal de acción | Implementada en Domain |
-| Scheduler por encuentro | Implementado e integrado en Headless |
-| Concurrencia, colas y cancelación temporal | Implementadas según perfiles y ventanas explícitas del scheduler |
-| Dos PlayerCharacter en reloj común | Prueba de integración implementada |
-| Impactos programados | Validación de propiedad, rol/tipo, acción activa y ventana de hitbox implementada |
-| Interpretación de entrada Block | Conectada al scheduler y a la resolución de impacto en Headless; intent por fotograma |
-| Enrutamiento de comandos de ataque/acción | `CombatActionInputRouter` conectado al scheduler; las definiciones y precondiciones siguen siendo responsabilidad del caller |
-| Integración de Block con scheduler y resolución de impacto | Implementada en runtime headless; consulta la fase activa y preserva COMBAT-002 |
-| Estado espacial decimal autoritativo y orientación planar | Implementados e integrados en `main` mediante PR #47; estado runtime headless |
-| Movimiento raíz por perfiles acumulativos y simulación por tick | Implementados e integrados en `main` mediante PR #47; sin contenido de movimiento final balanceado |
-| Movimiento raíz simultáneo por combatiente | No se permite sin política de mezcla; la segunda acción queda en cola |
-| Hitboxes físicas, consultas barridas y colisiones | Pendientes |
-| Generación geométrica de candidatos de impacto | Pendiente |
-| Esquiva/salto físicos y empuje COMBAT-006 | Pendientes |
-| Contraataques contextuales automáticos | Pendientes de integración |
-| Encuentro completo de combate entre dos personajes | No demostrado |
-| Event Bus de producción | Pendiente; sinks headless no lo sustituyen |
-| Guardado integral de personaje/mundo | Pendiente |
-| Coordinación multiproceso/multiinstancia | Pendiente |
+| Cálculo ofensivo/defensivo, afinidades y Resonancia/Deuda | Integrados en la resolución central de impactos |
+| Wallet de Almas y seis pools de energía | Servicios/modelos y persistencia según sus contratos |
+| Progresión transaccional | Integrada con los snapshots de personaje, wallet y combate; energía cuando su snapshot está presente |
+| Acciones, condiciones y líneas temporales | Implementadas |
+| Scheduler por encuentro | Implementado; concurrencia, colas y cancelaciones por perfiles/ventanas explícitas |
+| Entrada normalizada y Block | Router conectado al scheduler; intent de Block se transporta y evalúa en la ruta programada |
+| Movimiento espacial | Estado espacial decimal, orientación planar y perfiles root motion deterministas integrados |
+| Geometría arma-cuerpo | Implementada en los componentes de mapas, consultas/contactos y barridos; hay prueba runtime de impacto geométrico en PR #74 |
+| Geometría arma-arma | Detector/contacto cinemático y perfiles implementados; integración runtime de choque probada en PR #73 |
+| Muestreo adaptativo de barrido | Implementado para desplazamiento rápido y movimiento relativo; límite configurado de subdivisiones y fallo explícito al excederlo |
+| Catálogo de espada larga | 32 acciones; 1,354 keyframes exactos a 60 Hz; contenido validado |
+| Resolución de choque entre armas | Implementada con clasificación de leverage/velocidad y resultados acotados; no crea impulso, daño, desarme ni bind persistente |
+| Bloqueo y presión de Postura | Integrados; PR #74 valida bloqueo mantenido, Vitalidad sin daño y presión de Postura |
+| Jefes | Estado de fases implementado; PR #77 prueba transiciones authored hasta derrota, no orquesta por sí sola un encuentro visual completo |
+| Muertebendita y Nemesis | Coordinadores implementados; PR #77 valida cadena de ejecuciones y retiro de registro Nemesis |
+| Derrota y resurrección | Estados/coordinadores implementados; PR #77 valida derrota, resurrección y promoción posterior del mismo registro Nemesis |
+| Procesamiento de impactos y outbox | Implementados; PR #77 valida lote ordenado de 32 impactos y ausencia de duplicación al reintentar outbox |
+| Persistencia de partidas | SQLite con slots, transacciones, control de revisión e importación JSON legado; no es guardado integral del mundo |
+| Contenido authored/static | Catálogos JSON, incluidos perfiles, artes y tracks de movimiento |
+| Retención acotada de historial del sink headless | **No integrada en main**; PR #78 abierta, su validación final y merge pendientes |
+| Guardado espacial y del mundo completo | Pendientes |
+| Event Bus de producción | Pendiente; los sinks headless no lo sustituyen |
+| Encuentro integral de combate prolongado | Pendiente de validación |
+| Locomoción libre, esquiva/salto espaciales completos y mezcla de root motion | Pendientes |
+| Efectos de estado, contraataques contextuales y repertorios marciales completos | Pendientes o parciales según el contrato específico |
 
-## 3. Scheduler y ciclo temporal de acciones
+## 3. Evidencia de integración y límites
 
-El dominio contiene `CombatActionTimelineDefinition` y `CombatActionExecution`, con fases `Startup`, `Active`, `Recovery`, `Completed` y `Cancelled`. Las ventanas activas y de cancelación se expresan en ticks discretos. No se inventan ventanas de cancelación cuando el contenido no las declara.
+### PR #73 — choque arma-arma en runtime
+Dos tracks de poses activos son procesados por el runtime espacial y el contacto se entrega al resolvedor de choques. Esto prueba la ruta de contacto y clasificación del choque; no demuestra bind persistente ni movimiento/impulso de combatientes.
 
-`CombatEncounterActionScheduler` coordina las ejecuciones por combatiente y encuentro. Permite concurrencia solo cuando los perfiles declaran compatibilidad, conserva colas FIFO para solicitudes incompatibles que pueden esperar, rechaza combinaciones expresamente prohibidas y aplica cancelaciones únicamente en ventanas válidas de Startup/Active. Dodge y Jump conservan su compromiso no cancelable según las reglas implementadas en el scheduler.
+### PR #74 — intercambio entre dos jugadores
+La prueba programa un ataque con track y geometría arma-cuerpo contra una zona corporal. El defensor mantiene Block; se valida contacto, ausencia de daño a Vitalidad y presión de Postura. Al liberar el input, el bloqueo comprometido completa su ciclo y el contraataque queda encolado. El contraataque posterior causa daño por la ruta de impacto programado. **No describir el segundo impacto como un segundo barrido geométrico.** La prueba es un intercambio corto, no un duelo completo.
 
-`HeadlessCombatRuntime` integra el scheduler en el reloj lógico común. Las pruebas cubren dos instancias reales de `PlayerCharacter`, independencia de ejecuciones, ciclo de vida del combatiente, concurrencia seleccionada, cola y cancelación temporal.
+### PR #77 — campaña integrada
+Cuatro escenarios conectan:
+1. Consumo de barras de Vitalidad y transiciones authored de fases de jefe hasta derrota.
+2. Cadena de ejecuciones sobre enemigo resistente y retiro del registro Nemesis.
+3. Derrota del jugador, resurrección voluntaria y promoción del mismo registro Nemesis tras otra derrota.
+4. Procesamiento de 32 impactos en un lote ordenado, publicación por outbox y reintento sin duplicar efectos.
 
-## 4. Validación de impactos programados: límite exacto
+Estos escenarios prueban integraciones concretas. No equivalen a los diez escenarios propuestos en la matriz histórica ni a una simulación completa de campaña.
 
-La ruta `AdvanceAndProcessScheduled` recibe `ScheduledCombatImpactRequest`, que vincula un candidato de impacto con una instancia de acción. Antes de procesar, comprueba:
+## 4. Persistencia y consistencia
 
-1. que el atacante esté registrado y su rol coincida;
-2. que la instancia de acción pertenezca al atacante y siga activa;
-3. que el tipo de acción sea compatible con la categoría del impacto y el rol;
-4. que la ventana activa de hitbox esté abierta en el tick de resolución.
+- SQLite es el almacenamiento persistente de partidas con múltiples slots.
+- Se mantiene importación de JSON legado; los catálogos authored/static permanecen JSON.
+- La persistencia abarca los dominios incorporados, no todos los sistemas del personaje ni el mundo completo.
+- El estado espacial runtime no está incluido todavía en el guardado.
+- No afirmar sincronización cloud, coordinación distribuida o bloqueo multiproceso general.
+- La atomicidad de impactos es por impacto individual, no por lote global.
+- El checkpoint lógico avanza antes de resolver el lote; la fase temporal puede reintentarse separadamente.
+- La outbox entrega al menos una vez. El almacén temporal conserva la idempotencia durable del commit; los consumidores externos necesitan deduplicación durable.
 
-Esta ruta impide resolver impactos fuera de las ventanas temporales declaradas. **No calcula intersecciones, no consulta posiciones, no crea hitboxes físicas y no demuestra contacto.** El llamador debe aportar un candidato únicamente después de validar contacto real. `AdvanceAndProcess` permanece como ruta de bajo nivel para escenarios donde el contacto ya fue validado; el flujo de gameplay debe preferir la ruta programada.
+## 5. Ciclo de vida y retención de memoria
 
-## 5. Entrada Block y runtime defensivo
+En el baseline `main`, el sink headless conserva un historial diagnóstico y un conjunto de IDs publicados cuya retención no está acotada por el cambio pendiente. PR #78 propone:
+- historial diagnóstico de los 256 resultados más recientes;
+- deduplicación de IDs únicamente mientras los impactos están pendientes de ACK;
+- liberación del ID tras confirmación durable de la outbox;
+- prueba de publicación de 300 impactos.
 
-`CombatBlockInputInterpreter` separa flanco de pulsación y estado mantenido, y registra si la activación ocurrió dentro de una ventana perfecta expresada en ticks. `CombatDefenseResponseResolver` decide entre bloqueo normal, perfecto o ausencia de respuesta efectiva usando el estado lógico de la acción en el impacto, la elegibilidad del ataque y el equipo.
+La PR #78 sigue abierta en este corte. No trasladar sus garantías a la matriz de capacidades de `main` hasta que CI completa, revisión y merge hayan finalizado.
 
-`CombatActionInputRouter` interpreta fotogramas de Block, programa una única acción activa/pendiente por combatiente y conserva el intent del fotograma. `ScheduledCombatImpactRequest` puede transportar ese intent hasta el impacto. Tras avanzar el scheduler al tick de resolución, `HeadlessCombatRuntime` consulta si el defensor tiene una acción Block en fase `Active`, evalúa el intent con `CombatDefenseResponseResolver` y crea una solicitud inmutable con la respuesta seleccionada. `CombatImpactResolutionCoordinator` sigue siendo el único punto que aplica las consecuencias de bloqueo y COMBAT-002.
+## 6. Riesgos y límites que deben permanecer visibles
 
-La integración no lee dispositivos físicos ni define bindings; el cliente debe entregar fotogramas normalizados. Tampoco detecta contacto geométrico: el candidato debe llegar validado desde la futura capa espacial.
-
-## 6. Persistencia y consistencia
-
-El almacén compartido activo utiliza esquema JSON v8. Conserva los dominios actualmente integrados: personajes, wallet de Almas, estado runtime de energías y estado temporal de combate. No es un guardado completo del mundo ni de todos los dominios de personaje.
-
-La transacción de progresión confirma personaje, wallet y estado de combate; cuando existe `PlayerEnergyState`, también incluye su snapshot y revisión. La coordinación de revisiones y escritura está limitada a una instancia del proceso. No ofrece bloqueo distribuido ni coordinación entre procesos independientes.
-
-La atomicidad de impactos es por impacto individual, no por lote completo. Si una solicitud posterior falla, los impactos anteriores confirmados permanecen aplicados. El checkpoint del reloj avanza antes de resolver el lote. La fase temporal de recuperación/descarga se procesa después del lote y puede reintentarse separadamente. La outbox ofrece entrega al menos una vez; los consumidores externos necesitan deduplicación durable por ImpactId.
-
-## 7. Propiedad y estadísticas
-
-El catálogo de propiedad declara los propietarios de los dominios que ya existen. El guard runtime verifica determinadas rutas concretas de escritura y las pruebas protegen las rutas cubiertas. No es una interceptación universal de toda mutación.
-
-El calculador central mantiene 54 salidas derivadas tipadas. El grafo de dependencias y la caché por entidad permiten invalidación selectiva. Los modificadores continúan como datos declarativos; no debe introducirse un evaluador hasta que estén aprobadas las reglas de stacking, exclusiones, overrides, límites y redondeo.
-
-## 8. Riesgos y límites que deben permanecer visibles
-
-- No asumir rollback global del lote de impactos.
-- No reejecutar impactos ya confirmados al reintentar la fase temporal.
-- No usar la ruta de bajo nivel para gameplay si el contacto no ha sido validado previamente.
-- No confundir una ventana de hitbox temporal con una hitbox geométrica.
-- No introducir ventanas de cancelación, geometría, i-frames ni reglas de respuesta no aprobadas.
-- No presentar el JSON v8 como guardado integral del mundo.
+- No afirmar que toda ruta de impacto es geométrica: distinguir candidatos programados de contactos generados por geometría.
+- No afirmar que ambos impactos de PR #74 usaron barrido geométrico.
+- No atribuir al choque de armas daño, impulso, desarme, stun o bind persistente.
+- No confundir tracks lógicos con animación visual reproducida.
+- No confundir el estado de fases de jefe con una orquestación completa del encuentro.
+- No presentar los cuatro escenarios de PR #77 como la campaña de diez escenarios completa.
+- No presentar SQLite como guardado integral del mundo.
+- No presentar PR #78 como integrada.
 - No presentar sinks headless como Event Bus de producción.
 
-## 9. Secuencia recomendada de trabajo
+## 7. Próxima secuencia recomendada
 
-**Fase 1 — Enrutamiento lógico de entradas: completada e integrada.** El router conecta comandos normalizados, el scheduler admite compatibilidades simétricas y Block llega al impacto mediante un intent asociado a la solicitud programada. Las pruebas headless cubren enrutamiento, bloqueo normal, liberación antes del impacto y activación perfecta.
+1. Terminar y validar PR #78 sin debilitar assertions; comprobar retención acotada, idempotencia de reintentos y CI completa.
+2. Diseñar pruebas de combate prolongado que conecten repetición de acciones, contactos, defensa, recuperación de Postura, derrota y continuidad.
+3. Ampliar la integración de geometría a más rutas y escenarios simultáneos, manteniendo explícita la procedencia geométrica de cada impacto.
+4. Definir contratos de movimiento corporal, locomoción, esquiva/salto y mezcla de root motion.
+5. Formalizar continuaciones de contacto/bind y sus transiciones sin sobrecargar el resolvedor actual de choques.
+6. Completar contratos comunes de artes marciales y validar cada repertorio con los tracks que el motor puede ejecutar.
+7. Extender pruebas de estrés y profiling antes de aumentar la escala del mundo.
 
-**Fase 2 — Fundación espacial autoritativa: implementada e integrada en `main` mediante PR #47; CI aprobada con 472/472 pruebas.** Incluye estado espacial decimal, orientación planar, perfiles de movimiento raíz acumulativo, avance determinista por tick e integración con reloj/scheduler headless.
-
-**Siguiente secuencia:**
-
-1. Implementar consultas geométricas barridas, colisiones y generación de candidatos de impacto por contacto real.
-2. Conectar esquiva, salto, bloqueo en salto y empuje COMBAT-006 a la geometría real.
-3. Definir y aprobar contenido de movimiento raíz para locomoción y técnicas, además de una futura política de mezcla cuando varias capas de movimiento deban coexistir.
-4. Validar escenarios de dos PlayerCharacter de principio a fin: entrada, acción, movimiento, contacto, defensa, Vitalidad, Postura y continuidad.
-5. Mantener IA y networking fuera de esta fase.
-
-Cada incremento debe preservar las decisiones aprobadas, añadir pruebas headless y pasar CI antes de integrarse.
+Cada incremento debe añadir pruebas del comportamiento nuevo, conservar los límites aprobados y pasar CI antes de integrarse.
