@@ -422,7 +422,8 @@ public sealed class CombatImpactResolutionResult
             defenderBlockedPosturePressure,
             attackerBlockedPosturePressure,
             defenderImpactDebt,
-            attackerImpactDebt)
+            attackerImpactDebt,
+            contacts)
     {
     }
 
