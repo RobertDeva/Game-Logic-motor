@@ -33,8 +33,8 @@ public sealed class CombatEncounterActionSchedulerTests
 
         var firstAction = Assert.Single(scheduler.GetActiveActions(firstPlayer));
         var secondAction = Assert.Single(scheduler.GetActiveActions(secondPlayer));
-        Assert.Equal(3, firstAction.Execution.CurrentTick);
-        Assert.Equal(3, secondAction.Execution.CurrentTick);
+        Assert.Equal(3L, firstAction.Execution.CurrentTick);
+        Assert.Equal(3L, secondAction.Execution.CurrentTick);
         Assert.Equal(CombatActionPhase.Active, firstAction.Execution.Phase);
         Assert.Equal(CombatActionPhase.Active, secondAction.Execution.Phase);
     }
@@ -109,7 +109,7 @@ public sealed class CombatEncounterActionSchedulerTests
 
         var active = Assert.Single(scheduler.GetActiveActions(player));
         Assert.Equal(attack.ActionInstanceId, active.ActionInstanceId);
-        Assert.Equal(4, active.Execution.StartedAtTick);
+        Assert.Equal(4L, active.Execution.StartedAtTick);
         Assert.Equal(0, scheduler.GetPendingActionCount(player));
     }
 
@@ -162,7 +162,7 @@ public sealed class CombatEncounterActionSchedulerTests
 
         var active = Assert.Single(scheduler.GetActiveActions(enemy));
         Assert.Equal(block.ActionInstanceId, active.ActionInstanceId);
-        Assert.Equal(12, active.Execution.StartedAtTick);
+        Assert.Equal(12L, active.Execution.StartedAtTick);
     }
 
     [Fact]
