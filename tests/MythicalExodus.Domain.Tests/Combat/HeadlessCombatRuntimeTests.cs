@@ -688,6 +688,98 @@ public sealed class HeadlessCombatRuntimeTests
         }
     }
 
+    [Fact]
+    public void Scheduled_impact_uses_active_held_block_intent_from_the_defender()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
+            var blockTimeline = new CombatActionTimelineDefinition(
+                new ActionId("defender.block"),
+                durationTicks: 10,
+                recoveryTicks: 0,
+                activeWindows: [],
+                activePhaseStartsAtTick: 1);
+            var block = runtime.ActionInputs.SubmitBlockInput(
+                defender.Id,
+                new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
+                perfectWindow: null,
+                blockTimeline: blockTimeline);
+            var attack = runtime.Actions.Schedule(
+                attacker.Id,
+                CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("attacker.attack", openTick: 2, closeTick: 3));
+
+            var result = runtime.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(2),
+                [new ScheduledCombatImpactRequest(
+                    attack.ActionInstanceId,
+                    CreatePlayerImpactRequest(runtime, attacker.Id, defender.Id),
+                    block.Intent)]);
+
+            Assert.True(result.IsSuccess);
+            var impact = Assert.Single(result.Value.ImpactBatch);
+            Assert.Equal(0m, impact.DefenderImpact.VitalityDamageApplied);
+            Assert.NotNull(impact.Resonance);
+            Assert.True(impact.DefenderBlockedPosturePressure > 0m);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Releasing_block_before_impact_prevents_normal_block_even_while_action_timeline_is_active()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
+            var blockTimeline = new CombatActionTimelineDefinition(
+                new ActionId("defender.block"),
+                durationTicks: 10,
+                recoveryTicks: 0,
+                activeWindows: [],
+                activePhaseStartsAtTick: 1);
+            runtime.ActionInputs.SubmitBlockInput(
+                defender.Id,
+                new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
+                perfectWindow: null,
+                blockTimeline: blockTimeline);
+            var attack = runtime.Actions.Schedule(
+                attacker.Id,
+                CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("attacker.attack", openTick: 2, closeTick: 3));
+
+            var firstStep = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(1),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(firstStep.IsSuccess);
+
+            var released = runtime.ActionInputs.SubmitBlockInput(
+                defender.Id,
+                new CombatBlockInputFrame(PressedThisTick: false, IsHeld: false),
+                perfectWindow: null,
+                blockTimeline: blockTimeline);
+
+            var result = runtime.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(1),
+                [new ScheduledCombatImpactRequest(
+                    attack.ActionInstanceId,
+                    CreatePlayerImpactRequest(runtime, attacker.Id, defender.Id),
+                    released.Intent)]);
+
+            Assert.True(result.IsSuccess);
+            Assert.True(Assert.Single(result.Value.ImpactBatch).DefenderImpact.VitalityDamageApplied > 0m);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static CombatActionTimelineDefinition CreateActionTimeline(
         string actionId,
         int openTick = 1,
