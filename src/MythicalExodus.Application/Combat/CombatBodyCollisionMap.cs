@@ -162,7 +162,8 @@ public sealed record CombatNamedBodyContact(
     EntityId DefenderId,
     long ActionInstanceId,
     string WeaponPartId,
-    string DefenderZoneId);
+    string DefenderZoneId,
+    CombatContactManifold Manifold);
 
 public static class CombatNamedBodyContactDetector
 {
@@ -202,7 +203,8 @@ public static class CombatNamedBodyContactDetector
                 defenderState.CombatantId,
                 action.ActionInstanceId,
                 weaponProfile.Parts[weaponIndex].Id,
-                zones[zoneIndex].Id));
+                zones[zoneIndex].Id,
+                CombatContactManifoldCalculator.Calculate(weapons[weaponIndex], zones[zoneIndex].Shape)));
         }
         return Array.AsReadOnly(contacts.ToArray());
     }
