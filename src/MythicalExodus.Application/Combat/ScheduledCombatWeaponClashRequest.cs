@@ -9,7 +9,8 @@ public sealed record ScheduledCombatWeaponClashRequest
         EntityId firstCombatantId, long firstActionInstanceId,
         CombatWeaponCollisionProfile firstWeaponProfile, CombatWeaponPoseTrack firstPoseTrack,
         EntityId secondCombatantId, long secondActionInstanceId,
-        CombatWeaponCollisionProfile secondWeaponProfile, CombatWeaponPoseTrack secondPoseTrack)
+        CombatWeaponCollisionProfile secondWeaponProfile, CombatWeaponPoseTrack secondPoseTrack,
+        bool firstAllowsBindContinuation = false, bool secondAllowsBindContinuation = false)
     {
         if (firstCombatantId == secondCombatantId)
             throw new ArgumentException("A weapon cannot clash with itself.", nameof(secondCombatantId));
@@ -23,6 +24,8 @@ public sealed record ScheduledCombatWeaponClashRequest
         SecondActionInstanceId = secondActionInstanceId;
         SecondWeaponProfile = secondWeaponProfile ?? throw new ArgumentNullException(nameof(secondWeaponProfile));
         SecondPoseTrack = secondPoseTrack ?? throw new ArgumentNullException(nameof(secondPoseTrack));
+        FirstAllowsBindContinuation = firstAllowsBindContinuation;
+        SecondAllowsBindContinuation = secondAllowsBindContinuation;
     }
 
     public EntityId FirstCombatantId { get; }
@@ -33,4 +36,6 @@ public sealed record ScheduledCombatWeaponClashRequest
     public long SecondActionInstanceId { get; }
     public CombatWeaponCollisionProfile SecondWeaponProfile { get; }
     public CombatWeaponPoseTrack SecondPoseTrack { get; }
+    public bool FirstAllowsBindContinuation { get; }
+    public bool SecondAllowsBindContinuation { get; }
 }
