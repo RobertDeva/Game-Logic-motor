@@ -855,6 +855,94 @@ public sealed class HeadlessCombatRuntimeTests
         }
     }
 
+    [Fact]
+    public void Two_player_exchange_resolves_a_held_block_then_an_unblocked_counterattack()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = CreateRuntimeWithTwoPlayers(path, out var firstPlayer, out var secondPlayer);
+            var initialFirst = runtime.CreateImpactContext(firstPlayer.Id).Value;
+            var initialSecond = runtime.CreateImpactContext(secondPlayer.Id).Value;
+
+            var blockTimeline = new CombatActionTimelineDefinition(
+                new ActionId("second-player.block"),
+                durationTicks: 10,
+                recoveryTicks: 0,
+                activeWindows: [],
+                activePhaseStartsAtTick: 1);
+            runtime.ActionInputs.SubmitBlockInput(
+                secondPlayer.Id,
+                new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
+                perfectWindow: null,
+                blockTimeline: blockTimeline);
+
+            var firstAttack = runtime.Actions.Schedule(
+                firstPlayer.Id,
+                CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("first-player.attack", openTick: 2, closeTick: 3));
+
+            var setupStep = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(1),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(setupStep.IsSuccess);
+
+            var heldBlock = runtime.ActionInputs.SubmitBlockInput(
+                secondPlayer.Id,
+                new CombatBlockInputFrame(PressedThisTick: false, IsHeld: true),
+                perfectWindow: null,
+                blockTimeline: blockTimeline);
+
+            var blockedAttack = runtime.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(1),
+                [new ScheduledCombatImpactRequest(
+                    firstAttack.ActionInstanceId,
+                    CreatePlayerImpactRequest(runtime, firstPlayer.Id, secondPlayer.Id),
+                    heldBlock.Intent)]);
+
+            Assert.True(blockedAttack.IsSuccess);
+            var blockedImpact = Assert.Single(blockedAttack.Value.ImpactBatch);
+            Assert.Equal(0m, blockedImpact.DefenderImpact.VitalityDamageApplied);
+            Assert.True(blockedImpact.DefenderBlockedPosturePressure > 0m);
+
+            var secondPostureAfterBlock = runtime.CreateImpactContext(secondPlayer.Id).Value.Resources.Posture.Current;
+            Assert.True(secondPostureAfterBlock < initialSecond.Resources.Posture.Current);
+
+            var counterAttack = runtime.Actions.Schedule(
+                secondPlayer.Id,
+                CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("second-player.counterattack", openTick: 2, closeTick: 3));
+
+            var counterWindup = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(1),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(counterWindup.IsSuccess);
+
+            var landedCounter = runtime.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(1),
+                [new ScheduledCombatImpactRequest(
+                    counterAttack.ActionInstanceId,
+                    CreatePlayerImpactRequest(runtime, secondPlayer.Id, firstPlayer.Id))]);
+
+            Assert.True(landedCounter.IsSuccess);
+            var counterImpact = Assert.Single(landedCounter.Value.ImpactBatch);
+            Assert.True(counterImpact.DefenderImpact.VitalityDamageApplied > 0m);
+
+            var finalFirst = runtime.CreateImpactContext(firstPlayer.Id).Value;
+            var finalSecond = runtime.CreateImpactContext(secondPlayer.Id).Value;
+            Assert.True(finalFirst.Resources.Vitality.CurrentBar!.Current <
+                        initialFirst.Resources.Vitality.CurrentBar!.Current);
+            Assert.Equal(initialSecond.Resources.Vitality.CurrentBar!.Current,
+                finalSecond.Resources.Vitality.CurrentBar!.Current);
+            Assert.Equal(4L, runtime.Now.Tick);
+            Assert.Equal(2, runtime.PublishedImpacts.Count);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static CombatActionTimelineDefinition CreateActionTimeline(
         string actionId,
         int openTick = 1,
