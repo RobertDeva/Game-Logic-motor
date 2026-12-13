@@ -122,7 +122,7 @@ public static class CombatWeaponToWeaponContactDetector
     }
 
     private static bool IsBlade(CombatWeaponCollisionPart part) =>
-        string.Equals(part.Id, "blade", StringComparison.Ordinal);
+        string.Equals(part.Id, "blade", StringComparison.Ordinal) && part.Shape is CombatLocalCapsule;
 
     private static void EnsureStableTopology(
         CombatWeaponCollisionProfile profile,
