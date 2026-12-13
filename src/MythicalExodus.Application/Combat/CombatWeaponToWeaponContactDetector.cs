@@ -15,7 +15,10 @@ public sealed record CombatWeaponClashContact(
     CombatContactManifold Manifold,
     CombatContactKinematics Kinematics,
     CombatBladeContactZone? FirstBladeZone,
-    CombatBladeContactZone? SecondBladeZone);
+    CombatBladeContactZone? SecondBladeZone)
+{
+    public decimal TimeFraction { get; init; }
+}
 
 /// <summary>
 /// Detects weapon-to-weapon contact from the two complete weapon geometries.
@@ -114,7 +117,10 @@ public static class CombatWeaponToWeaponContactDetector
                         : null,
                     IsBlade(secondProfile.Parts[secondIndex])
                         ? ClassifyBladeContact(manifold.SecondShapeParameter)
-                        : null));
+                        : null)
+                {
+                    TimeFraction = amount
+                });
                 break;
             }
         }
