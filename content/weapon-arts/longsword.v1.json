@@ -173,7 +173,6 @@
         "vitalityDamage": 18,
         "posturePressure": 24,
         "recoveryMilliseconds": 360,
-        "collisionProfile": "blade",
         "notes": "Descending diagonal cut."
       },
       {
@@ -204,7 +203,6 @@
         "vitalityDamage": 16,
         "posturePressure": 22,
         "recoveryMilliseconds": 380,
-        "collisionProfile": "blade",
         "notes": "Ascending diagonal cut; head only if the actual trajectory reaches it."
       },
       {
@@ -232,7 +230,6 @@
         "vitalityDamage": 20,
         "posturePressure": 28,
         "recoveryMilliseconds": 400,
-        "collisionProfile": "blade",
         "notes": "Diagonal entry/interception; retains point threat."
       },
       {
@@ -262,7 +259,6 @@
         "vitalityDamage": 14,
         "posturePressure": 26,
         "recoveryMilliseconds": 350,
-        "collisionProfile": "blade",
         "notes": "Oblique cut around a line; cannot pass through a solid guard."
       },
       {
@@ -292,7 +288,6 @@
         "vitalityDamage": 16,
         "posturePressure": 30,
         "recoveryMilliseconds": 330,
-        "collisionProfile": "blade",
         "notes": "Transverse cut with high frontal coverage only."
       },
       {
@@ -321,7 +316,6 @@
         "vitalityDamage": 12,
         "posturePressure": 24,
         "recoveryMilliseconds": 320,
-        "collisionProfile": "blade",
         "notes": "Compact oblique cut prioritizing point alignment."
       },
       {
@@ -349,7 +343,6 @@
         "vitalityDamage": 22,
         "posturePressure": 26,
         "recoveryMilliseconds": 410,
-        "collisionProfile": "blade",
         "notes": "Vertical descending central-line cut."
       },
       {
@@ -378,7 +371,6 @@
         "vitalityDamage": 24,
         "posturePressure": 20,
         "recoveryMilliseconds": 300,
-        "collisionProfile": "tip",
         "notes": "Direct point projection; point collision only."
       },
       {
@@ -407,7 +399,6 @@
         "vitalityDamage": 18,
         "posturePressure": 18,
         "recoveryMilliseconds": 330,
-        "collisionProfile": "tip",
         "notes": "Low-line thrust; check ground and own-leg clearance."
       },
       {
@@ -436,7 +427,6 @@
         "vitalityDamage": 17,
         "posturePressure": 27,
         "recoveryMilliseconds": 370,
-        "collisionProfile": "blade",
         "notes": "Horizontal arc; target height fixed before commitment."
       },
       {
@@ -465,7 +455,6 @@
         "vitalityDamage": 15,
         "posturePressure": 24,
         "recoveryMilliseconds": 350,
-        "collisionProfile": "blade",
         "notes": "Requires free blade and first arc completion >= 70%; no instant reversal."
       },
       {
@@ -493,7 +482,6 @@
         "vitalityDamage": 9,
         "posturePressure": 19,
         "recoveryMilliseconds": 250,
-        "collisionProfile": "blade",
         "notes": "Requires prior contact; blade reach from guard <= 0.55 m."
       },
       {
@@ -519,7 +507,6 @@
         "vitalityDamage": 0,
         "posturePressure": 22,
         "recoveryMilliseconds": 220,
-        "collisionProfile": "weapon",
         "notes": "Interception/deflection; outcome depends on strong/weak blade section and angle."
       },
       {
@@ -547,7 +534,6 @@
         "vitalityDamage": 8,
         "posturePressure": 24,
         "recoveryMilliseconds": 260,
-        "collisionProfile": "weapon-tip",
         "notes": "Interception 42-55%; point threat 56-66% only if the corridor is clear."
       },
       {
@@ -573,7 +559,6 @@
         "vitalityDamage": 0,
         "posturePressure": 18,
         "recoveryMilliseconds": 210,
-        "collisionProfile": "weapon",
         "notes": "65% vitality damage reduction only when the incoming sector is covered."
       },
       {
@@ -599,7 +584,6 @@
         "vitalityDamage": 0,
         "posturePressure": 30,
         "recoveryMilliseconds": 180,
-        "collisionProfile": "weapon",
         "notes": "Perfect timing centered at 41%, +/-45 ms; invalid geometry degrades to normal block."
       },
       {
@@ -626,7 +610,6 @@
         "vitalityDamage": 6,
         "posturePressure": 24,
         "recoveryMilliseconds": 280,
-        "collisionProfile": "weapon",
         "notes": "Persistent contact; hilt rotation limited to +/-35 degrees."
       },
       {
@@ -653,7 +636,6 @@
         "vitalityDamage": 0,
         "posturePressure": 20,
         "recoveryMilliseconds": 270,
-        "collisionProfile": "weapon",
         "notes": "Contact ends if blade separation exceeds 0.35 m or opponent changes line."
       },
       {
@@ -680,7 +662,6 @@
         "vitalityDamage": 12,
         "posturePressure": 18,
         "recoveryMilliseconds": 300,
-        "collisionProfile": "blade-tip",
         "notes": "Change under/around opposition; can be intercepted if opponent tracks the point."
       },
       {
@@ -707,7 +688,6 @@
         "vitalityDamage": 0,
         "posturePressure": 16,
         "recoveryMilliseconds": 240,
-        "collisionProfile": "weapon-tip",
         "notes": "Leaves line uncovered for about 120 ms; new threat only after clearing blade."
       },
       {
@@ -734,7 +714,6 @@
         "vitalityDamage": 4,
         "posturePressure": 20,
         "recoveryMilliseconds": 280,
-        "collisionProfile": "guard-blade",
         "notes": "Requires close contact/range <= 0.65 m."
       },
       {
@@ -761,7 +740,6 @@
         "vitalityDamage": 0,
         "posturePressure": 16,
         "recoveryMilliseconds": 340,
-        "collisionProfile": "body-control",
         "notes": "Enter along the less exposed side; never pass through opponent volume."
       },
       {
@@ -789,7 +767,6 @@
         "vitalityDamage": 10,
         "posturePressure": 28,
         "recoveryMilliseconds": 240,
-        "collisionProfile": "pommel",
         "notes": "Pommel reach <= 0.55 m; compact impact."
       },
       {
@@ -816,7 +793,6 @@
         "vitalityDamage": 0,
         "posturePressure": 25,
         "recoveryMilliseconds": 300,
-        "collisionProfile": "body-control",
         "notes": "Displaces target 0.15-0.45 m according to mass/stability."
       },
       {
@@ -844,7 +820,6 @@
         "vitalityDamage": 0,
         "posturePressure": 22,
         "recoveryMilliseconds": 320,
-        "collisionProfile": "weapon-control",
         "notes": "Control duration max 450 ms; target may resist, turn or break contact."
       },
       {
@@ -873,7 +848,6 @@
         "vitalityDamage": 19,
         "posturePressure": 29,
         "recoveryMilliseconds": 380,
-        "collisionProfile": "blade-weapon",
         "notes": "Compact Zornhau; keeps contact on interception, cuts if line is free; partial coverage."
       },
       {
@@ -901,7 +875,6 @@
         "vitalityDamage": 17,
         "posturePressure": 34,
         "recoveryMilliseconds": 290,
-        "collisionProfile": "blade",
         "notes": "Only within 650 ms after perfect block and while opponent remains committed."
       },
       {
@@ -933,7 +906,6 @@
         "vitalityDamage": 12,
         "posturePressure": 22,
         "recoveryMilliseconds": 500,
-        "collisionProfile": "blade",
         "notes": "Two active windows: 0.30-0.46 and 0.70-0.84; second hit requires free blade and target in range."
       },
       {
@@ -963,7 +935,6 @@
         "vitalityDamage": 21,
         "posturePressure": 24,
         "recoveryMilliseconds": 430,
-        "collisionProfile": "tip",
         "notes": "Feint has no hitbox; final thrust only if the corridor is clear."
       },
       {
@@ -990,7 +961,6 @@
         "vitalityDamage": 15,
         "posturePressure": 30,
         "recoveryMilliseconds": 400,
-        "collisionProfile": "blade-tip",
         "notes": "Evaluates pressure/line for 0-65%; final thrust or short cut only if line is won."
       },
       {
@@ -1018,7 +988,6 @@
         "vitalityDamage": 0,
         "posturePressure": 14,
         "recoveryMilliseconds": 380,
-        "collisionProfile": "weapon-tip",
         "notes": "Breaks contact and changes angle; follow-up threat is not automatic."
       },
       {
@@ -1044,7 +1013,6 @@
         "vitalityDamage": 22,
         "posturePressure": 26,
         "recoveryMilliseconds": 280,
-        "collisionProfile": "blade-or-tip",
         "notes": "Selects short cut or thrust by distance; opening multiplier 1.15."
       }
     ],
