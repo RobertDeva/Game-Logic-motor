@@ -145,22 +145,26 @@ public sealed class CombatEncounterActionScheduler
         if (tick < _currentTick)
             throw new ArgumentOutOfRangeException(nameof(tick), "An encounter action scheduler cannot move backwards.");
 
-        _currentTick = tick;
-
-        foreach (var combatantId in _combatants.Keys.OrderBy(id => id.Value))
+        while (true)
         {
-            var active = _activeActions[combatantId];
-            for (var index = 0; index < active.Count; index++)
-            {
-                var current = active[index];
-                active[index] = current with { Execution = current.Execution.AdvanceTo(tick) };
-            }
+            var nextCompletionTick = _activeActions.Values
+                .SelectMany(actions => actions)
+                .Select(action => checked(action.Execution.StartedAtTick + action.Execution.Definition.TotalTicks))
+                .Where(completionTick => completionTick > _currentTick)
+                .DefaultIfEmpty(long.MaxValue)
+                .Min();
 
-            active.RemoveAll(action => action.Execution.Phase is CombatActionPhase.Completed or CombatActionPhase.Cancelled);
+            if (nextCompletionTick > tick)
+                break;
+
+            _currentTick = nextCompletionTick;
+            AdvanceActiveActionsToCurrentTick();
+            ProcessAllPending();
         }
 
-        foreach (var combatantId in _combatants.Keys.OrderBy(id => id.Value))
-            ProcessPending(combatantId, _combatants[combatantId]);
+        _currentTick = tick;
+        AdvanceActiveActionsToCurrentTick();
+        ProcessAllPending();
 
         return _combatants.Keys
             .OrderBy(id => id.Value)
@@ -233,6 +237,31 @@ public sealed class CombatEncounterActionScheduler
             CombatActionScheduleStatus.Queued,
             null,
             "The current action is committed or the combination is not declared compatible.");
+    }
+
+    private void AdvanceActiveActionsToCurrentTick()
+    {
+        foreach (var combatantId in _combatants.Keys.OrderBy(id => id.Value))
+        {
+            var active = _activeActions[combatantId];
+            for (var index = 0; index < active.Count; index++)
+            {
+                var current = active[index];
+                active[index] = current with
+                {
+                    Execution = current.Execution.AdvanceTo(_currentTick)
+                };
+            }
+
+            active.RemoveAll(action =>
+                action.Execution.Phase is CombatActionPhase.Completed or CombatActionPhase.Cancelled);
+        }
+    }
+
+    private void ProcessAllPending()
+    {
+        foreach (var combatantId in _combatants.Keys.OrderBy(id => id.Value))
+            ProcessPending(combatantId, _combatants[combatantId]);
     }
 
     private void ProcessPending(EntityId combatantId, CombatantRole role)
