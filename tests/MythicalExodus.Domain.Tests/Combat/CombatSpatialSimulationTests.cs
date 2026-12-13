@@ -63,4 +63,35 @@ public sealed class CombatSpatialSimulationTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             simulation.AdvanceOneTick(2, Array.Empty<CombatScheduledActionSnapshot>()));
     }
+    [Fact]
+    public void Scheduler_queues_a_second_root_motion_until_the_first_profile_finishes()
+    {
+        var id = EntityId.New();
+        var scheduler = new CombatEncounterActionScheduler();
+        scheduler.RegisterCombatant(id, CombatantRole.Player);
+        var profile = new CombatRootMotionProfile([
+            new CombatRootMotionKeyframe(0, CombatVector3.Zero),
+            new CombatRootMotionKeyframe(2, new CombatVector3(0m, 0m, 1m))
+        ]);
+        var first = scheduler.Schedule(
+            id,
+            CombatScheduledActionKind.Offensive,
+            new CombatActionTimelineDefinition(
+                new MythicalExodus.Domain.Actions.ActionId("test.root-first"),
+                2, 0, [], activePhaseStartsAtTick: 0, rootMotion: profile),
+            new CombatActionConcurrencyProfile(IsDodgeCompatible: true));
+
+        var second = scheduler.Schedule(
+            id,
+            CombatScheduledActionKind.Dodge,
+            new CombatActionTimelineDefinition(
+                new MythicalExodus.Domain.Actions.ActionId("test.root-second"),
+                2, 0, [], activePhaseStartsAtTick: 0, rootMotion: profile));
+
+        Assert.Equal(CombatActionScheduleStatus.Started, first.Status);
+        Assert.Equal(CombatActionScheduleStatus.Queued, second.Status);
+        Assert.Single(scheduler.GetActiveActions(id));
+        Assert.Equal(1, scheduler.GetPendingActionCount(id));
+    }
+
 }

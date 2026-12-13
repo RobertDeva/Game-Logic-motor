@@ -51,7 +51,7 @@ public sealed class HeadlessSpatialRuntimeTests
             Assert.Equal(2L, runtime.Now.Tick);
             Assert.Equal(runtime.Now.Tick, runtime.Spatial.CurrentTick);
             Assert.Equal(new CombatVector3(2m, 0m, 0m), runtime.Spatial.GetState(player.Id).Position);
-            Assert.Equal(CombatVector3.Zero, runtime.Spatial.GetState(player.Id).VelocityPerTick);
+            Assert.Equal(new CombatVector3(1m, 0m, 0m), runtime.Spatial.GetState(player.Id).VelocityPerTick);
         }
         finally
         {

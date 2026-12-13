@@ -258,6 +258,18 @@ public sealed class CombatEncounterActionScheduler
             .Where(existing => !CanCoexist(existing, pending))
             .ToArray();
 
+        var survivingRootMotion = active.Any(existing =>
+            existing.Execution.Definition.RootMotion is not null &&
+            conflicts.All(conflict => conflict.ActionInstanceId != existing.ActionInstanceId));
+        if (pending.Definition.RootMotion is not null && survivingRootMotion)
+        {
+            return new CombatActionScheduleReceipt(
+                pending.ActionInstanceId,
+                CombatActionScheduleStatus.Queued,
+                null,
+                "A combatant cannot execute multiple root-motion profiles simultaneously without an authored blending policy.");
+        }
+
         if (conflicts.Length == 0)
         {
             var status = active.Count == 0
