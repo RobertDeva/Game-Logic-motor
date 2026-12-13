@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MythicalExodus.Application.Combat;
+using MythicalExodus.Domain.Actions;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
@@ -45,6 +46,67 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(1, secondStep.Value.TemporalProcessing.ProcessedCombatants);
             Assert.Equal(120, restartedRuntime.Now.Tick);
             Assert.Equal(56m, Assert.Single(restartedRuntime.ActiveCombatants).Resources.Posture.Current);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Headless_runtime_advances_actions_for_two_real_player_characters_on_one_clock()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var firstPlayer = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            var secondPlayer = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+
+            runtime.PlayerCharacters.Save(firstPlayer);
+            runtime.PlayerCharacters.Save(secondPlayer);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(firstPlayer, 100m, 2m));
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(secondPlayer, 100m, 2m));
+
+            var firstAction = runtime.Actions.Schedule(
+                firstPlayer.Id,
+                CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("player-one.attack"));
+            var secondAction = runtime.Actions.Schedule(
+                secondPlayer.Id,
+                CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("player-two.attack"));
+
+            var step = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(3),
+                Array.Empty<CombatImpactResolutionRequest>());
+
+            Assert.True(step.IsSuccess);
+            Assert.Equal(3L, runtime.Now.Tick);
+            Assert.Equal(runtime.Now.Tick, runtime.Actions.CurrentTick);
+            Assert.Equal(CombatActionScheduleStatus.Started, firstAction.Status);
+            Assert.Equal(CombatActionScheduleStatus.Started, secondAction.Status);
+
+            var firstScheduled = Assert.Single(runtime.Actions.GetActiveActions(firstPlayer.Id));
+            var secondScheduled = Assert.Single(runtime.Actions.GetActiveActions(secondPlayer.Id));
+            Assert.Equal(firstPlayer.Id, firstScheduled.CombatantId);
+            Assert.Equal(secondPlayer.Id, secondScheduled.CombatantId);
+            Assert.Equal(3L, firstScheduled.Execution.CurrentTick);
+            Assert.Equal(3L, secondScheduled.Execution.CurrentTick);
+
+            runtime.SetCombatantActive(firstPlayer.Id, isActive: false);
+            Assert.Empty(runtime.Actions.GetActiveActions(firstPlayer.Id));
+            var inactiveRequest = runtime.Actions.Schedule(
+                firstPlayer.Id,
+                CombatScheduledActionKind.Block,
+                CreateActionTimeline("player-one.block"));
+            Assert.Equal(CombatActionScheduleStatus.Rejected, inactiveRequest.Status);
         }
         finally
         {
@@ -545,6 +607,14 @@ public sealed class HeadlessCombatRuntimeTests
             DeleteTemporaryDirectory(path);
         }
     }
+
+    private static CombatActionTimelineDefinition CreateActionTimeline(string actionId) =>
+        new(
+            new ActionId(actionId),
+            durationTicks: 10,
+            recoveryTicks: 2,
+            activeWindows: [new CombatActionTickWindow(1, 8)],
+            activePhaseStartsAtTick: 1);
 
     private static CombatantImpactContext CreateContext(
         CombatTemporalState state,

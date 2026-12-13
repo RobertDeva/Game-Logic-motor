@@ -59,6 +59,7 @@ public sealed class CombatEncounterActionScheduler
     private readonly Dictionary<EntityId, CombatantRole> _combatants = [];
     private readonly Dictionary<EntityId, List<ScheduledAction>> _activeActions = [];
     private readonly Dictionary<EntityId, Queue<PendingAction>> _pendingActions = [];
+    private readonly HashSet<EntityId> _inactiveCombatants = [];
     private long _currentTick;
     private long _nextActionInstanceId = 1;
 
@@ -69,6 +70,9 @@ public sealed class CombatEncounterActionScheduler
     }
 
     public long CurrentTick => _currentTick;
+
+    public bool IsRegistered(EntityId combatantId) =>
+        _combatants.ContainsKey(combatantId);
 
     public void RegisterCombatant(EntityId combatantId, CombatantRole role)
     {
@@ -81,6 +85,24 @@ public sealed class CombatEncounterActionScheduler
 
         _activeActions.Add(combatantId, []);
         _pendingActions.Add(combatantId, new Queue<PendingAction>());
+    }
+
+    /// <summary>
+    /// Removes a combatant's actions and pending requests when it leaves the
+    /// active encounter. Re-activation starts with no inherited actions.
+    /// </summary>
+    public void SetCombatantActive(EntityId combatantId, bool isActive)
+    {
+        EnsureRegistered(combatantId);
+        if (isActive)
+        {
+            _inactiveCombatants.Remove(combatantId);
+            return;
+        }
+
+        _inactiveCombatants.Add(combatantId);
+        _activeActions[combatantId].Clear();
+        _pendingActions[combatantId].Clear();
     }
 
     /// <summary>
@@ -107,6 +129,13 @@ public sealed class CombatEncounterActionScheduler
             kind,
             definition,
             profile);
+
+        if (_inactiveCombatants.Contains(combatantId))
+            return new CombatActionScheduleReceipt(
+                pending.ActionInstanceId,
+                CombatActionScheduleStatus.Rejected,
+                null,
+                "The combatant is not active in this encounter.");
 
         var prohibitedReason = GetProhibitedCombinationReason(
             _activeActions[combatantId],
@@ -243,6 +272,9 @@ public sealed class CombatEncounterActionScheduler
     {
         foreach (var combatantId in _combatants.Keys.OrderBy(id => id.Value))
         {
+            if (_inactiveCombatants.Contains(combatantId))
+                continue;
+
             var active = _activeActions[combatantId];
             for (var index = 0; index < active.Count; index++)
             {
@@ -266,6 +298,9 @@ public sealed class CombatEncounterActionScheduler
 
     private void ProcessPending(EntityId combatantId, CombatantRole role)
     {
+        if (_inactiveCombatants.Contains(combatantId))
+            return;
+
         var queue = _pendingActions[combatantId];
         while (queue.Count > 0)
         {

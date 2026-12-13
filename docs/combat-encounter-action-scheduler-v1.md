@@ -1,6 +1,6 @@
 # Scheduler de acciones por encuentro — v1
 
-**Estado:** scheduler determinista de líneas temporales implementado en la capa Application; integración con el runtime headless y con impactos físicos pendiente.  
+**Estado:** scheduler determinista integrado en el runtime headless; integración con entrada de combate, movimiento y resolución física de impactos pendiente.  
 **Frecuencia objetivo:** 60 ticks lógicos por segundo.  
 **Decisiones de autoridad:** COMBAT-003 y COMBAT-005; comportamiento defensivo compartido en `shared-defensive-combat-runtime-v1.md`.
 
@@ -65,7 +65,8 @@ Los movimientos de arma existentes siguen derivando el inicio de Active de su pr
 
 ## Pruebas incluidas
 
-- Dos combatientes Player mantienen y avanzan acciones independientes sobre el mismo reloj.
+- Dos instancias reales de `PlayerCharacter` mantienen y avanzan acciones independientes sobre el reloj compartido del `HeadlessCombatRuntime`.
+- La desactivación de un combatiente limpia sus acciones activas y solicitudes pendientes.
 - Ataque ofensivo compatible durante Dodge.
 - Bloqueo aéreo compatible durante Jump.
 - Rechazo de consumible durante Jump.
@@ -78,8 +79,6 @@ Los movimientos de arma existentes siguen derivando el inicio de Active de su pr
 ## Límites de esta entrega
 
 Este scheduler todavía no:
-
-- está conectado al `HeadlessCombatRuntime`;
 - interpreta por sí mismo los fotogramas de entrada de Block;
 - produce movimiento raíz ni actualiza posiciones;
 - consulta geometría, hitboxes barridas o colisiones;
@@ -90,10 +89,8 @@ El scheduler coordina el tiempo y la coexistencia de acciones. El runtime físic
 
 ## Siguiente integración funcional
 
-1. Conectar el scheduler al runtime headless y al reloj lógico ya existente.
-2. Crear dos instancias reales de PlayerCharacter en un encuentro de prueba.
-3. Traducir las entradas de ataque y Block a solicitudes de acción y vincular la ventana activa con el impacto.
-4. Resolver impactos de ambos combatientes mediante el coordinador existente, preservando la atomicidad de cada impacto.
-5. Añadir movimiento y consultas geométricas barridas para validar esquiva, salto y contacto real.
+1. Traducir las entradas de ataque y Block a solicitudes de acción y vincular la ventana activa con el impacto.
+2. Resolver impactos de ambos combatientes mediante el coordinador existente, preservando la atomicidad de cada impacto.
+3. Añadir movimiento y consultas geométricas barridas para validar esquiva, salto y contacto real.
 
 Esta especificación describe únicamente lo implementado y las integraciones pendientes; no declara completo el combate jugable.

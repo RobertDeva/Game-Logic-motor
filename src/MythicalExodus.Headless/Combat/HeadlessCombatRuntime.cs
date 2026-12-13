@@ -23,6 +23,7 @@ namespace MythicalExodus.Headless.Combat;
 public sealed class HeadlessCombatRuntime
 {
     private readonly ManualGameClock _clock;
+    private readonly CombatEncounterActionScheduler _actionScheduler;
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly IPlayerCharacterRepository _playerCharacters;
     private readonly ISoulWalletRepository _soulWallets;
@@ -47,6 +48,7 @@ public sealed class HeadlessCombatRuntime
         _playerEnergyService = new PlayerEnergyStateService(durableStore);
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
+        _actionScheduler = new CombatEncounterActionScheduler(_clock.Now.Tick);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: durableStore);
 
         var calculationCoordinator = new CalculationCoordinator();
@@ -66,6 +68,9 @@ public sealed class HeadlessCombatRuntime
     }
 
     public SimulationInstant Now => _clock.Now;
+
+    /// <summary>Encounter action scheduler sharing the host's deterministic logical clock.</summary>
+    public CombatEncounterActionScheduler Actions => _actionScheduler;
 
     /// <summary>Player-character repository sharing the same atomic save document as combat state.</summary>
     public IPlayerCharacterRepository PlayerCharacters => _playerCharacters;
@@ -113,18 +118,38 @@ public sealed class HeadlessCombatRuntime
     }
 
     /// <summary>
+    /// Low-level registration with an explicit role so tests/adapters can also
+    /// participate in action scheduling when they supply a prebuilt temporal state.
+    /// </summary>
+    public void RegisterCombatant(CombatTemporalState state, CombatantRole role)
+    {
+        RegisterCombatant(state);
+        _actionScheduler.RegisterCombatant(state.EntityId, role);
+    }
+
+    /// <summary>
     /// Creates and registers a player, enemy, or boss from its authoritative
     /// definition. Derived statistics and initial resources are composed here.
     /// </summary>
-    public void RegisterCombatant(CombatantDefinition definition) =>
+    public void RegisterCombatant(CombatantDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
         _combatantRegistration.Register(definition);
+        _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
+    }
 
     /// <summary>
     /// Reattaches an authoritative character/content definition to combat state
     /// restored from the save file without resetting its temporal values.
     /// </summary>
-    public void AttachRestoredCombatant(CombatantDefinition definition) =>
+    public void AttachRestoredCombatant(CombatantDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
         _combatantRegistration.AttachRestored(definition);
+        _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
+        if (!_stateStore.GetActiveCombatants().Any(state => state.EntityId == definition.EntityId))
+            _actionScheduler.SetCombatantActive(definition.EntityId, isActive: false);
+    }
 
     /// <summary>
     /// Updates an attached combatant definition and explicitly supplied resource
@@ -172,8 +197,12 @@ public sealed class HeadlessCombatRuntime
     /// Retains persistent combatant data while including or excluding it from
     /// active encounter temporal processing.
     /// </summary>
-    public void SetCombatantActive(EntityId entityId, bool isActive) =>
+    public void SetCombatantActive(EntityId entityId, bool isActive)
+    {
         _combatantRegistration.SetActive(entityId, isActive, Now);
+        if (_actionScheduler.IsRegistered(entityId))
+            _actionScheduler.SetCombatantActive(entityId, isActive);
+    }
 
     /// <summary>
     /// Advances logical time, resolves the supplied impact batch in caller-provided
@@ -217,6 +246,7 @@ public sealed class HeadlessCombatRuntime
         var nextInstant = _clock.Now.Add(elapsed);
         _stateStore.SetCurrentInstant(nextInstant);
         _clock.Advance(elapsed);
+        _actionScheduler.AdvanceTo(_clock.Now.Tick);
 
         return _stepCoordinator.ProcessCurrentInstant(() =>
         {
