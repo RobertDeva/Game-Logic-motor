@@ -21,6 +21,8 @@ public sealed class JsonWeaponMotionCatalogTests
             Assert.NotNull(track);
             Assert.Equal(movement.DurationTicks + 1, track!.Keyframes.Count);
             Assert.Equal(movement.Id, track.ActionId.ToString());
+            Assert.NotNull(track.Keyframes[0].EdgeDirection);
+            Assert.NotNull(track.Keyframes[0].PointAxis);
             Assert.True(track.TryGetPose(0, out var first));
             Assert.NotNull(first);
             Assert.True(track.TryGetPose(movement.DurationTicks, out var last));
