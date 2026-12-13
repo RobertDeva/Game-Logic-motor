@@ -19,10 +19,10 @@ La revisión es dirigida; no constituye una auditoría línea por línea de todo
 | `docs/architecture.md` | Describía la fase inicial y no reflejaba capacidades posteriores | Reescrito como arquitectura y estado actual |
 | `docs/architecture-audit.md` | Commit, matriz y secuencia de trabajo anteriores a PR #41/#42 | Reauditado con referencia `6224004` |
 | `combat-action-timeline-foundation-v1.md` | Scheduler/host headless aparecían como pendientes | Actualizadas integraciones completadas y pendientes |
-| `block-input-interpretation-v1.md` | Decía que la unidad no estaba integrada en main | Actualizado: PR #38 integrado; conexión al scheduler pendiente |
+| `block-input-interpretation-v1.md` | Decía que la unidad no estaba integrada en main | Actualizado en PR #38 y conectado al scheduler/runtime headless en PR #45 |
 | `shared-defensive-combat-runtime-v1.md` | Presentaba todo el runtime como pendiente | Distingue componentes parciales de runtime completo pendiente |
 | `combat-temporal-runtime-integration.md` | Decía que scheduler y máquina temporal estaban pendientes; esquema v5 como activo | Actualizado a scheduler integrado y esquema compartido v8 |
-| `posture-pressure-and-recovery.md` | Indicaba que faltaba conectar el host al scheduler | Actualizado; ahora señala entrada/espacialidad/validación como pendientes |
+| `posture-pressure-and-recovery.md` | Indicaba que faltaba conectar el host al scheduler | Actualizado; la entrada y la base espacial ya están conectadas; geometría y contacto siguen pendientes |
 | `posture-impact-resonance-model.md` | Describía composición del host como pendiente | Actualizado con host y scheduler integrados |
 | `player-character-persistence-v1.md` | Refería v6/v7 como esquema compartido activo | Corregido a v8 |
 | `soul-wallet-persistence-v1.md` | Describía la escritura activa como v7 | Corregido a v8 y migraciones históricas |
@@ -51,7 +51,7 @@ La revisión es dirigida; no constituye una auditoría línea por línea de todo
 ### Pendiente
 
 - Conexión de entradas de ataque y Block al scheduler.
-- Estado espacial autoritativo, movimiento raíz y orientación.
+- Geometría, colisiones, detección de contacto y generación de candidatos de impacto.
 - Hitboxes físicas, consultas barridas, colisiones y generación de candidatos.
 - Esquiva y salto físicos sin i-frames.
 - Empuje de bloqueo normal durante salto según COMBAT-006.
@@ -102,3 +102,18 @@ Después de la auditoría documental inicial se completó la Fase 1 de enrutamie
 - Las PR #44 y #45 y la ejecución de CI posterior a la integración terminaron correctamente.
 
 La Fase 1 no añade lectura de dispositivos físicos ni bindings del cliente. Tampoco implementa movimiento, geometría, detección de contacto ni un combate integral. Los impactos programados continúan requiriendo un candidato de contacto validado por una capa espacial futura.
+
+
+## 8. Addendum — fundación espacial autoritativa (PR #47)
+
+**Referencia de trabajo:** rama `phase-2/authoritative-spatial-movement`, commit `950a2127bb82ba884aa8be39c978e7cb6a565afd`. La CI inicial de esta PR detectó una expectativa incorrecta en una prueba de velocidad; se corrigió y la nueva ejecución completó build y 472/472 pruebas. La integración en `main` queda pendiente hasta la revisión y merge de PR #47.
+
+- Se incorporan `CombatVector3` decimal, `CombatFacing` planar normalizado y `CombatantSpatialState` inmutable.
+- `CombatRootMotionProfile` almacena desplazamientos locales acumulativos por keyframes y calcula deltas por tick mediante interpolación decimal.
+- `CombatActionTimelineDefinition` admite un perfil root motion opcional cuya duración no puede superar la fase de movimiento de la acción.
+- `CombatSpatialSimulation` transforma el desplazamiento local según la orientación y actualiza posición/velocidad en cada tick lógico.
+- `HeadlessCombatRuntime` avanza la simulación espacial en el mismo reloj que el scheduler, aplicando el último delta antes de retirar una acción completada.
+- El scheduler encola una segunda acción con root motion si su ejecución simultánea exigiría una política de mezcla aún no definida.
+- Las pruebas cubren transformación por orientación, movimiento por ticks, muestras inválidas, secuencia temporal, protección de mezcla y conexión runtime.
+
+Límites: no hay locomoción libre, geometría, colisiones, detección de contacto, persistencia espacial, movimiento físico de esquiva/salto ni implementación de COMBAT-006. El registro inicial coloca al combatiente en el origen con orientación +Z; un adaptador puede suministrar otro estado autoritativo.

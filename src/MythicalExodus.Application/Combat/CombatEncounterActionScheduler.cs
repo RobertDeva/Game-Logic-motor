@@ -208,6 +208,12 @@ public sealed class CombatEncounterActionScheduler
             .ToArray();
     }
 
+    public IReadOnlyList<CombatScheduledActionSnapshot> GetAllActiveActions() =>
+        _combatants.Keys
+            .OrderBy(id => id.ToString(), StringComparer.Ordinal)
+            .SelectMany(GetActiveActions)
+            .ToArray();
+
     public IReadOnlyList<CombatScheduledActionSnapshot> GetActiveActions(EntityId combatantId)
     {
         EnsureRegistered(combatantId);
@@ -251,6 +257,18 @@ public sealed class CombatEncounterActionScheduler
         var conflicts = active
             .Where(existing => !CanCoexist(existing, pending))
             .ToArray();
+
+        var survivingRootMotion = active.Any(existing =>
+            existing.Execution.Definition.RootMotion is not null &&
+            conflicts.All(conflict => conflict.ActionInstanceId != existing.ActionInstanceId));
+        if (pending.Definition.RootMotion is not null && survivingRootMotion)
+        {
+            return new CombatActionScheduleReceipt(
+                pending.ActionInstanceId,
+                CombatActionScheduleStatus.Queued,
+                null,
+                "A combatant cannot execute multiple root-motion profiles simultaneously without an authored blending policy.");
+        }
 
         if (conflicts.Length == 0)
         {

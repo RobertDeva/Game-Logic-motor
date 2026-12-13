@@ -1,6 +1,6 @@
 # Arquitectura de Mythical Exodus
 
-**Estado de referencia:** rama `main`, revisada desde el commit `6224004fb0eb5285341986f578ebd1ea07875b7a` (13 de diciembre de 2026).
+**Estado de referencia:** actualización de la rama `phase-2/authoritative-spatial-movement`, commit `950a2127bb82ba884aa8be39c978e7cb6a565afd` (PR #47; pendiente de integración en `main`).
 
 ## Objetivo arquitectónico
 
@@ -22,7 +22,7 @@ Implementa carga/validación de contenido, persistencia y adaptadores técnicos.
 
 ### Headless — host de composición
 
-Compone los servicios y almacenes necesarios para ejecutar simulaciones sin gráficos. El runtime headless comparte un reloj lógico y estado temporal entre combatientes, y ofrece rutas de procesamiento de impactos de bajo nivel y programados. No debe convertirse en propietario de reglas de dominio.
+Compone los servicios y almacenes necesarios para ejecutar simulaciones sin gráficos. El runtime headless comparte un reloj lógico y estado temporal entre combatientes. También coordina el estado espacial autoritativo y la aplicación de movimiento raíz por tick, además de ofrecer rutas de procesamiento de impactos de bajo nivel y programados. No debe convertirse en propietario de reglas de dominio.
 
 ### Tests
 
@@ -34,7 +34,7 @@ Las referencias entre proyectos son unidireccionales hacia Domain. Domain perman
 
 ## Tiempo y simulación
 
-Mythical Exodus utiliza una frecuencia lógica objetivo de 60 ticks por segundo. El reloj de simulación es explícito y determinista. Las reglas no consultan el reloj del sistema. El scheduler de encuentro y el runtime headless avanzan acciones sobre un reloj compartido; los intervalos y ventanas temporales se expresan en ticks enteros.
+Mythical Exodus utiliza una frecuencia lógica objetivo de 60 ticks por segundo. El reloj de simulación es explícito y determinista. Las reglas no consultan el reloj del sistema. El scheduler de encuentro y el runtime headless avanzan acciones sobre un reloj compartido; los intervalos y ventanas temporales se expresan en ticks enteros. La simulación espacial se actualiza secuencialmente en cada tick lógico y aplica el desplazamiento raíz del estado de acciones anterior antes de avanzar el scheduler, para no perder el último desplazamiento al completar una acción.
 
 La integración temporal del combate conserva el orden impactos → fase temporal de recuperación/descarga. El checkpoint lógico avanza antes de resolver el lote de impactos. La atomicidad es por impacto individual, no por lote global; si una solicitud posterior falla, los impactos anteriores ya confirmados permanecen confirmados. La fase temporal puede reintentarse de forma independiente.
 
@@ -49,6 +49,8 @@ La integración temporal del combate conserva el orden impactos → fase tempora
 - Wallet de Almas, seis pools de energía y progresión transaccional.
 - Contratos de acciones/condiciones y validación de solicitudes.
 - Scheduler determinista de acciones por encuentro, concurrencia declarada, cola y cancelaciones sujetas a ventanas explícitas.
+- Estado espacial decimal por combatiente, orientación planar normalizada y velocidad expresada como desplazamiento por tick.
+- Perfiles acumulativos de movimiento raíz con interpolación decimal, transformados del espacio local al mundo y aplicados tick a tick por `CombatSpatialSimulation`.
 - Validación de impactos programados contra la ventana activa de hitbox de la acción.
 - Interpretador de entrada `Block` y resolver de respuesta defensiva como componentes de dominio independientes.
 - Sistema Nemesis con progresión/persistencia según los límites descritos en su documentación.
@@ -57,9 +59,9 @@ La integración temporal del combate conserva el orden impactos → fase tempora
 
 La existencia del scheduler no equivale a un sistema físico completo. A la fecha de referencia:
 
-- Las entradas de ataque y `Block` todavía no están conectadas de extremo a extremo al scheduler.
-- El interpretador `Block` no recibe todavía la fase real del scheduler desde el flujo de juego.
-- No hay movimiento raíz autoritativo, integración espacial ni actualización física de posiciones/orientaciones.
+- El cliente todavía debe convertir dispositivos físicos a comandos/fotogramas lógicos normalizados; no hay bindings de teclado/controlador.
+- La simulación espacial aplica movimiento raíz de acciones con perfiles explícitos; todavía no existe locomoción libre ni contenido de movimiento definitivo para todas las técnicas.
+- El estado espacial vive en el runtime headless y todavía no se persiste en el documento JSON de guardado.
 - No hay hitboxes físicas, consultas barridas ni detección de colisiones que generen candidatos de impacto.
 - `AdvanceAndProcessScheduled` valida el tiempo/propiedad/tipo de acción y la ventana activa, pero presupone que el llamador ya comprobó el contacto geométrico.
 - Esquiva, salto, empuje de bloqueo en el aire y contraataques contextuales no están conectados como ciclo completo.
@@ -77,6 +79,7 @@ La outbox de impactos ofrece entrega al menos una vez; los consumidores externos
 - [Auditoría documental 2026-12-13](repository-documentation-audit-2026-12-13.md): discrepancias y cambios documentales de esta revisión.
 - [Integración temporal del combate](combat-temporal-runtime-integration.md): reloj, pasos, impactos, checkpoint y límites de atomicidad.
 - [Scheduler de acciones por encuentro](combat-encounter-action-scheduler-v1.md): ejecución temporal, concurrencia y validación de impactos programados.
+- [Movimiento espacial autoritativo v1.0](combat-spatial-movement-v1.md): estado espacial, orientación, perfiles root motion, integración tick a tick y límites de la fase.
 - [Fundamento temporal de acciones](combat-action-timeline-foundation-v1.md): línea temporal de una acción.
 - [Interpretación de Block](block-input-interpretation-v1.md): interpretación de entrada implementada como unidad independiente.
 - [Runtime defensivo compartido](shared-defensive-combat-runtime-v1.md): especificación funcional común y estado parcial de implementación.
