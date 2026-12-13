@@ -1016,7 +1016,7 @@ public sealed class HeadlessCombatRuntimeTests
                     [request]);
 
                 Assert.True(result.IsSuccess);
-                Assert.Single(result.Value);
+                Assert.Single(result.Value.ImpactBatch);
             }
 
             Assert.Equal(256, runtime.PublishedImpacts.Count);
