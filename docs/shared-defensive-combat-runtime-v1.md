@@ -30,28 +30,20 @@ No debe existir un comando independiente `Guard` ni una acción universal de man
 
 ## 3. Comandos defensivos
 
-### 3.1 Bloqueo
+### 3.1 Bloqueo y desvío
 
-Existe un único comando `Block`. El jugador no selecciona por separado bloqueo normal o bloqueo perfecto.
+Existe un único comando de entrada, `Block`, con dos formas de ejecución claramente diferenciadas:
 
-El resultado se determina al resolver la solicitud:
-- **Bloqueo perfecto:** la solicitud se ejecuta dentro de la ventana temporal válida para ese ataque y cumple las condiciones de elegibilidad y contacto.
-- **Bloqueo normal:** la solicitud llega fuera de la ventana perfecta, pero todavía permite una intercepción válida y el ataque admite bloqueo normal.
-- **Bloqueo fallido:** la solicitud llega demasiado tarde, no existe geometría/pose viable, el ataque no admite bloqueo o no se produce contacto válido.
+- **Bloqueo sostenido:** mantener `Block` activo para adoptar y conservar la acción de bloqueo. Si el ataque alcanza al defensor mientras el bloqueo es viable y el ataque admite bloqueo normal, se resuelve un bloqueo normal.
+- **Desvío (bloqueo perfecto):** activar `Block` mediante una pulsación precisa en el instante correspondiente a la ventana de bloqueo perfecto del ataque. Esta ejecución puntual produce el desvío de la fuerza del ataque conforme a COMBAT-002, siempre que también se cumplan la compatibilidad, la pose, la geometría y las condiciones de contacto.
 
-La ventana perfecta pertenece a la definición/ejecución del ataque y al sistema temporal de acciones; no se inventa una amplitud universal en este documento. La comprobación temporal no sustituye las comprobaciones de elegibilidad y contacto.
+Por tanto, el desvío no es un comando independiente ni se obtiene simplemente por mantener el bloqueo. Es la ejecución temporalmente precisa del comando `Block`. El bloqueo sostenido y el desvío son modalidades de entrada distintas y producen resultados defensivos distintos.
+
+El runtime debe distinguir entre el estado mantenido de la entrada y el instante de activación (flanco de pulsación). La ventana perfecta se evalúa respecto al instante de activación, no por el mero hecho de que la entrada continúe mantenida. Si la activación puntual queda fuera de la ventana perfecta, no se convierte automáticamente en un desvío: podrá resolverse como bloqueo normal únicamente si la entrada mantiene el bloqueo y todavía existe una intercepción viable.
 
 El bloqueo perfecto conserva la mecánica de redirección y distribución definida en COMBAT-002. Este documento no modifica su reparto de resonancia, clases compatibles ni punto único de coordinación en `CombatImpactResolutionCoordinator`.
 
-### 3.2 Desvío
-
-`Deflect` es un comando independiente de bloqueo. Solicita una técnica que cambie la trayectoria del ataque, en lugar de detenerlo mediante una intercepción de bloqueo.
-
-No es una respuesta universal: solo puede ejecutarse cuando la definición del ataque permite el desvío y el estado/pose actual permite realizar el movimiento correspondiente. El runtime comprueba la geometría, el tiempo, el contacto y la trayectoria resultante. Un comando de desvío no concede invulnerabilidad ni garantiza que el ataque pierda contacto.
-
-La técnica concreta y su animación proceden del repertorio de la disciplina equipada. La elegibilidad y la resolución son comunes.
-
-### 3.3 Esquiva
+### 3.2 Esquiva
 
 Existe un único comando `Dodge`, con una dirección opcional:
 - **Sin dirección:** ejecuta la retirada mediante la trayectoria predefinida de retirada asociada al movimiento disponible.
@@ -97,11 +89,11 @@ El runtime debe ejecutar un flujo determinista equivalente a:
 4. Validar que la acción solicitada puede iniciarse desde el estado actual y que existe tiempo suficiente para ejecutarla.
 5. Resolver el movimiento concreto de la disciplina equipada a través de su definición de movimiento; la disciplina no cambia las reglas de elegibilidad.
 6. Evaluar trayectorias y volúmenes de colisión de forma continua/swept a 60 Hz, evitando tunneling entre ticks.
-7. Determinar el resultado: bloqueo perfecto, bloqueo normal, bloqueo fallido, desvío efectivo/fallido, esquiva efectiva/impacto, salto efectivo/impacto o ausencia de contacto.
+7. Determinar el resultado: bloqueo perfecto/desvío, bloqueo normal, bloqueo fallido, esquiva efectiva/impacto, salto efectivo/impacto o ausencia de contacto.
 8. Si se abre una oportunidad de contraataque, comprobar que la pasiva está desbloqueada y que se cumplen todas sus condiciones. Si se cumplen, iniciar automáticamente la acción contextual.
 9. Entregar al coordinador central de impactos un único resultado autoritativo, sin recalcular la elegibilidad ni aplicar dos veces el mismo impacto.
 
-No se permite sustituir silenciosamente un comando por otro. Por ejemplo, si se solicita desvío y no es viable, el motor no debe ejecutar una esquiva o un bloqueo alternativo sin una nueva entrada del jugador.
+No se permite sustituir silenciosamente una modalidad de entrada por otra. Una pulsación puntual de `Block` que no cumple la ventana perfecta no debe convertirse por sí sola en un bloqueo sostenido; el bloqueo normal requiere que la entrada de bloqueo se mantenga activa. El motor tampoco debe ejecutar una esquiva o un salto alternativo sin una nueva entrada del jugador.
 
 ## 6. Separación entre reglas comunes y repertorio marcial
 
@@ -129,12 +121,12 @@ Una misma situación funcional debe resolverse con las mismas reglas independien
 
 Los nombres son conceptuales y no obligan a adoptar literalmente estos tipos:
 
-- `DefensiveCommand`: `Block`, `Deflect`, `Dodge`, `Jump`.
+- `DefensiveCommand`: `Block`, `Dodge`, `Jump`. Para `Block`, el contrato de entrada debe distinguir activación puntual (flanco de pulsación) y mantenimiento (estado sostenido); el desvío no es un comando.
 - `DodgeInput`: dirección opcional; ausencia significa retirada predefinida.
 - `IncomingAttackContext`: identidad del ataque, clase, trayectoria, alcance, altura, hit volumes, ventanas, compatibilidades y fase.
 - `DefenderCombatSnapshot`: pose/guardia natural, orientación, posición, arma/escudo, acción/fase actual, movilidad y habilidades pasivas desbloqueadas.
 - `DefensiveMovementDefinition`: movimiento concreto asociado a un comando para una disciplina, con fases, trayectoria, ventanas y transiciones.
-- `DefensiveResolution`: comando solicitado, movimiento ejecutado, resultado, contacto, instante de resolución y consecuencias.
+- `DefensiveResolution`: comando solicitado, modalidad de entrada (activación puntual o mantenimiento), movimiento ejecutado, resultado, contacto, instante de resolución y consecuencias.
 - `CounterOpportunityDefinition`: condiciones de apertura, pasiva requerida, ventana, alcance y acción contextual.
 - `CounterOpportunityResult`: oportunidad detectada, elegibilidad y confirmación de ejecución.
 
@@ -148,8 +140,6 @@ La implementación debe distinguir, al menos:
 - bloqueo perfecto confirmado;
 - bloqueo normal confirmado;
 - bloqueo fallido;
-- desvío confirmado;
-- desvío fallido;
 - esquiva que evita el ataque;
 - esquiva que no evita el ataque;
 - salto que evita el ataque;
@@ -164,9 +154,11 @@ Un movimiento defensivo iniciado no equivale a una defensa exitosa. El éxito se
 
 - El mismo ataque y estado producen la misma resolución en todas las disciplinas cuando sus perfiles cinemáticos equivalentes son idénticos.
 - La diferencia entre disciplinas se limita al movimiento/animación definido y no altera elegibilidad o reglas compartidas.
-- Bloqueo perfecto y bloqueo normal provienen del mismo comando y se separan exclusivamente por ventana y validez contextual.
+- El bloqueo sostenido produce bloqueo normal cuando es viable; la activación puntual de `Block` dentro de la ventana perfecta produce bloqueo perfecto/desvío.
+- Una activación puntual fuera de la ventana perfecta no se transforma automáticamente en bloqueo sostenido.
+- Mantener `Block` no produce bloqueo perfecto por el mero hecho de que el ataque coincida después con la ventana perfecta.
 - Bloqueo tardío, ataque incompatible y pose inviable no producen bloqueo perfecto.
-- Desvío no se ejecuta si el ataque no lo permite o la trayectoria no es viable.
+- El desvío/bloqueo perfecto no se produce si la activación puntual queda fuera de la ventana, el ataque no es compatible o las condiciones espaciales/de contacto no son viables.
 - Esquiva sin dirección selecciona retirada; con dirección conserva la dirección solicitada y evalúa su trayectoria real.
 - Una esquiva que atraviesa una hitbox activa recibe el impacto; no existen i-frames.
 - Salto solo evita ataques compatibles cuando el volumen del personaje supera realmente la zona de impacto.
