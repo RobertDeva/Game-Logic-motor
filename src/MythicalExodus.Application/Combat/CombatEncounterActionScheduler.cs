@@ -342,57 +342,53 @@ public sealed class CombatEncounterActionScheduler
     private static bool CanCoexist(ScheduledAction existing, PendingAction incoming)
     {
         // Compatibility belongs to the action that is allowed to overlap the
-        // movement state. Evaluate both submission orders so the result does
-        // not depend on which command arrived first.
-        if (existing.Kind == CombatScheduledActionKind.Dodge ||
-            incoming.Kind == CombatScheduledActionKind.Dodge)
+        // movement state. Evaluate both submission orders symmetrically.
+        if (existing.Kind == CombatScheduledActionKind.Dodge)
         {
-            var other = existing.Kind == CombatScheduledActionKind.Dodge
-                ? incoming
-                : new PendingAction(
-                    existing.ActionInstanceId,
-                    existing.Kind,
-                    existing.Execution.Definition,
-                    existing.Concurrency);
-
-            return other.Kind == CombatScheduledActionKind.Offensive &&
-                   other.Concurrency.IsDodgeCompatible;
+            return incoming.Kind == CombatScheduledActionKind.Offensive &&
+                   incoming.Concurrency.IsDodgeCompatible;
         }
 
-        if (existing.Kind == CombatScheduledActionKind.Jump ||
-            incoming.Kind == CombatScheduledActionKind.Jump)
+        if (incoming.Kind == CombatScheduledActionKind.Dodge)
         {
-            var other = existing.Kind == CombatScheduledActionKind.Jump
-                ? incoming
-                : new PendingAction(
-                    existing.ActionInstanceId,
-                    existing.Kind,
-                    existing.Execution.Definition,
-                    existing.Concurrency);
+            return existing.Kind == CombatScheduledActionKind.Offensive &&
+                   existing.Concurrency.IsDodgeCompatible;
+        }
 
-            return other.Kind is CombatScheduledActionKind.Offensive
+        if (existing.Kind == CombatScheduledActionKind.Jump)
+        {
+            return (incoming.Kind is CombatScheduledActionKind.Offensive
                     or CombatScheduledActionKind.Block
                     or CombatScheduledActionKind.Ability
-                    or CombatScheduledActionKind.CombatArt &&
-                   other.Concurrency.IsAirCompatible;
+                    or CombatScheduledActionKind.CombatArt) &&
+                   incoming.Concurrency.IsAirCompatible;
         }
 
-        if (existing.Kind == CombatScheduledActionKind.Run ||
-            incoming.Kind == CombatScheduledActionKind.Run)
+        if (incoming.Kind == CombatScheduledActionKind.Jump)
         {
-            var other = existing.Kind == CombatScheduledActionKind.Run
-                ? incoming
-                : new PendingAction(
-                    existing.ActionInstanceId,
-                    existing.Kind,
-                    existing.Execution.Definition,
-                    existing.Concurrency);
+            return (existing.Kind is CombatScheduledActionKind.Offensive
+                    or CombatScheduledActionKind.Block
+                    or CombatScheduledActionKind.Ability
+                    or CombatScheduledActionKind.CombatArt) &&
+                   existing.Concurrency.IsAirCompatible;
+        }
 
-            return other.Kind is CombatScheduledActionKind.Offensive
+        if (existing.Kind == CombatScheduledActionKind.Run)
+        {
+            return (incoming.Kind is CombatScheduledActionKind.Offensive
                     or CombatScheduledActionKind.Ability
                     or CombatScheduledActionKind.CombatArt
-                    or CombatScheduledActionKind.Consumable &&
-                   other.Concurrency.IsRunCompatible;
+                    or CombatScheduledActionKind.Consumable) &&
+                   incoming.Concurrency.IsRunCompatible;
+        }
+
+        if (incoming.Kind == CombatScheduledActionKind.Run)
+        {
+            return (existing.Kind is CombatScheduledActionKind.Offensive
+                    or CombatScheduledActionKind.Ability
+                    or CombatScheduledActionKind.CombatArt
+                    or CombatScheduledActionKind.Consumable) &&
+                   existing.Concurrency.IsRunCompatible;
         }
 
         return false;
