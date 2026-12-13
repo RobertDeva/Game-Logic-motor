@@ -726,3 +726,30 @@ La técnica concreta de detección —incluida la detección continua necesaria 
 Este principio es reutilizable por el framework multijuegos. Las reglas particulares de Mythical Exodus —compatibilidad de respuestas, ventanas de ataque, daño, Postura, bloqueo perfecto y demás mecánicas— permanecen en este repositorio y no se convierten en políticas universales del framework.
 
 Esta aprobación define la frontera arquitectónica deseada. No afirma que el adaptador, los contratos de eventos ni la integración física estén implementados. Su diseño detallado y su implementación quedan pendientes de la fase técnica.
+
+
+---
+
+## Decisión COMBAT-009 — Runtime defensivo compartido y comandos de respuesta
+
+**Estado:** Aprobada por aclaración expresa del usuario; especificación funcional consolidada en `docs/shared-defensive-combat-runtime-v1.md`.  
+**Fecha:** 2026-12-13
+
+### Decisión
+
+Todas las artes marciales comparten el mismo comportamiento defensivo, comandos, reglas de elegibilidad, evaluación temporal/espacial y resolución. Las diferencias entre disciplinas se limitan a los movimientos/técnicas concretos que materializan cada respuesta y a sus animaciones.
+
+- La **guardia** es la posición natural del personaje durante el combate; no es comando.
+- **Bloqueo** es un solo comando. El resultado es bloqueo perfecto si se ejecuta dentro de la ventana temporal válida y cumple las condiciones de ataque/contacto; fuera de ella puede ser bloqueo normal si todavía es viable. No hay comandos separados para bloqueo normal y perfecto.
+- **Desvío** es un comando independiente, sujeto a que el ataque y la geometría permitan alterar su trayectoria.
+- **Esquiva** es un solo comando con dirección opcional. Sin dirección ejecuta una retirada predefinida; con dirección ejecuta una esquiva hacia la dirección solicitada. Retirada no es comando ni acción separada.
+- **Salto** es un comando independiente y solo evita ataques cuya geometría permita superar la zona de impacto.
+- El **contraataque** no es comando. Es una respuesta contextual automática habilitada por habilidades pasivas desbloqueables en las artes de combate. El runtime solo la ejecuta si se cumplen las condiciones específicas de la oportunidad, tiempo, espacio y estado.
+
+### Prevalencia y compatibilidad
+
+COMBAT-009 precisa y, cuando corresponda, prevalece sobre descripciones anteriores incompatibles de COMBAT-004 acerca de comandos separados o guardia como entrada. No modifica la elegibilidad de bloqueo perfecto, la distribución de resonancia ni el punto único de coordinación aprobados en COMBAT-002. La esquiva continúa sin invulnerabilidad conforme a COMBAT-003.
+
+Los ataques siguen declarando qué respuestas admiten. La disciplina aporta los perfiles cinemáticos/movimientos y animaciones, no una lógica defensiva distinta. El dominio lógico es autoritativo y no depende del motor gráfico.
+
+La especificación detallada, flujo de resolución, contratos conceptuales, resultados y pruebas requeridas están en `docs/shared-defensive-combat-runtime-v1.md`. La especificación no implica que el runtime esté implementado.
