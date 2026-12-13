@@ -42,6 +42,12 @@ public sealed class CombatContactRearmTracker
 
     private readonly Dictionary<CombatContactPair, bool> _armed = [];
 
+    public bool IsArmed(CombatContactPair pair)
+    {
+        ArgumentNullException.ThrowIfNull(pair);
+        return !_armed.TryGetValue(pair, out var armed) || armed;
+    }
+
     /// <summary>Returns true exactly once when an armed pair enters contact.</summary>
     public bool TryBeginContact(CombatContactPair pair)
     {
