@@ -165,6 +165,9 @@ public sealed record CombatNamedBodyContact(
     string DefenderZoneId,
     CombatContactManifold Manifold);
 
+public sealed record CombatNamedBodySeparation(
+    string WeaponPartId, string DefenderZoneId, decimal SeparationDistanceMeters);
+
 public static class CombatNamedBodyContactDetector
 {
     public static IReadOnlyList<CombatNamedBodyContact> FindContacts(
@@ -208,6 +211,43 @@ public static class CombatNamedBodyContactDetector
         }
         return Array.AsReadOnly(contacts.ToArray());
     }
+    /// <summary>Measures current surface gaps for contact-rearm tracking, including non-intersecting pairs.</summary>
+    public static IReadOnlyList<CombatNamedBodySeparation> FindCurrentSeparations(
+        CombatScheduledActionSnapshot action,
+        CombatWeaponCollisionProfile weaponProfile,
+        CombatWeaponPose weaponPose,
+        CombatantSpatialState attackerState,
+        CombatBodyCollisionMap defenderMap,
+        CombatantSpatialState defenderState)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(weaponProfile);
+        ArgumentNullException.ThrowIfNull(weaponPose);
+        ArgumentNullException.ThrowIfNull(attackerState);
+        ArgumentNullException.ThrowIfNull(defenderMap);
+        ArgumentNullException.ThrowIfNull(defenderState);
+        if (action.CombatantId != attackerState.CombatantId)
+            throw new ArgumentException("Action owner and attacker must match.", nameof(attackerState));
+        if (action.CombatantId == defenderState.CombatantId)
+            throw new ArgumentException("A combatant cannot measure separation from its own body map.", nameof(defenderState));
+        if (!action.Execution.IsHitboxActive)
+            return Array.Empty<CombatNamedBodySeparation>();
+
+        var weapons = weaponProfile.ToWorldShapes(weaponPose, attackerState);
+        var zones = defenderMap.ToWorldZones(defenderState);
+        var separations = new List<CombatNamedBodySeparation>();
+        for (var weaponIndex = 0; weaponIndex < weapons.Count; weaponIndex++)
+        for (var zoneIndex = 0; zoneIndex < zones.Count; zoneIndex++)
+        {
+            var manifold = CombatContactManifoldCalculator.Calculate(weapons[weaponIndex], zones[zoneIndex].Shape);
+            separations.Add(new CombatNamedBodySeparation(
+                weaponProfile.Parts[weaponIndex].Id,
+                zones[zoneIndex].Id,
+                manifold.SeparationDistanceMeters));
+        }
+        return Array.AsReadOnly(separations.ToArray());
+    }
+
     /// <summary>
     /// Finds named contacts across one logical tick using exact authored endpoint
     /// poses and deterministic linear substeps. Rotation is not inferred between
