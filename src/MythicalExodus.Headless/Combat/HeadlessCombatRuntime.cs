@@ -223,9 +223,10 @@ public sealed class HeadlessCombatRuntime
         AdvanceAndProcessCore(elapsed, impactRequests, scheduledActionInstanceIds: null, defenderBlockIntents: null);
 
     /// <summary>
-    /// Resolves only impacts associated with an active offensive action whose authored
-    /// hitbox window contains the resulting logical tick. Contact geometry remains an
-    /// upstream responsibility; this method validates temporal eligibility.
+    /// Resolves impacts associated with an active offensive action whose authored
+    /// hitbox window contains the resulting logical tick. An optional defender Block
+    /// intent is evaluated against the defender's active Block action at that same tick.
+    /// Contact geometry remains an upstream responsibility.
     /// </summary>
     public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcessScheduled(
         SimulationDuration elapsed,
