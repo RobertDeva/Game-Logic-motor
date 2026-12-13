@@ -242,7 +242,8 @@ public sealed class CombatImpactResolutionRequest
         bool wasWithinPerfectWindow,
         decimal attackSignatureLog,
         ImpactResonanceParameters resonanceParameters,
-        Guid? impactId = null)
+        Guid? impactId = null,
+        decimal executionQualityMultiplier = 1m)
     {
         ArgumentNullException.ThrowIfNull(attacker);
         ArgumentNullException.ThrowIfNull(defender);
@@ -256,6 +257,8 @@ public sealed class CombatImpactResolutionRequest
         ArgumentNullException.ThrowIfNull(resistanceProfiles);
         ArgumentNullException.ThrowIfNull(attackResponseDefinition);
         ArgumentNullException.ThrowIfNull(resonanceParameters);
+        if (executionQualityMultiplier < 0m || executionQualityMultiplier > 1m)
+            throw new ArgumentOutOfRangeException(nameof(executionQualityMultiplier));
 
         if (actionCategory is CombatActionCategory.PlayerNormalAttack or CombatActionCategory.PlayerCombatArt &&
             attacker.Role != CombatantRole.Player)
@@ -278,6 +281,7 @@ public sealed class CombatImpactResolutionRequest
         WasWithinPerfectWindow = wasWithinPerfectWindow;
         AttackSignatureLog = attackSignatureLog;
         ResonanceParameters = resonanceParameters;
+        ExecutionQualityMultiplier = executionQualityMultiplier;
         ImpactId = impactId ?? Guid.NewGuid();
         if (ImpactId == Guid.Empty)
             throw new ArgumentException("An impact requires a non-empty stable identifier.", nameof(impactId));
@@ -293,6 +297,8 @@ public sealed class CombatImpactResolutionRequest
     public bool WasWithinPerfectWindow { get; }
     public decimal AttackSignatureLog { get; }
     public ImpactResonanceParameters ResonanceParameters { get; }
+    /// <summary>Measured cut/thrust execution-quality multiplier applied before defense; defaults to one.</summary>
+    public decimal ExecutionQualityMultiplier { get; }
     /// <summary>Stable identity retained when the same impact is retried.</summary>
     public Guid ImpactId { get; }
 
@@ -311,7 +317,24 @@ public sealed class CombatImpactResolutionRequest
             WasWithinPerfectWindow,
             AttackSignatureLog,
             ResonanceParameters,
-            ImpactId);
+            ImpactId,
+            ExecutionQualityMultiplier);
+
+    /// <summary>Creates the same impact with a validated physical execution-quality multiplier.</summary>
+    public CombatImpactResolutionRequest WithExecutionQualityMultiplier(decimal multiplier) =>
+        new(
+            Attacker,
+            Defender,
+            ActionCategory,
+            _components,
+            _resistanceProfiles,
+            AttackResponseDefinition,
+            DefenseResponse,
+            WasWithinPerfectWindow,
+            AttackSignatureLog,
+            ResonanceParameters,
+            ImpactId,
+            multiplier);
 
     /// <summary>Creates the same impact with a defense response resolved from the same-tick input intent.</summary>
     public CombatImpactResolutionRequest WithDefenseResponse(
