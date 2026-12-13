@@ -38,7 +38,8 @@ public sealed record CombatActionTickWindow
 /// <summary>
 /// Immutable timing contract for one authored combat action. The movement
 /// duration includes Startup and Active; Recovery follows it. Active windows
-/// control contact opportunities, not the broader Active phase.
+/// control contact opportunities, not the broader Active phase. Non-contact
+/// actions may omit hitbox windows and declare their Active phase boundary.
 /// </summary>
 public sealed class CombatActionTimelineDefinition
 {
@@ -50,7 +51,8 @@ public sealed class CombatActionTimelineDefinition
         int durationTicks,
         int recoveryTicks,
         IEnumerable<CombatActionTickWindow> activeWindows,
-        IEnumerable<CombatActionTickWindow>? cancellationWindows = null)
+        IEnumerable<CombatActionTickWindow>? cancellationWindows = null,
+        int? activePhaseStartsAtTick = null)
     {
         if (!actionId.IsValid)
             throw new ArgumentException("A valid action identifier is required.", nameof(actionId));
@@ -58,19 +60,36 @@ public sealed class CombatActionTimelineDefinition
         ArgumentOutOfRangeException.ThrowIfNegative(recoveryTicks);
         ArgumentNullException.ThrowIfNull(activeWindows);
 
-        _activeWindows = activeWindows.OrderBy(window => window.OpensAtTick).ToArray();
-        if (_activeWindows.Length == 0 || _activeWindows.Any(window => window is null))
-            throw new ArgumentException("At least one non-null active window is required.", nameof(activeWindows));
-        ValidateWindows(_activeWindows, durationTicks, nameof(activeWindows), allowOverlap: false);
+        var suppliedActiveWindows = activeWindows.ToArray();
+        if (suppliedActiveWindows.Any(window => window is null))
+            throw new ArgumentException("Active windows cannot contain null entries.", nameof(activeWindows));
+        _activeWindows = suppliedActiveWindows.OrderBy(window => window.OpensAtTick).ToArray();
 
-        _cancellationWindows = (cancellationWindows ?? []).OrderBy(window => window.OpensAtTick).ToArray();
-        if (_cancellationWindows.Any(window => window is null))
+        if (_activeWindows.Length == 0 && activePhaseStartsAtTick is null)
+            throw new ArgumentException(
+                "A non-contact action must declare when its Active phase begins.",
+                nameof(activePhaseStartsAtTick));
+
+        var phaseStart = activePhaseStartsAtTick ?? _activeWindows[0].OpensAtTick;
+        if (phaseStart < 0 || phaseStart >= durationTicks)
+            throw new ArgumentOutOfRangeException(nameof(activePhaseStartsAtTick));
+
+        ValidateWindows(_activeWindows, durationTicks, nameof(activeWindows));
+        if (_activeWindows.Any(window => window.OpensAtTick < phaseStart))
+            throw new ArgumentException(
+                "A hitbox window cannot begin before the action's Active phase.",
+                nameof(activeWindows));
+
+        var suppliedCancellationWindows = (cancellationWindows ?? []).ToArray();
+        if (suppliedCancellationWindows.Any(window => window is null))
             throw new ArgumentException("Cancellation windows cannot contain null entries.", nameof(cancellationWindows));
-        ValidateWindows(_cancellationWindows, durationTicks, nameof(cancellationWindows), allowOverlap: false);
+        _cancellationWindows = suppliedCancellationWindows.OrderBy(window => window.OpensAtTick).ToArray();
+        ValidateWindows(_cancellationWindows, durationTicks, nameof(cancellationWindows));
 
         ActionId = actionId;
         DurationTicks = durationTicks;
         RecoveryTicks = recoveryTicks;
+        ActivePhaseStartsAtTick = phaseStart;
         ActiveWindows = Array.AsReadOnly(_activeWindows);
         CancellationWindows = Array.AsReadOnly(_cancellationWindows);
     }
@@ -78,6 +97,7 @@ public sealed class CombatActionTimelineDefinition
     public ActionId ActionId { get; }
     public int DurationTicks { get; }
     public int RecoveryTicks { get; }
+    public int ActivePhaseStartsAtTick { get; }
     public int TotalTicks => checked(DurationTicks + RecoveryTicks);
     public IReadOnlyList<CombatActionTickWindow> ActiveWindows { get; }
     public IReadOnlyList<CombatActionTickWindow> CancellationWindows { get; }
@@ -97,7 +117,7 @@ public sealed class CombatActionTimelineDefinition
             var start = ToTick(window.Start, movement.DurationTicks);
             var end = ToTick(window.End, movement.DurationTicks);
             return new CombatActionTickWindow(start, Math.Max(start, end));
-        });
+        }).ToArray();
 
         return new CombatActionTimelineDefinition(
             new ActionId(movement.Id),
@@ -118,8 +138,7 @@ public sealed class CombatActionTimelineDefinition
     private static void ValidateWindows(
         IReadOnlyList<CombatActionTickWindow> windows,
         int durationTicks,
-        string parameterName,
-        bool allowOverlap)
+        string parameterName)
     {
         for (var index = 0; index < windows.Count; index++)
         {
@@ -127,11 +146,8 @@ public sealed class CombatActionTimelineDefinition
             if (window.OpensAtTick >= durationTicks || window.ClosesAtTick >= durationTicks)
                 throw new ArgumentOutOfRangeException(parameterName, "Every window must be inside the action movement duration.");
 
-            if (!allowOverlap && index > 0 &&
-                windows[index - 1].ClosesAtTick >= window.OpensAtTick)
-            {
+            if (index > 0 && windows[index - 1].ClosesAtTick >= window.OpensAtTick)
                 throw new ArgumentException("Windows must not overlap.", parameterName);
-            }
         }
     }
 }
@@ -214,15 +230,14 @@ public sealed record CombatActionExecution
         if (elapsed >= Definition.DurationTicks)
             return CombatActionPhase.Recovery;
 
-        var firstActiveTick = Definition.ActiveWindows[0].OpensAtTick;
-        return elapsed < firstActiveTick
+        return elapsed < Definition.ActivePhaseStartsAtTick
             ? CombatActionPhase.Startup
             : CombatActionPhase.Active;
     }
 
     private bool IsActiveAt(long tick)
     {
-        if (GetPhase(tick) != CombatActionPhase.Active)
+        if (GetPhase(tick) != CombatActionPhase.Active || Definition.ActiveWindows.Count == 0)
             return false;
 
         var elapsed = checked((int)(tick - StartedAtTick));
