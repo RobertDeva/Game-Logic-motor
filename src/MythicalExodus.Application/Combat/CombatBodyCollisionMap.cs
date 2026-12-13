@@ -135,6 +135,7 @@ public sealed class CombatSpatialMap
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maximumSeparationMeters);
         var bounds = _entries
+            .Where(entry => entry.Value.Count > 0)
             .Select(entry => Bounds(entry.Key, entry.Value, maximumSeparationMeters))
             .OrderBy(item => item.MinX)
             .ThenBy(item => item.EntityId.ToString(), StringComparer.Ordinal)
