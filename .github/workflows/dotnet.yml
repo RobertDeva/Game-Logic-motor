@@ -26,7 +26,7 @@ jobs:
       - name: Test
         run: dotnet test MythicalExodus.sln --configuration Release --no-build --verbosity normal
       - name: Run performance benchmarks
-        run: dotnet run --project benchmarks/MythicalExodus.Performance/MythicalExodus.Performance.csproj --configuration Release -- --job Short
+        run: dotnet run --project benchmarks/MythicalExodus.Performance/MythicalExodus.Performance.csproj --configuration Release --no-build -- --filter '*' --job Short
       - name: Upload performance reports
         if: always()
         uses: actions/upload-artifact@v4

@@ -17,10 +17,10 @@ Run correctness tests:
 dotnet test MythicalExodus.sln --configuration Release
 ```
 
-Run the benchmark suite:
+Run the benchmark suite non-interactively:
 
 ```bash
-dotnet run --project benchmarks/MythicalExodus.Performance/MythicalExodus.Performance.csproj --configuration Release -- --job Short
+dotnet run --project benchmarks/MythicalExodus.Performance/MythicalExodus.Performance.csproj --configuration Release -- --filter '*' --job Short
 ```
 
 BenchmarkDotNet reports elapsed time, throughput-derived measurements and managed allocations. Results are hardware/runtime dependent; compare runs on the same runner class and .NET version. The CI workflow retains raw BenchmarkDotNet reports as an artifact.
