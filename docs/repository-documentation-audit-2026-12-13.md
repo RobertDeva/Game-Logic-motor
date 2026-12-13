@@ -85,3 +85,20 @@ En cada PR que cambie una capacidad del runtime:
 6. Registrar por separado límites conocidos y pruebas realmente ejecutadas.
 
 La documentación debe describir el estado comprobable de `main`, no el estado de una rama de trabajo ni un plan futuro.
+
+
+## 7. Addendum — integración de entradas de combate (PR #44 y #45)
+
+**Referencia posterior:** `main` — `9ad5409f286ed9dc01b5c99034ab812bd6b60fb8`.
+
+Después de la auditoría documental inicial se completó la Fase 1 de enrutamiento lógico de entradas:
+
+- `CombatActionInputRouter` conecta `CombatActionRequest` y comandos normalizados al scheduler del encuentro.
+- El router procesa fotogramas de la única entrada `Block`, evita solicitudes activas/pendientes duplicadas y conserva el intent por fotograma.
+- `ScheduledCombatImpactRequest` puede transportar el intent defensivo del defensor.
+- `HeadlessCombatRuntime` comprueba si la acción Block del defensor está en fase `Active`, combina esa fase con el estado mantenido y la activación perfecta, y pasa la respuesta seleccionada al único `CombatImpactResolutionCoordinator`.
+- La compatibilidad entre Dodge, Jump y Run y las acciones concurrentes se evalúa simétricamente, sin depender del orden de solicitud.
+- Se añadieron pruebas headless para enrutamiento, concurrencia en ambos órdenes, bloqueo normal, liberación antes del impacto y activación de bloqueo perfecto.
+- Las PR #44 y #45 y la ejecución de CI posterior a la integración terminaron correctamente.
+
+La Fase 1 no añade lectura de dispositivos físicos ni bindings del cliente. Tampoco implementa movimiento, geometría, detección de contacto ni un combate integral. Los impactos programados continúan requiriendo un candidato de contacto validado por una capa espacial futura.
