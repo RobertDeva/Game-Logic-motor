@@ -1,42 +1,59 @@
-# Geometría autoritativa de combate — fase 3 (fundación)
+# Geometría autoritativa de combate — fase 3
 
-**Estado:** fundación geométrica propuesta para integración; no equivale todavía a combate espacial completo.
+**Estado:** perfiles locales, transformación espacial y generación determinista de candidatos geométricos implementados. La aplicación del daño continúa separada y pasa por el scheduler y el coordinador central de impactos.
 
-## Objetivo
+## Primitivas geométricas
 
-Proporcionar primitivas y consultas deterministas para comprobar intersecciones y contactos geométricos desde la lógica C#. El resultado no depende de motores físicos, animaciones, reloj de pared ni coma flotante binaria.
+- Esfera y cápsula en coordenadas de mundo.
+- Intersecciones esfera-esfera, esfera-cápsula y cápsula-cápsula.
+- Contacto tangencial incluido.
+- Barrido lineal de esfera representado por cápsula.
+- Aritmética decimal; sin motor físico ni coma flotante binaria.
 
-## Primitivas
+## Perfiles configurables
 
-- **Esfera:** centro y radio.
-- **Cápsula:** segmento entre dos extremos y radio. Un segmento de longitud cero es válido y equivale geométricamente a una esfera.
+CombatCollisionProfile agrupa una colección inmutable de formas locales explícitas:
 
-Las dimensiones deben proceder de contenido explícito. No se asignan tamaños por defecto a combatientes, armas o técnicas.
+- CombatLocalSphere: centro y radio.
+- CombatLocalCapsule: extremos del segmento y radio.
 
-## Consultas
+Los perfiles aceptan colecciones vacías, que deshabilitan la detección para ese perfil. No existen tamaños, formas, offsets ni alcances predeterminados. El contenido debe declarar tanto geometría ofensiva como geometría corporal del objetivo.
 
-`CombatGeometryQuery.Intersects` soporta esfera-esfera, esfera-cápsula y cápsula-cápsula. El contacto tangencial cuenta como intersección. Las distancias se comparan al cuadrado para evitar raíces cuadradas.
+## Transformación local a mundo
 
-`SweptSphereIntersects` representa el volumen barrido por una esfera que se desplaza linealmente como una cápsula entre las posiciones inicial y final. Esto detecta contacto intermedio que una consulta puntual al final del tick podría omitir.
+Los puntos locales se transforman con la posición y orientación planar autoritativas del combatiente:
 
-Todos los cálculos usan `decimal`. Las entradas geométricas están en coordenadas de mundo; la transformación de perfiles locales, la rotación de hitboxes y la composición de formas todavía no están definidas.
+- X local positivo sigue el vector Right.
+- Z local positivo sigue el vector Forward.
+- Y local conserva la vertical.
+- El origen local se traslada a CombatantSpatialState.Position.
+
+La transformación es determinista y usa decimal; no requiere ángulos ni trigonometría.
+
+## Generación de contactos
+
+CombatGeometryContactDetector.FindContacts recibe la instantánea de una acción, perfiles y estados espaciales. Solo produce candidatos cuando:
+
+1. La acción pertenece al atacante indicado.
+2. La acción es ofensiva o un arte de combate.
+3. La hitbox está en su ventana activa.
+4. Los perfiles contienen formas explícitas.
+5. Al menos una pareja de formas intersecta.
+
+Cada candidato identifica atacante, defensor, instancia de acción e índices de las formas que hicieron contacto. El orden es estable: índice de forma ofensiva y después índice de forma corporal.
+
+Un candidato geométrico no aplica daño. Debe convertirse en la solicitud programada correspondiente, que vuelve a validar propietario, categoría y ventana temporal antes de llegar al coordinador central de impactos. La detección debe ejecutarse con los estados espaciales del tick que se pretende resolver; no se deben reutilizar candidatos de ticks anteriores.
 
 ## Límites deliberados
 
-- No hay dimensiones predeterminadas de cuerpo, armas, escudos ni hitboxes.
-- No hay perfil de colisión de combatiente registrado automáticamente.
-- No hay barrido de cápsulas móviles ni resolución de penetración.
-- No hay broad-phase espacial, particionado, obstáculos, suelo ni navegación.
-- No se conecta aún una intersección a `ScheduledCombatImpactRequest`: la geometría debe producir candidatos que luego pasen las validaciones de acción y el coordinador de impactos existentes.
-- No se implementan todavía Dodge/Jump espacial ni COMBAT-006.
-- No se altera COMBAT-002, defensa, ventanas temporales ni cancelaciones.
+- No se inventan dimensiones para cuerpos, armas, escudos ni técnicas.
+- No se asignan perfiles automáticamente a entidades.
+- No hay barrido de cápsulas móviles ni interpolación de rotación.
+- No hay obstáculos, suelo, navegación, resolución de penetración ni broad-phase.
+- No se implementan Dodge/Jump espacial ni COMBAT-006.
+- No se cambia COMBAT-002, la defensa, las ventanas temporales, las cancelaciones ni el coordinador de impactos.
+- La geometría no sustituye las validaciones de acción ni aplica daño por sí misma.
 
-## Próxima integración necesaria
+## Contrato para contenido y adaptadores
 
-1. Definir perfiles geométricos explícitos para cuerpos y formas ofensivas.
-2. Definir cómo se transforman perfiles locales con posición y orientación.
-3. Definir reglas de barrido para cada tipo de movimiento/ataque, incluidos cambios de orientación.
-4. Conectar los candidatos geométricos con el validador de acciones y el coordinador central de impactos.
-5. Añadir geometría de obstáculos y reglas de desplazamiento antes de habilitar colisiones de movimiento.
-
-No se debe inventar ningún parámetro para completar esos pasos.
+El contenido proporciona perfiles ofensivos y corporales. El adaptador obtiene la instantánea de acción activa y los estados espaciales autoritativos del mismo tick, llama al detector y utiliza los candidatos para preparar las solicitudes programadas. La resolución final sigue perteneciendo al runtime headless y al coordinador de impactos.
