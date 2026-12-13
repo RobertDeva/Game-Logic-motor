@@ -4,9 +4,8 @@
 
 ## Datos incorporados al dominio
 
-El catálogo JSON ahora carga un `WeaponGeometryDefinition` inmutable con unidades y las dimensiones necesarias para construir colisión: longitud total, hoja, empuñadura, ancho de guarda y radios de hoja, punta, guarda y pomo.
+El catálogo JSON carga un `WeaponGeometryDefinition` inmutable con unidades y las dimensiones necesarias para construir colisión:
 
-Valores cargados:
 - Longitud total: 1,25 m.
 - Hoja: 0,95 m.
 - Empuñadura: 0,25 m.
@@ -16,40 +15,38 @@ Valores cargados:
 - Radio de guarda: 0,025 m.
 - Radio de pomo: 0,035 m.
 
-## Convención del marco local del arma
+## Convención local
 
-- Origen: centro de la guarda.
-- +X: derecha del arma.
-- +Y: arriba.
-- +Z: hacia la punta.
-- La empuñadura se extiende desde el origen hacia -Z.
+El origen de `CombatWeaponPose` es relativo al marco vertical del combatiente. Sus ejes son una base ortonormal dextrógira; +X derecha, +Y arriba, +Z delante. La geometría del arma usa un marco propio: origen en el centro de la guarda, hoja hacia +Z y empuñadura hacia -Z.
 
-La convención del marco local no es una pose del personaje. La pose de arma se entrega de forma explícita mediante `CombatWeaponPose`, con origen y tres ejes ortonormales dextrógiros. No se deriva de `CombatFacing`, ni se reconstruye con trigonometría.
+La transformación a mundo aplica primero la orientación tridimensional local del arma y después la posición/orientación planar autoritativa del portador. No se deriva la pose de la guardia ni de la animación gráfica.
 
 ## Partes de colisión
 
-1. **blade:** cápsula desde el centro de guarda hasta la punta, con radio de barrido 0,018 m.
+1. **blade:** cápsula desde el centro de guarda hasta la punta, radio 0,018 m.
 2. **point:** esfera en el extremo de la hoja, radio 0,025 m.
 3. **guard:** cápsula transversal de 0,12 m, radio 0,025 m.
 4. **pommel:** esfera a 0,25 m detrás del origen, radio 0,035 m.
 
-La empuñadura no tiene volumen de colisión porque el documento no define su radio. No se inventa uno. La longitud total se conserva como dato de referencia, pero no se usa para extender ninguna forma más allá de los puntos expresamente definidos.
+La empuñadura no tiene volumen de colisión porque el documento no define su radio. No se inventa uno. La longitud total se conserva como dato de referencia.
 
-## Detección
+## Pose temporal exacta
 
-`CombatWeaponGeometryContactDetector` compara cada parte nombrada del arma con las formas corporales del objetivo. Solo produce candidatos si la acción ofensiva tiene una hitbox activa y existe intersección real. Los resultados conservan el identificador de parte y el índice de forma objetivo, en orden determinista.
+`CombatWeaponPoseTrack` contiene muestras discretas, explícitas y ordenadas por tick transcurrido, vinculadas a un `ActionId`. Solo se acepta una muestra exacta: no hay interpolación, extrapolación ni pose por defecto. Los ticks sin muestra no generan contacto.
 
-## Límite crítico: pose temporal
+`AdvanceAndProcessWeaponGeometryScheduled` avanza primero reloj, movimiento raíz y scheduler; valida la identidad de acción; busca la pose del tick resultante; la transforma con el estado espacial actual del portador; y detecta el contacto antes de invocar el coordinador central. Una muestra ausente o una geometría sin intersección hace fallar la solicitud de forma cerrada. La defensa opcional sigue pasando por el mismo resolvedor de Bloqueo.
 
-El arte de espada larga registra duración, desplazamiento de raíz, ventanas activas y sectores objetivo, pero no una trayectoria tridimensional de la hoja/punta/guarda/pomo por tick. Por tanto, `CombatWeaponPose` debe proceder de una fuente autoritativa externa que proporcione la pose real en el tick evaluado. El detector no inventa el arco de Oberhau, Unterhau, Zwerchhau, estocadas ni ninguna otra técnica.
+## Límite de datos de movimiento
 
-Esta entrega no conecta una pose estática suministrada por el cliente con el runtime de impactos. La integración segura requiere primero un perfil de pose/transformación temporal autoritativo para cada movimiento; solo entonces puede el runtime obtener la pose del tick y resolver contactos sin aceptar poses obsoletas o arbitrarias.
+El arte v3.0 registra duración, desplazamiento de raíz, ventanas activas y sectores objetivo para los 32 movimientos, pero no una trayectoria tridimensional de hoja/punta/guarda/pomo por tick. Por ello, esta implementación proporciona el formato, la validación, la transformación y el recorrido de runtime, pero no inventa muestras para Oberhau, Unterhau, Zornhau, Krumphau, Zwerchhau, Schielhau, Scheitelhau, estocadas ni técnicas originales.
+
+Hasta que se autoricen trayectorias exactas, el contenido no puede producir impactos con esta ruta de espada. Es preferible fallar cerrado a simular una trayectoria no documentada.
 
 ## No incluido
 
 - Radio o forma de la empuñadura.
-- Trayectorias por tick de las 32 técnicas.
-- Interpolación angular o swept capsules de la hoja.
+- Keyframes tridimensionales para los 32 movimientos.
+- Interpolación angular, barrido de cápsulas móviles o subpasos de hoja.
 - Clasificación de corte por filo, ángulo o velocidad.
 - Colisiones de entorno, obstáculos o contacto arma-contra-arma.
 - Cambio alguno a daño, postura, bloqueo o COMBAT-002.

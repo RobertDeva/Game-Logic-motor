@@ -231,7 +231,7 @@ public sealed class HeadlessCombatRuntime
     public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcess(
         SimulationDuration elapsed,
         IReadOnlyList<CombatImpactResolutionRequest> impactRequests) =>
-        AdvanceAndProcessCore(elapsed, impactRequests, scheduledActionInstanceIds: null, defenderBlockIntents: null, geometryRequests: null);
+        AdvanceAndProcessCore(elapsed, impactRequests, scheduledActionInstanceIds: null, defenderBlockIntents: null, geometryRequests: null, weaponGeometryRequests: null);
 
     /// <summary>
     /// Resolves impacts associated with an active offensive action whose authored
@@ -256,7 +256,8 @@ public sealed class HeadlessCombatRuntime
             scheduled.Select(request => request.ImpactRequest).ToArray(),
             scheduled.Select(request => request.ActionInstanceId).ToArray(),
             scheduled.Select(request => request.DefenderBlockIntent).ToArray(),
-            geometryRequests: null);
+            geometryRequests: null,
+            weaponGeometryRequests: null);
     }
 
     /// <summary>
@@ -281,7 +282,34 @@ public sealed class HeadlessCombatRuntime
             scheduled.Select(request => request.ImpactRequest).ToArray(),
             scheduled.Select(request => request.ActionInstanceId).ToArray(),
             scheduled.Select(request => request.DefenderBlockIntent).ToArray(),
-            scheduled);
+            scheduled,
+            weaponGeometryRequests: null);
+    }
+
+    /// <summary>
+    /// Resolves an impact using an exact-tick authored weapon pose track.
+    /// The pose is looked up after the runtime advances its clock, spatial state,
+    /// and action scheduler; missing samples fail closed without interpolating.
+    /// </summary>
+    public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcessWeaponGeometryScheduled(
+        SimulationDuration elapsed,
+        IReadOnlyList<ScheduledCombatWeaponImpactRequest> weaponImpactRequests)
+    {
+        ArgumentNullException.ThrowIfNull(weaponImpactRequests);
+        var scheduled = weaponImpactRequests.ToArray();
+        if (scheduled.Any(request => request is null))
+        {
+            return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
+                new GameError("combat.runtime.null_weapon_geometry_impact", "A weapon geometry impact batch cannot contain null requests."));
+        }
+
+        return AdvanceAndProcessCore(
+            elapsed,
+            scheduled.Select(request => request.ImpactRequest).ToArray(),
+            scheduled.Select(request => request.ActionInstanceId).ToArray(),
+            scheduled.Select(request => request.DefenderBlockIntent).ToArray(),
+            geometryRequests: null,
+            weaponGeometryRequests: scheduled);
     }
 
     private Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcessCore(
@@ -289,7 +317,8 @@ public sealed class HeadlessCombatRuntime
         IReadOnlyList<CombatImpactResolutionRequest> impactRequests,
         IReadOnlyList<long>? scheduledActionInstanceIds,
         IReadOnlyList<CombatBlockInputIntent?>? defenderBlockIntents,
-        IReadOnlyList<ScheduledCombatGeometryImpactRequest>? geometryRequests)
+        IReadOnlyList<ScheduledCombatGeometryImpactRequest>? geometryRequests,
+        IReadOnlyList<ScheduledCombatWeaponImpactRequest>? weaponGeometryRequests)
     {
         if (elapsed.Ticks <= 0)
         {
@@ -408,6 +437,44 @@ public sealed class HeadlessCombatRuntime
                                 new GameError(
                                     "combat.runtime.no_geometric_contact",
                                     "The authored attack and defender profiles do not intersect at the impact tick."));
+                        }
+                    }
+
+                    if (weaponGeometryRequests is not null)
+                    {
+                        var weaponRequest = weaponGeometryRequests[index];
+                        if (weaponRequest.ActionInstanceId != action.ActionInstanceId ||
+                            weaponRequest.ImpactRequest.Attacker.EntityId != action.CombatantId ||
+                            weaponRequest.PoseTrack.ActionId != action.Execution.Definition.ActionId)
+                        {
+                            return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                new GameError(
+                                    "combat.runtime.weapon_pose_track_identity_mismatch",
+                                    "The weapon request, pose track, and scheduled action must share the same attacker and action identity."));
+                        }
+
+                        if (!weaponRequest.PoseTrack.TryGetPose(action.Execution.ElapsedTicks, out var weaponPose) ||
+                            weaponPose is null)
+                        {
+                            return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                new GameError(
+                                    "combat.runtime.weapon_pose_not_authored_for_tick",
+                                    "No exact authored weapon pose exists for the action's current logical tick."));
+                        }
+
+                        var contacts = CombatWeaponGeometryContactDetector.FindContacts(
+                            action,
+                            weaponRequest.WeaponProfile,
+                            weaponPose,
+                            _spatialSimulation.GetState(request.Attacker.EntityId),
+                            weaponRequest.DefenderProfile,
+                            _spatialSimulation.GetState(request.Defender.EntityId));
+                        if (contacts.Count == 0)
+                        {
+                            return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                new GameError(
+                                    "combat.runtime.no_weapon_geometric_contact",
+                                    "No authored weapon component intersects the defender at the impact tick."));
                         }
                     }
                 }

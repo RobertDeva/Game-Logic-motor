@@ -3,7 +3,10 @@ using MythicalExodus.Domain.Combat.WeaponArts;
 
 namespace MythicalExodus.Application.Combat;
 
-/// <summary>Explicit right-handed orthonormal 3D weapon pose; no animation is inferred.</summary>
+/// <summary>
+/// Weapon pose relative to the wielder's upright local frame.
+/// Axes form a right-handed orthonormal basis; no animation is inferred.
+/// </summary>
 public sealed record CombatWeaponPose
 {
     private const decimal Tolerance = 0.0001m;
@@ -30,6 +33,26 @@ public sealed record CombatWeaponPose
 
     public CombatVector3 TransformPoint(CombatVector3 localPoint) =>
         Origin + (Right * localPoint.X) + (Up * localPoint.Y) + (Forward * localPoint.Z);
+
+    /// <summary>Transforms this wielder-local pose into world space using the authoritative actor snapshot.</summary>
+    public CombatWeaponPose ToWorldPose(CombatantSpatialState wielder)
+    {
+        ArgumentNullException.ThrowIfNull(wielder);
+        return new CombatWeaponPose(
+            TransformActorLocalPoint(Origin, wielder),
+            TransformActorLocalDirection(Right, wielder),
+            TransformActorLocalDirection(Up, wielder),
+            TransformActorLocalDirection(Forward, wielder));
+    }
+
+    private static CombatVector3 TransformActorLocalPoint(CombatVector3 local, CombatantSpatialState actor) =>
+        actor.Position + TransformActorLocalDirection(local, actor);
+
+    private static CombatVector3 TransformActorLocalDirection(CombatVector3 local, CombatantSpatialState actor) =>
+        new(
+            (actor.Facing.RightX * local.X) + (actor.Facing.ForwardX * local.Z),
+            local.Y,
+            (actor.Facing.RightZ * local.X) + (actor.Facing.ForwardZ * local.Z));
 
     private static bool IsUnit(CombatVector3 value) => Math.Abs(Dot(value, value) - 1m) <= Tolerance;
     private static decimal Dot(CombatVector3 a, CombatVector3 b) =>
@@ -72,10 +95,7 @@ public sealed class CombatWeaponCollisionProfile
 
     public IReadOnlyList<CombatWeaponCollisionPart> Parts { get; }
 
-    /// <summary>
-    /// Local origin is the guard center; blade extends +Z and grip extends -Z.
-    /// Grip body is omitted because no grip collision radius is authored.
-    /// </summary>
+    /// <summary>Local origin is guard center; blade extends +Z and grip extends -Z.</summary>
     public static CombatWeaponCollisionProfile FromGeometry(WeaponGeometryDefinition geometry)
     {
         ArgumentNullException.ThrowIfNull(geometry);
@@ -93,18 +113,22 @@ public sealed class CombatWeaponCollisionProfile
         ]);
     }
 
-    public IReadOnlyList<ICombatCollisionShape> ToWorldShapes(CombatWeaponPose pose)
+    public IReadOnlyList<ICombatCollisionShape> ToWorldShapes(
+        CombatWeaponPose wielderLocalPose,
+        CombatantSpatialState wielder)
     {
-        ArgumentNullException.ThrowIfNull(pose);
-        return Array.AsReadOnly(_parts.Select(part => Transform(part.Shape, pose)).ToArray());
+        ArgumentNullException.ThrowIfNull(wielderLocalPose);
+        ArgumentNullException.ThrowIfNull(wielder);
+        var worldPose = wielderLocalPose.ToWorldPose(wielder);
+        return Array.AsReadOnly(_parts.Select(part => Transform(part.Shape, worldPose)).ToArray());
     }
 
-    private static ICombatCollisionShape Transform(ICombatLocalCollisionShape shape, CombatWeaponPose pose) =>
+    private static ICombatCollisionShape Transform(ICombatLocalCollisionShape shape, CombatWeaponPose worldPose) =>
         shape switch
         {
-            CombatLocalSphere sphere => new CombatSphere(pose.TransformPoint(sphere.Center), sphere.Radius),
+            CombatLocalSphere sphere => new CombatSphere(worldPose.TransformPoint(sphere.Center), sphere.Radius),
             CombatLocalCapsule capsule => new CombatCapsule(
-                pose.TransformPoint(capsule.Start), pose.TransformPoint(capsule.End), capsule.Radius),
+                worldPose.TransformPoint(capsule.Start), worldPose.TransformPoint(capsule.End), capsule.Radius),
             _ => throw new ArgumentException("Unsupported weapon collision shape.", nameof(shape))
         };
 }
