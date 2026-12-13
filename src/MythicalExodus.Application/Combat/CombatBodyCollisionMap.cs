@@ -208,4 +208,110 @@ public static class CombatNamedBodyContactDetector
         }
         return Array.AsReadOnly(contacts.ToArray());
     }
+    /// <summary>
+    /// Finds named contacts across one logical tick using exact authored endpoint
+    /// poses and deterministic linear substeps. Rotation is not inferred between
+    /// samples; only the authored endpoint geometry is swept.
+    /// </summary>
+    public static IReadOnlyList<CombatNamedBodyContact> FindSweptContacts(
+        CombatScheduledActionSnapshot action,
+        CombatWeaponCollisionProfile weaponProfile,
+        CombatWeaponPose previousWeaponPose,
+        CombatWeaponPose currentWeaponPose,
+        CombatantSpatialState previousAttackerState,
+        CombatantSpatialState currentAttackerState,
+        CombatBodyCollisionMap defenderMap,
+        CombatantSpatialState previousDefenderState,
+        CombatantSpatialState currentDefenderState)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(weaponProfile);
+        ArgumentNullException.ThrowIfNull(previousWeaponPose);
+        ArgumentNullException.ThrowIfNull(currentWeaponPose);
+        ArgumentNullException.ThrowIfNull(previousAttackerState);
+        ArgumentNullException.ThrowIfNull(currentAttackerState);
+        ArgumentNullException.ThrowIfNull(defenderMap);
+        ArgumentNullException.ThrowIfNull(previousDefenderState);
+        ArgumentNullException.ThrowIfNull(currentDefenderState);
+        if (action.CombatantId != previousAttackerState.CombatantId ||
+            action.CombatantId != currentAttackerState.CombatantId)
+            throw new ArgumentException("Action owner and attacker snapshots must match.", nameof(currentAttackerState));
+        if (action.CombatantId == currentDefenderState.CombatantId ||
+            currentDefenderState.CombatantId != previousDefenderState.CombatantId)
+            throw new ArgumentException("Defender snapshots must identify a distinct combatant.", nameof(currentDefenderState));
+        if (!action.Execution.IsHitboxActive)
+            return Array.Empty<CombatNamedBodyContact>();
+
+        var previousWeapons = weaponProfile.ToWorldShapes(previousWeaponPose, previousAttackerState);
+        var currentWeapons = weaponProfile.ToWorldShapes(currentWeaponPose, currentAttackerState);
+        var previousZones = defenderMap.ToWorldZones(previousDefenderState);
+        var currentZones = defenderMap.ToWorldZones(currentDefenderState);
+        if (previousWeapons.Count != currentWeapons.Count || previousZones.Count != currentZones.Count ||
+            previousZones.Where((zone, index) => zone.Id != currentZones[index].Id).Any())
+            throw new InvalidOperationException("Weapon and body-zone topology cannot change during a logical tick.");
+
+        var maximumDisplacementSquared = 0m;
+        for (var index = 0; index < previousWeapons.Count; index++)
+            maximumDisplacementSquared = Math.Max(maximumDisplacementSquared,
+                EndpointDisplacementSquared(previousWeapons[index], currentWeapons[index]));
+        var thresholdSquared = weaponProfile.SubstepThresholdMeters * weaponProfile.SubstepThresholdMeters;
+        var substeps = maximumDisplacementSquared > thresholdSquared ? weaponProfile.SubstepsPerTick : 1;
+
+        var contacts = new List<CombatNamedBodyContact>();
+        for (var weaponIndex = 0; weaponIndex < previousWeapons.Count; weaponIndex++)
+        for (var zoneIndex = 0; zoneIndex < previousZones.Count; zoneIndex++)
+        {
+            for (var step = 0; step <= substeps; step++)
+            {
+                var amount = (decimal)step / substeps;
+                var weaponAtStep = InterpolateShape(previousWeapons[weaponIndex], currentWeapons[weaponIndex], amount);
+                var zoneAtStep = InterpolateShape(previousZones[zoneIndex].Shape, currentZones[zoneIndex].Shape, amount);
+                if (!CombatGeometryQuery.Intersects(weaponAtStep, zoneAtStep))
+                    continue;
+                contacts.Add(new CombatNamedBodyContact(
+                    action.CombatantId,
+                    currentDefenderState.CombatantId,
+                    action.ActionInstanceId,
+                    weaponProfile.Parts[weaponIndex].Id,
+                    currentZones[zoneIndex].Id,
+                    CombatContactManifoldCalculator.Calculate(weaponAtStep, zoneAtStep)));
+                break;
+            }
+        }
+        return Array.AsReadOnly(contacts.ToArray());
+    }
+
+    private static decimal EndpointDisplacementSquared(ICombatCollisionShape previous, ICombatCollisionShape current)
+    {
+        return (previous, current) switch
+        {
+            (CombatSphere a, CombatSphere b) => DistanceSquared(a.Center, b.Center),
+            (CombatCapsule a, CombatCapsule b) => Math.Max(
+                DistanceSquared(a.Start, b.Start), DistanceSquared(a.End, b.End)),
+            _ => throw new InvalidOperationException("Collision shape type cannot change during a tick.")
+        };
+    }
+
+    private static ICombatCollisionShape InterpolateShape(
+        ICombatCollisionShape previous, ICombatCollisionShape current, decimal amount)
+    {
+        return (previous, current) switch
+        {
+            (CombatSphere a, CombatSphere b) =>
+                new CombatSphere(Lerp(a.Center, b.Center, amount), a.Radius),
+            (CombatCapsule a, CombatCapsule b) =>
+                new CombatCapsule(Lerp(a.Start, b.Start, amount), Lerp(a.End, b.End, amount), a.Radius),
+            _ => throw new InvalidOperationException("Collision shape type cannot change during a tick.")
+        };
+    }
+
+    private static CombatVector3 Lerp(CombatVector3 from, CombatVector3 to, decimal amount) =>
+        from + ((to - from) * amount);
+
+    private static decimal DistanceSquared(CombatVector3 first, CombatVector3 second)
+    {
+        var delta = first - second;
+        return (delta.X * delta.X) + (delta.Y * delta.Y) + (delta.Z * delta.Z);
+    }
+
 }
