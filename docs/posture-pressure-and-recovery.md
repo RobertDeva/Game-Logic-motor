@@ -1,6 +1,6 @@
 # Presión y recuperación de Postura — Mythical Exodus
 
-**Estado:** el flujo de impactos está integrado en `CombatImpactResolutionCoordinator`. `HeadlessCombatRuntime` compone el reloj, el almacén JSON, los consumidores y los coordinadores temporales. El almacén conserva el checkpoint global y la participación activa/inactiva de combatientes. Falta la integración con el scheduler real, la validación con contenido de juego y la calibración amplia.  
+**Estado:** el flujo de impactos está integrado en `CombatImpactResolutionCoordinator`. `HeadlessCombatRuntime` compone el reloj, el almacén JSON, los consumidores, los coordinadores temporales y el scheduler de acciones. El runtime valida impactos programados contra ventanas activas de hitbox, pero todavía no detecta contacto geométrico. La conexión de entradas, la simulación espacial, la validación con contenido de juego y la calibración amplia siguen pendientes.  
 **Documento de integración:** [Sistema integrado de defensa, presión y recuperación de Postura](integrated-defense-posture-system.md).
 
 ## 1. Autoridad del cálculo de presión
