@@ -210,9 +210,42 @@ public sealed class HeadlessCombatRuntime
     /// participant state before resolution, then performs one temporal pass. Every
     /// participant must already be registered and active in this encounter.
     /// </summary>
+    /// <summary>
+    /// Low-level impact path for tests and callers that already own hit validation.
+    /// Gameplay attacks should use AdvanceAndProcessScheduled to enforce action windows.
+    /// </summary>
     public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcess(
         SimulationDuration elapsed,
-        IReadOnlyList<CombatImpactResolutionRequest> impactRequests)
+        IReadOnlyList<CombatImpactResolutionRequest> impactRequests) =>
+        AdvanceAndProcessCore(elapsed, impactRequests, scheduledActionInstanceIds: null);
+
+    /// <summary>
+    /// Resolves only impacts associated with an active offensive action whose authored
+    /// hitbox window contains the resulting logical tick. Contact geometry remains an
+    /// upstream responsibility; this method validates temporal eligibility.
+    /// </summary>
+    public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcessScheduled(
+        SimulationDuration elapsed,
+        IReadOnlyList<ScheduledCombatImpactRequest> scheduledImpactRequests)
+    {
+        ArgumentNullException.ThrowIfNull(scheduledImpactRequests);
+        var scheduled = scheduledImpactRequests.ToArray();
+        if (scheduled.Any(request => request is null))
+        {
+            return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
+                new GameError("combat.runtime.null_scheduled_impact", "A scheduled impact batch cannot contain null requests."));
+        }
+
+        return AdvanceAndProcessCore(
+            elapsed,
+            scheduled.Select(request => request.ImpactRequest).ToArray(),
+            scheduled.Select(request => request.ActionInstanceId).ToArray());
+    }
+
+    private Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcessCore(
+        SimulationDuration elapsed,
+        IReadOnlyList<CombatImpactResolutionRequest> impactRequests,
+        IReadOnlyList<long>? scheduledActionInstanceIds)
     {
         if (elapsed.Ticks <= 0)
         {
@@ -251,8 +284,58 @@ public sealed class HeadlessCombatRuntime
         return _stepCoordinator.ProcessCurrentInstant(() =>
         {
             var resolved = new List<CombatImpactResolutionResult>(requests.Length);
-            foreach (var request in requests)
+            for (var index = 0; index < requests.Length; index++)
             {
+                var request = requests[index];
+                if (scheduledActionInstanceIds is not null)
+                {
+                    if (!_actionScheduler.IsRegistered(request.Attacker.EntityId) ||
+                        _actionScheduler.GetCombatantRole(request.Attacker.EntityId) != request.Attacker.Role)
+                    {
+                        return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                            new GameError(
+                                "combat.runtime.scheduled_attacker_not_registered",
+                                "The scheduled attack owner must be registered with the same authoritative combatant role."));
+                    }
+
+                    var action = _actionScheduler.GetActiveActions(request.Attacker.EntityId)
+                        .FirstOrDefault(candidate => candidate.ActionInstanceId == scheduledActionInstanceIds[index]);
+                    if (action is null)
+                    {
+                        return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                            new GameError(
+                                "combat.runtime.scheduled_action_not_active",
+                                "The impact does not reference an action currently executing for its attacker."));
+                    }
+
+                    var categoryMatches = action.Kind switch
+                    {
+                        CombatScheduledActionKind.Offensive when request.Attacker.Role == CombatantRole.Player =>
+                            request.ActionCategory == CombatActionCategory.PlayerNormalAttack,
+                        CombatScheduledActionKind.Offensive when request.Attacker.Role == CombatantRole.Enemy =>
+                            request.ActionCategory == CombatActionCategory.EnemyAttack,
+                        CombatScheduledActionKind.CombatArt when request.Attacker.Role == CombatantRole.Player =>
+                            request.ActionCategory == CombatActionCategory.PlayerCombatArt,
+                        _ => false
+                    };
+
+                    if (!categoryMatches)
+                    {
+                        return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                            new GameError(
+                                "combat.runtime.scheduled_action_category_mismatch",
+                                "The scheduled action kind and impact action category do not match."));
+                    }
+
+                    if (!action.Execution.IsHitboxActive)
+                    {
+                        return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                            new GameError(
+                                "combat.runtime.impact_outside_active_window",
+                                "An impact can resolve only while its scheduled action has an active hitbox window."));
+                    }
+                }
+
                 var currentRequest = request.WithCombatants(
                     RefreshContext(request.Attacker),
                     RefreshContext(request.Defender));
