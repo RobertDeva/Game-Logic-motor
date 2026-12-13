@@ -1,4 +1,5 @@
 using MythicalExodus.Domain.Actions;
+using MythicalExodus.Domain.Combat;
 
 namespace MythicalExodus.Application.Combat;
 
@@ -6,14 +7,31 @@ namespace MythicalExodus.Application.Combat;
 public sealed record CombatWeaponPoseKeyframe
 {
     public CombatWeaponPoseKeyframe(int elapsedTick, CombatWeaponPose pose)
+        : this(elapsedTick, pose, null, null)
+    {
+    }
+
+    /// <summary>
+    /// Creates a pose sample with optional authored edge and point axes.
+    /// Null means that the asset did not author that orientation; no fallback is inferred.
+    /// </summary>
+    public CombatWeaponPoseKeyframe(
+        int elapsedTick,
+        CombatWeaponPose pose,
+        CombatVector3? edgeDirection,
+        CombatVector3? pointAxis)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(elapsedTick);
         ElapsedTick = elapsedTick;
         Pose = pose ?? throw new ArgumentNullException(nameof(pose));
+        EdgeDirection = edgeDirection;
+        PointAxis = pointAxis;
     }
 
     public int ElapsedTick { get; }
     public CombatWeaponPose Pose { get; }
+    public CombatVector3? EdgeDirection { get; }
+    public CombatVector3? PointAxis { get; }
 }
 
 /// <summary>
@@ -69,6 +87,31 @@ public sealed class CombatWeaponPoseTrack
         }
 
         pose = null;
+        return false;
+    }
+
+    public bool TryGetKeyframe(int elapsedTick, out CombatWeaponPoseKeyframe? keyframe)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(elapsedTick);
+        var low = 0;
+        var high = _keyframes.Length - 1;
+        while (low <= high)
+        {
+            var middle = low + ((high - low) / 2);
+            var candidate = _keyframes[middle];
+            if (candidate.ElapsedTick == elapsedTick)
+            {
+                keyframe = candidate;
+                return true;
+            }
+
+            if (candidate.ElapsedTick < elapsedTick)
+                low = middle + 1;
+            else
+                high = middle - 1;
+        }
+
+        keyframe = null;
         return false;
     }
 }
