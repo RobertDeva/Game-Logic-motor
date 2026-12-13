@@ -107,10 +107,10 @@ public static class CombatWeaponGeometryContactDetector
                 maximumPointDisplacementSquared,
                 MaximumEndpointDisplacementSquared(previousWeaponShapes[index], currentWeaponShapes[index]));
 
-        var thresholdSquared = weaponProfile.SubstepThresholdMeters * weaponProfile.SubstepThresholdMeters;
-        var substeps = maximumPointDisplacementSquared > thresholdSquared
-            ? weaponProfile.SubstepsPerTick
-            : 1;
+        var substeps = CalculateSubsteps(
+            maximumPointDisplacementSquared,
+            weaponProfile.SubstepThresholdMeters,
+            weaponProfile.SubstepsPerTick);
 
         var contacts = new List<CombatWeaponGeometryContactCandidate>();
         for (var weaponIndex = 0; weaponIndex < previousWeaponShapes.Count; weaponIndex++)
@@ -145,6 +145,25 @@ public static class CombatWeaponGeometryContactDetector
         }
 
         return Array.AsReadOnly(contacts.ToArray());
+    }
+
+    // The profile's authored count is a minimum; faster motion receives more
+    // samples so no endpoint advances farther than the configured threshold.
+    private static int CalculateSubsteps(decimal maximumDisplacementSquared, decimal threshold, int minimumSubsteps)
+    {
+        var thresholdSquared = threshold * threshold;
+        if (maximumDisplacementSquared <= thresholdSquared)
+            return 1;
+
+        var substeps = minimumSubsteps;
+        while (maximumDisplacementSquared > thresholdSquared * substeps * substeps)
+        {
+            if (substeps == 256)
+                throw new InvalidOperationException("Weapon sweep exceeds the supported per-tick subdivision limit.");
+            substeps++;
+        }
+
+        return substeps;
     }
 
     private static decimal MaximumEndpointDisplacementSquared(
