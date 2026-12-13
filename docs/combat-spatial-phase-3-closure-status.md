@@ -10,7 +10,7 @@
 | Geometría arma-cuerpo | Implementada | Perfiles explícitos de esfera/cápsula; detector actual y barrido entre snapshots. |
 | Geometría arma-arma | Implementada como detector de evidencia | Devuelve partes, manifold, cinemática, zonas de hoja y fracción temporal. No resuelve fuerzas ni interrupciones. |
 | Broad phase | Implementada | Sweep-and-prune determinista y filtrado conservador por forma antes de narrow phase. |
-| Submuestreo adaptativo por traslación | Implementado | Aumenta subdivisiones hasta 256 según desplazamiento y umbral espacial; exceder el límite falla explícitamente. |
+| Submuestreo adaptativo por traslación relativa | Implementado | El barrido arma-cuerpo considera el máximo desplazamiento de extremos tanto del arma como del defensor; arma-arma considera ambas armas. Hasta 256 subdivisiones; exceder el límite falla explícitamente. |
 | Velocidad de punto de contacto | Implementada para muestras anterior/actual | La velocidad relativa se calcula en los puntos de contacto transformados; no reconstruye la curva angular continua entre muestras. |
 | Calidad de corte/estocada | Validador implementado | Corte: ±65°, mínimo 2 m/s y multiplicador 0,65 por debajo de 3 m/s; estocada: ±18° y mínimo 1,5 m/s. |
 | Rearme de contacto | Implementado | Tracker independiente del ledger; separación superficial mínima normativa de 0,08 m. |
@@ -48,3 +48,7 @@ No se sintetizan keyframes desde desplazamiento raíz, sectores objetivo, nombre
 ## Decisión de alcance
 
 Esta rama puede corregir integración, validación, documentación y pruebas que no requieran inventar datos. No puede certificar trayectorias de animación que no existen en el repositorio ni decidir consecuencias de choque entre armas que aún no han sido aprobadas. Esos puntos se presentan como bloqueos explícitos, no como funcionalidades terminadas.
+
+## Addendum de corrección — 13 de diciembre de 2026
+
+El barrido arma-cuerpo ahora calcula el presupuesto de subdivisiones considerando también el movimiento del defensor. Antes, un arma inmóvil frente a un defensor que cruzara rápidamente su volumen podía evaluarse solo en los extremos del tick y perder el contacto intermedio. La prueba `Weapon_to_body_sweep_samples_fast_defender_motion_against_stationary_weapon` cubre ese caso y confirma que los extremos por separado no intersectan, mientras que el barrido sí detecta el contacto. El cambio conserva la aritmética decimal y el límite explícito de 256 subdivisiones.
