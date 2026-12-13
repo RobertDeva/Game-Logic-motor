@@ -897,6 +897,16 @@ public sealed class HeadlessCombatRuntimeTests
                 new CombatVector3(-1m, 0m, 0m),
                 new CombatVector3(0m, 1m, 0m),
                 new CombatVector3(0m, 0m, -1m));
+            var forwardWindupPose = new CombatWeaponPose(
+                new CombatVector3(0m, 0m, -0.3m),
+                new CombatVector3(1m, 0m, 0m),
+                new CombatVector3(0m, 1m, 0m),
+                new CombatVector3(0m, 0m, 1m));
+            var reverseWindupPose = new CombatWeaponPose(
+                new CombatVector3(0m, 0m, -0.3m),
+                new CombatVector3(-1m, 0m, 0m),
+                new CombatVector3(0m, 1m, 0m),
+                new CombatVector3(0m, 0m, -1m));
             var defenderProfile = new CombatCollisionProfile([]);
             var executionQuality = CombatWeaponExecutionQualityValidator.ValidateCut(
                 new CombatVector3(1m, 0m, 0m),
@@ -931,7 +941,7 @@ public sealed class HeadlessCombatRuntimeTests
                 perfectWindow: null,
                 blockTimeline: blockTimeline);
             var firstTrack = new CombatWeaponPoseTrack(firstAttackTimeline.ActionId, [
-                new CombatWeaponPoseKeyframe(1, forwardPose),
+                new CombatWeaponPoseKeyframe(1, forwardWindupPose),
                 new CombatWeaponPoseKeyframe(2, forwardPose)
             ]);
             var blockedAttack = runtime.AdvanceAndProcessWeaponGeometryScheduled(
@@ -972,7 +982,7 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.True(counterWindup.IsSuccess);
 
             var counterTrack = new CombatWeaponPoseTrack(counterTimeline.ActionId, [
-                new CombatWeaponPoseKeyframe(1, reversePose),
+                new CombatWeaponPoseKeyframe(1, reverseWindupPose),
                 new CombatWeaponPoseKeyframe(2, reversePose)
             ]);
             var landedCounter = runtime.AdvanceAndProcessWeaponGeometryScheduled(
