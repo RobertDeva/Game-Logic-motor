@@ -71,7 +71,9 @@ public sealed class HeadlessSpatialRuntimeTests
             var step = runtime.AdvanceAndProcessWeaponGeometryScheduled(
                 SimulationDuration.FromTicks(2),
                 [new ScheduledCombatWeaponImpactRequest(
-                    action.ActionInstanceId, impact, weapon, poseTrack, new CombatCollisionProfile([]))]);
+                    action.ActionInstanceId, impact, weapon, poseTrack, new CombatCollisionProfile([]),
+                    executionQuality: CombatWeaponExecutionQualityValidator.ValidateCut(
+                        new CombatVector3(1m, 0m, 0m), new CombatVector3(1m, 0m, 0m), 3m))]);
 
             Assert.True(step.IsSuccess);
             var resolved = Assert.Single(step.Value.ImpactBatch);
