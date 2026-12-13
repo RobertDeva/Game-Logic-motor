@@ -27,6 +27,7 @@ public sealed class HeadlessCombatRuntime
     private readonly CombatActionInputRouter _actionInputs;
     private readonly CombatSpatialSimulation _spatialSimulation;
     private readonly CombatWeaponImpactLedger _weaponImpactLedger = new();
+    private readonly Dictionary<EntityId, CombatBodyCollisionMap> _bodyCollisionMaps = [];
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly IPlayerCharacterRepository _playerCharacters;
     private readonly ISoulWalletRepository _soulWallets;
@@ -149,6 +150,10 @@ public sealed class HeadlessCombatRuntime
     {
         ArgumentNullException.ThrowIfNull(definition);
         _combatantRegistration.Register(definition);
+        if (definition.BodyCollisionMap is { } bodyCollisionMap)
+            _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
+        else
+            _bodyCollisionMaps.Remove(definition.EntityId);
         _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
         _spatialSimulation.Register(new CombatantSpatialState(
             definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
@@ -162,6 +167,10 @@ public sealed class HeadlessCombatRuntime
     {
         ArgumentNullException.ThrowIfNull(definition);
         _combatantRegistration.AttachRestored(definition);
+        if (definition.BodyCollisionMap is { } bodyCollisionMap)
+            _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
+        else
+            _bodyCollisionMaps.Remove(definition.EntityId);
         _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
         _spatialSimulation.Register(new CombatantSpatialState(
             definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
@@ -490,7 +499,10 @@ public sealed class HeadlessCombatRuntime
                         var previousDefenderState = _spatialSimulation.GetPreviousState(request.Defender.EntityId);
                         var currentDefenderState = _spatialSimulation.GetState(request.Defender.EntityId);
 
-                        if (weaponRequest.DefenderBodyMap is { } defenderBodyMap)
+                        var defenderBodyMap = weaponRequest.DefenderBodyMap;
+                        if (defenderBodyMap is null)
+                            _bodyCollisionMaps.TryGetValue(request.Defender.EntityId, out defenderBodyMap);
+                        if (defenderBodyMap is not null)
                         {
                             var namedContacts = CombatNamedBodyContactDetector.FindSweptContacts(
                                 action,
