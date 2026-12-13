@@ -1,6 +1,6 @@
 # Integración temporal del combate — Mythical Exodus
 
-**Estado:** host headless, persistencia temporal, resolución de impactos, outbox y registro autoritativo de combatientes implementados. El scheduler de acciones, el ciclo completo del mundo y la máquina de estados de acciones siguen pendientes.
+**Estado:** host headless, persistencia temporal, resolución de impactos, outbox, registro autoritativo de combatientes y scheduler de acciones implementados. La ruta programada valida las ventanas activas de hitbox. La geometría física, la conexión de entradas al scheduler y el ciclo completo del mundo siguen pendientes.
 
 ## 1. Composición real del host
 
@@ -10,13 +10,13 @@ El llamador suministra una frecuencia positiva de ticks por segundo. El runtime 
 
 ## 2. Checkpoint y restauración del tiempo
 
-El documento JSON usa esquema 5 e incluye CurrentTick y TicksPerSecond globales además del último tick procesado de cada combatiente.
+El documento JSON compartido activo usa esquema v8. Incluye el checkpoint global `CurrentTick` y `TicksPerSecond`, además de los dominios incorporados posteriormente (personajes, wallets y estado runtime de energías). Los datos temporales de combate conservan el último tick procesado de cada combatiente.
 
 - Cada avance actualiza el checkpoint global antes de resolver el lote.
 - Al reiniciar, el reloj comienza en el checkpoint global aunque no haya combatientes activos.
-- Los esquemas 1–4 siguen aceptándose mediante las migraciones existentes.
+- Las migraciones históricas de los esquemas anteriores se conservan; la versión activa del documento compartido no es v5, sino v8.
 - El checkpoint es monotónico y la frecuencia queda ligada al archivo de guardado.
-- Los documentos anteriores a v5 no contienen IDs de impactos comprometidos ni outbox pendiente.
+- Las capacidades de impactos comprometidos y outbox se incorporaron en versiones posteriores a los primeros esquemas.
 
 ## 3. Ciclo de vida y registro autoritativo
 
@@ -38,13 +38,12 @@ Después de reiniciar, el host debe reconstruir las definiciones desde el guarda
 
 ## 4. Procesamiento de un paso lógico
 
-El punto de entrada permanece:
+El runtime ofrece dos rutas relevantes:
 
-~~~~csharp
-var result = runtime.AdvanceAndProcess(
-    SimulationDuration.FromTicks(ticksForThisStep),
-    orderedImpactRequests);
-~~~~
+- `AdvanceAndProcess`: ruta de bajo nivel para lotes cuyos contactos ya fueron validados por el llamador.
+- `AdvanceAndProcessScheduled`: ruta de gameplay para candidatos vinculados a una instancia de acción; valida propiedad/rol, tipo de acción/categoría y ventana activa de hitbox antes de resolver el impacto.
+
+El scheduler y el reloj lógico avanzan dentro del host. La ruta programada no determina por sí misma si hubo contacto geométrico.
 
 El método valida que el avance sea positivo y que los participantes estén activos; avanza el reloj y persiste el checkpoint; resuelve las solicitudes en el orden determinista suministrado refrescando recursos, deuda y revisión desde el almacén antes de cada impacto; y solo después de completar correctamente el lote ejecuta una vez recuperación de Postura y descarga de Deuda.
 
@@ -62,13 +61,13 @@ La atomicidad es por impacto, no por lote completo. Si un impacto posterior fall
 
 ## 6. Límites que permanecen abiertos
 
-1. No existe todavía scheduler de acciones ni bucle continuo de juego.
-2. El guardado temporal no contiene el modelo completo de personajes, equipo, progresión ni contenido del mundo. El sistema propietario debe reconstruir esos datos y adjuntarlos al cargar.
-3. Los perfiles de enemigos/jefes se reciben como definiciones de Application; falta el cargador de contenido validado y los perfiles finales de cada encuentro.
-4. No existe máquina de estados/cancelaciones de acciones.
-5. No se implementan hitboxes, movimiento ni validación geométrica/espacial.
+1. La entrada de ataque y el interpretador de `Block` todavía no están conectados de extremo a extremo al scheduler.
+2. La ruta programada valida la ventana temporal de hitbox, pero no implementa hitboxes físicas, consultas barridas ni contacto geométrico.
+3. No se implementan movimiento raíz, estado espacial autoritativo, esquiva/salto físicos ni empuje COMBAT-006.
+4. El guardado compartido no contiene el modelo completo de equipo, inventario, progresión de habilidades ni contenido del mundo. El sistema propietario debe reconstruir y adjuntar las definiciones necesarias al cargar.
+5. Los perfiles de enemigos/jefes se suministran como definiciones de Application; los perfiles finales de encuentros y la integración de contenido del mundo siguen siendo trabajo posterior.
 6. La atomicidad es por impacto, no por lote completo.
-7. El adaptador JSON coordina una sola instancia del proceso y reescribe el documento completo por mutación; es persistencia durable de referencia, no el almacenamiento final para un mundo de gran escala.
+7. El adaptador JSON coordina una sola instancia del proceso y reescribe el documento completo por mutación; es persistencia durable de referencia, no almacenamiento final para un mundo de gran escala.
 8. Los sinks headless son adaptadores de observación en memoria, no el Event Bus de producción.
 
 ## 7. Criterio de cierre de la integración autoritativa
