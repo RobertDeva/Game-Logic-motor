@@ -96,6 +96,7 @@ dotnet test --no-build
 - [Composición de presión postural](src/MythicalExodus.Domain/Combat/CombatPosturePressureComposer.cs): combina el canal de daño directo efectivo a Vitalidad y el canal físico bloqueado; el coordinador central lo invoca una sola vez.
 
 - [Integración del arte de espada larga v3.0](docs/longsword-art-v3-integration.md): catálogo versionado de 32 movimientos, seis guardias, perfiles locomotores, geometría de referencia y reglas de transición.
+- [Runtime defensivo compartido v1.0](docs/shared-defensive-combat-runtime-v1.md): comandos comunes para todas las artes marciales, bloqueo normal/perfecto, desvío, esquiva direccional/retirada, salto y contraataques pasivos contextuales.
 
 ## Documento rector
 
