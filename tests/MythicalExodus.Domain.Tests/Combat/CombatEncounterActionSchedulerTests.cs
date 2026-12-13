@@ -156,7 +156,7 @@ public sealed class CombatEncounterActionSchedulerTests
             NonContactTimeline("enemy.block", 6));
 
         Assert.Equal(CombatActionScheduleStatus.Queued, block.Status);
-        Assert.Equal(1, scheduler.GetActiveActions(enemy).Count);
+        Assert.Single(scheduler.GetActiveActions(enemy));
 
         scheduler.AdvanceTo(12);
 
