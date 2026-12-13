@@ -32,9 +32,13 @@ El origen del arma está en el centro de la guarda. En el marco del arma, +X es 
 
 No se genera volumen para el cuerpo de la empuñadura: el documento no especifica su radio. La longitud total se conserva como referencia, pero no se usa para ampliar formas.
 
-## Selección por movimiento
+## Selección de geometría: estado actual y separación pendiente
 
-`CombatWeaponCollisionProfile.ForMovement` filtra los componentes usando el `collisionProfile` existente en cada movimiento:
+**Corrección arquitectónica:** el arte marcial no debe decidir qué superficie del arma impacta ni qué zona corporal recibe el contacto. El movimiento define la ejecución del atacante y la respuesta del defensor. Las superficies y zonas reales se determinan después, mediante la simulación y detección de colisiones.
+
+La implementación actual todavía contiene un acoplamiento heredado: `WeaponArtMovement.CollisionProfile` y `CombatWeaponCollisionProfile.ForMovement` filtran componentes físicos a partir de metadatos del movimiento. Esa relación no debe considerarse parte del diseño final ni una verdad sobre el contacto. Debe retirarse en una refactorización posterior, trasladando cualquier configuración de geometría a contenido independiente del arte marcial.
+
+Mientras ese acoplamiento exista, esta tabla describe únicamente el comportamiento técnico heredado del código; no define la arquitectura aprobada:
 
 | Perfil | Componentes |
 |---|---|
@@ -46,7 +50,7 @@ No se genera volumen para el cuerpo de la empuñadura: el documento no especific
 | `pommel` | pommel |
 | `body-control` | No es geometría de arma; requiere un perfil corporal/control separado |
 
-Un perfil desconocido falla explícitamente. La selección de formas no determina por sí sola daño, Postura, desvío o control. Los perfiles amplios de arma permiten detectar contacto físico, pero no implican automáticamente daño corporal.
+Un perfil desconocido falla explícitamente. La selección heredada de formas no determina por sí sola daño, Postura, desvío o control. No debe usarse para decidir anticipadamente la zona de impacto. El detector debe evaluar las formas físicas que realmente se mueven y devolver los contactos observados.
 
 ## Poses temporales y barrido
 
@@ -62,14 +66,28 @@ Cuando cualquier extremo de las formas del arma se desplaza más de 0,08 m, el d
 
 `CombatWeaponImpactLedger` registra el par `(ActionInstanceId, TargetId)` tras una resolución exitosa. Rechaza un segundo impacto contra el mismo objetivo durante esa instancia de acción y elimina las entradas cuando la acción deja de estar activa. La identidad usa la instancia de ejecución, no solo el identificador reutilizable del movimiento.
 
+## Separación funcional aprobada
+
+La secuencia correcta del sistema es:
+
+1. **Arte marcial / ejecución:** determina el movimiento del atacante, su trayectoria y orientación, ventanas de ejecución, desplazamiento y comportamiento defensivo. No determina la superficie final de contacto ni la zona corporal impactada.
+2. **Simulación espacial:** ejecuta los movimientos y actualiza los estados espaciales autoritativos de los combatientes y sus armas.
+3. **Detección de colisiones:** después de ejecutar el movimiento, compara las geometrías físicas y determina qué componentes entraron realmente en contacto y qué formas del objetivo fueron alcanzadas. Los contactos con arma, cuerpo o entorno se resuelven aquí, según los perfiles físicos disponibles.
+4. **Resolución del impacto:** recibe los contactos confirmados y determina sus consecuencias mediante las reglas centrales de daño, defensa y Postura. Un movimiento no produce daño solo por haber tenido una ventana activa.
+
+Los datos de ejecución pueden permitir validar la calidad física de un corte o una estocada —por ejemplo, orientación del filo, velocidad de la hoja, eje y velocidad de la punta— sin conocer de antemano la superficie o zona corporal que terminará tocando. La colisión posterior determina si hubo contacto y dónde ocurrió. La validación de ejecución y la detección de contacto son evaluaciones distintas y ambas deben ser satisfechas cuando corresponda.
+
+No se deben introducir zonas corporales ni superficies de impacto como requisitos de entrada del arte marcial. Tampoco se deben usar `targetSectors` como resultado de colisión: si se conservan, representan intención/objetivo táctico authored, nunca el lugar real del impacto.
+
 ## Límites pendientes
 
 - La especificación describe las trayectorias de los 32 movimientos, pero no aporta keyframes tridimensionales numéricos por tick. Deben authored/exportarse desde el contenido de animación y no se inventan en el motor.
-- La validación de ángulo del filo (±65°), velocidad mínima de corte (2,0 m/s), velocidad de daño base (3,0 m/s), alineación de estocada (±18°) y velocidad mínima de punta (1,5 m/s) aún no está integrada en el resolvedor de impacto.
+- La validación de ejecución de corte (orientación del filo ±65°, velocidad mínima 2,0 m/s y velocidad de daño base 3,0 m/s) y estocada (alineación del eje ±18° y velocidad mínima de punta 1,5 m/s) aún no está implementada. Debe calcularse desde muestras de ejecución, independientemente de las zonas/superficies que se detecten después.
 - Falta el rearme de contacto no dañino tras separación de 0,08 m; el límite de un impacto por objetivo/acción sí está aplicado.
 - No hay interpolación angular continua ni un solver exacto de barrido de cápsulas.
 - No hay perfiles de cuerpo para cada especie/enemigo, colisiones con entorno, suelo, paredes ni arma contra arma.
 - Los perfiles `body-control` no están implementados como geometría corporal.
+- Debe eliminarse el acoplamiento heredado entre `WeaponArtMovement.CollisionProfile` y la selección de geometría; la selección de contactos debe surgir de las geometrías simuladas, no de una clasificación marcial anticipada.
 - No se modifica COMBAT-002, daño global, reglas de Bloqueo ni Postura.
 
-La geometría detecta contactos físicos básicos de forma determinista. No certifica todavía la validez marcial completa del corte o la estocada; eso depende de las reglas de contacto pendientes y de las trayectorias authored.
+La geometría detecta contactos físicos básicos de forma determinista. No certifica todavía la validez de ejecución del corte o la estocada. La arquitectura aprobada separa esa validación de la detección posterior del contacto.
