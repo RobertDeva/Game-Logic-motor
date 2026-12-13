@@ -89,6 +89,50 @@ public sealed class CombatEncounterActionSchedulerTests
     }
 
     [Fact]
+    public void Run_allows_compatible_attacks_and_consumables_but_consumables_do_not_overlap_attacks()
+    {
+        var attackScheduler = CreateScheduler(CombatantRole.Player, out var attacker);
+        var run = attackScheduler.Schedule(
+            attacker,
+            CombatScheduledActionKind.Run,
+            NonContactTimeline("player.run", durationTicks: 30));
+        var attack = attackScheduler.Schedule(
+            attacker,
+            CombatScheduledActionKind.Offensive,
+            AttackTimeline("player.running-attack"),
+            new CombatActionConcurrencyProfile(IsRunCompatible: true));
+        var blockedPotion = attackScheduler.Schedule(
+            attacker,
+            CombatScheduledActionKind.Consumable,
+            NonContactTimeline("player.blocked-potion", durationTicks: 12),
+            new CombatActionConcurrencyProfile(IsRunCompatible: true));
+
+        Assert.Equal(CombatActionScheduleStatus.Started, run.Status);
+        Assert.Equal(CombatActionScheduleStatus.StartedConcurrently, attack.Status);
+        Assert.Equal(CombatActionScheduleStatus.Rejected, blockedPotion.Status);
+
+        var consumableScheduler = CreateScheduler(CombatantRole.Player, out var runner);
+        consumableScheduler.Schedule(
+            runner,
+            CombatScheduledActionKind.Run,
+            NonContactTimeline("runner.run", durationTicks: 30));
+        var potion = consumableScheduler.Schedule(
+            runner,
+            CombatScheduledActionKind.Consumable,
+            NonContactTimeline("runner.potion", durationTicks: 12),
+            new CombatActionConcurrencyProfile(IsRunCompatible: true));
+        var queuedAttack = consumableScheduler.Schedule(
+            runner,
+            CombatScheduledActionKind.Offensive,
+            AttackTimeline("runner.attack"),
+            new CombatActionConcurrencyProfile(IsRunCompatible: true));
+
+        Assert.Equal(CombatActionScheduleStatus.StartedConcurrently, potion.Status);
+        Assert.Equal(CombatActionScheduleStatus.Queued, queuedAttack.Status);
+        Assert.Equal(2, consumableScheduler.GetActiveActions(runner).Count);
+    }
+
+    [Fact]
     public void Incompatible_action_waits_until_jump_finishes_then_starts_on_that_tick()
     {
         var scheduler = CreateScheduler(CombatantRole.Player, out var player);
