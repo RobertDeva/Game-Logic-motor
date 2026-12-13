@@ -395,7 +395,12 @@ public sealed class HeadlessCombatRuntime
         IReadOnlyList<ScheduledCombatWeaponClashRequest> clashRequests)
     {
         ArgumentNullException.ThrowIfNull(clashRequests);
-        var ordered = clashRequests
+        var supplied = clashRequests.ToArray();
+        if (supplied.Any(request => request is null))
+            return Result<IReadOnlyList<CombatWeaponClashResolution>>.Failure(
+                new GameError("combat.runtime.null_weapon_clash_request", "A weapon clash batch cannot contain null requests."));
+
+        var ordered = supplied
             .OrderBy(request => request.FirstCombatantId.ToString(), StringComparer.Ordinal)
             .ThenBy(request => request.SecondCombatantId.ToString(), StringComparer.Ordinal)
             .ThenBy(request => request.FirstActionInstanceId)
@@ -406,10 +411,6 @@ public sealed class HeadlessCombatRuntime
 
         foreach (var request in ordered)
         {
-            if (request is null)
-                return Result<IReadOnlyList<CombatWeaponClashResolution>>.Failure(
-                    new GameError("combat.runtime.null_weapon_clash_request", "A weapon clash batch cannot contain null requests."));
-
             var firstId = request.FirstCombatantId.ToString();
             var secondId = request.SecondCombatantId.ToString();
             var reversed = string.CompareOrdinal(firstId, secondId) > 0;
