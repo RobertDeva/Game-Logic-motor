@@ -95,6 +95,8 @@ dotnet test --no-build
 - [Conversión Vitalidad→Postura](src/MythicalExodus.Domain/Combat/VitalityPostureConversionCalculator.cs): conversión proporcional 1:1 por porcentaje de Vitalidad máxima perdida.
 - [Composición de presión postural](src/MythicalExodus.Domain/Combat/CombatPosturePressureComposer.cs): combina el canal de daño directo efectivo a Vitalidad y el canal físico bloqueado; el coordinador central lo invoca una sola vez.
 
+- [Integración del arte de espada larga v3.0](docs/longsword-art-v3-integration.md): catálogo versionado de 32 movimientos, seis guardias, perfiles locomotores, geometría de referencia y reglas de transición.
+
 ## Documento rector
 
 El GDD de Mythical Exodus compartido durante el diseño del proyecto es la referencia funcional inicial. Las decisiones técnicas detalladas se registrarán en `docs/`.
