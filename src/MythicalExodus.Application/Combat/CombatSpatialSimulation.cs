@@ -5,11 +5,13 @@ namespace MythicalExodus.Application.Combat;
 
 /// <summary>
 /// Applies authored root motion to authoritative combatant positions on each logical tick.
-/// It deliberately does not perform collision detection, navigation, or hit validation.
+/// Retains the immediately preceding snapshot for deterministic swept-contact queries.
+/// It does not perform collision resolution or navigation.
 /// </summary>
 public sealed class CombatSpatialSimulation
 {
     private readonly Dictionary<EntityId, CombatantSpatialState> _states = [];
+    private readonly Dictionary<EntityId, CombatantSpatialState> _previousStates = [];
     private long _currentTick;
 
     public CombatSpatialSimulation(long initialTick = 0)
@@ -25,6 +27,7 @@ public sealed class CombatSpatialSimulation
         ArgumentNullException.ThrowIfNull(state);
         if (!_states.TryAdd(state.CombatantId, state))
             throw new InvalidOperationException($"Spatial state for '{state.CombatantId}' is already registered.");
+        _previousStates.Add(state.CombatantId, state);
     }
 
     public void SetState(CombatantSpatialState state)
@@ -33,6 +36,8 @@ public sealed class CombatSpatialSimulation
         if (!_states.ContainsKey(state.CombatantId))
             throw new KeyNotFoundException($"Spatial state for '{state.CombatantId}' is not registered.");
         _states[state.CombatantId] = state;
+        // Explicit external repositioning is a discontinuity, not a swept movement path.
+        _previousStates[state.CombatantId] = state;
     }
 
     public CombatantSpatialState GetState(EntityId combatantId) =>
@@ -40,14 +45,14 @@ public sealed class CombatSpatialSimulation
             ? state
             : throw new KeyNotFoundException($"Spatial state for '{combatantId}' is not registered.");
 
+    public CombatantSpatialState GetPreviousState(EntityId combatantId) =>
+        _previousStates.TryGetValue(combatantId, out var state)
+            ? state
+            : throw new KeyNotFoundException($"Previous spatial state for '{combatantId}' is not registered.");
+
     public IReadOnlyList<CombatantSpatialState> Snapshot() =>
         _states.Values.OrderBy(state => state.CombatantId.ToString(), StringComparer.Ordinal).ToArray();
 
-    /// <summary>
-    /// Advances exactly one tick. The action snapshots represent the scheduler state
-    /// at the preceding tick, so a final root-motion delta is applied before an action
-    /// is removed at its completion boundary.
-    /// </summary>
     public void AdvanceOneTick(
         long tick,
         IReadOnlyList<CombatScheduledActionSnapshot> actionsAtPreviousTick)
@@ -55,6 +60,10 @@ public sealed class CombatSpatialSimulation
         ArgumentNullException.ThrowIfNull(actionsAtPreviousTick);
         if (tick != _currentTick + 1)
             throw new ArgumentOutOfRangeException(nameof(tick), "Spatial simulation must advance exactly one tick at a time.");
+
+        _previousStates.Clear();
+        foreach (var pair in _states)
+            _previousStates.Add(pair.Key, pair.Value);
 
         var displacementByCombatant = new Dictionary<EntityId, CombatVector3>();
         foreach (var action in actionsAtPreviousTick.OrderBy(action => action.ActionInstanceId))

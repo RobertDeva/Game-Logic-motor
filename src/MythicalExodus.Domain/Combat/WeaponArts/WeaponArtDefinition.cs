@@ -139,7 +139,9 @@ public sealed record WeaponGeometryDefinition
         decimal bladeSweepRadius,
         decimal pointRadius,
         decimal guardRadius,
-        decimal pommelRadius)
+        decimal pommelRadius,
+        int substepsPerTick,
+        decimal substepThresholdMeters)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(units);
         if (!string.Equals(units, "metres", StringComparison.Ordinal))
@@ -152,6 +154,8 @@ public sealed record WeaponGeometryDefinition
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pointRadius);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(guardRadius);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pommelRadius);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(substepsPerTick);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(substepThresholdMeters);
 
         Units = units;
         TotalLength = totalLength;
@@ -162,6 +166,8 @@ public sealed record WeaponGeometryDefinition
         PointRadius = pointRadius;
         GuardRadius = guardRadius;
         PommelRadius = pommelRadius;
+        SubstepsPerTick = substepsPerTick;
+        SubstepThresholdMeters = substepThresholdMeters;
     }
 
     public string Units { get; }
@@ -173,6 +179,8 @@ public sealed record WeaponGeometryDefinition
     public decimal PointRadius { get; }
     public decimal GuardRadius { get; }
     public decimal PommelRadius { get; }
+    public int SubstepsPerTick { get; }
+    public decimal SubstepThresholdMeters { get; }
 }
 
 /// <summary>Immutable weapon-art definition loaded from authored content.</summary>

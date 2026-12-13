@@ -26,6 +26,8 @@ public sealed class CombatWeaponCollisionProfileTests
         Assert.Equal(0.025m, geometry.PointRadius);
         Assert.Equal(0.025m, geometry.GuardRadius);
         Assert.Equal(0.035m, geometry.PommelRadius);
+        Assert.Equal(4, geometry.SubstepsPerTick);
+        Assert.Equal(0.08m, geometry.SubstepThresholdMeters);
 
         var profile = CombatWeaponCollisionProfile.FromGeometry(geometry);
         Assert.Equal(new[] { "blade", "point", "guard", "pommel" }, profile.Parts.Select(p => p.Id));
@@ -109,4 +111,46 @@ public sealed class CombatWeaponCollisionProfileTests
             action, weapon, pose, attackerState, target,
             targetState.WithMotion(new CombatVector3(0m, 0m, 2m), CombatVector3.Zero)));
     }
+    [Fact]
+    public void Swept_weapon_contact_detects_a_target_between_tick_endpoints()
+    {
+        var attackerId = EntityId.New();
+        var defenderId = EntityId.New();
+        var timeline = new CombatActionTimelineDefinition(
+            new ActionId("test.longsword.swept-contact"), 3, 0,
+            [new CombatActionTickWindow(0, 2)], activePhaseStartsAtTick: 0);
+        var action = new CombatScheduledActionSnapshot(
+            41, attackerId, CombatScheduledActionKind.Offensive,
+            CombatActionExecution.Start(timeline, 0).AdvanceTo(1),
+            new CombatActionConcurrencyProfile());
+        var art = new JsonWeaponArtCatalog().Load(ContentPath);
+        var weapon = CombatWeaponCollisionProfile.FromGeometry(Assert.IsType<WeaponGeometryDefinition>(art.Geometry));
+        var target = new CombatCollisionProfile([new CombatLocalSphere(CombatVector3.Zero, 0.1m)]);
+        var previousAttacker = new CombatantSpatialState(
+            attackerId, new CombatVector3(-1m, 0m, 0m), CombatFacing.Forward, CombatVector3.Zero);
+        var currentAttacker = new CombatantSpatialState(
+            attackerId, new CombatVector3(1m, 0m, 0m), CombatFacing.Forward, new CombatVector3(2m, 0m, 0m));
+        var previousDefender = new CombatantSpatialState(
+            defenderId, new CombatVector3(0m, 0m, 0.5m), CombatFacing.Forward, CombatVector3.Zero);
+        var currentDefender = previousDefender;
+        var pose = new CombatWeaponPose(
+            CombatVector3.Zero, new CombatVector3(1m, 0m, 0m),
+            new CombatVector3(0m, 1m, 0m), new CombatVector3(0m, 0m, 1m));
+
+        Assert.Empty(CombatWeaponGeometryContactDetector.FindContacts(
+            action, weapon, pose, previousAttacker, target, previousDefender));
+        Assert.Empty(CombatWeaponGeometryContactDetector.FindContacts(
+            action, weapon, pose, currentAttacker, target, currentDefender));
+
+        var contact = Assert.Single(CombatWeaponGeometryContactDetector.FindSweptContacts(
+            action, weapon, pose, pose,
+            previousAttacker, currentAttacker,
+            target, previousDefender, currentDefender));
+
+        Assert.Equal("blade", contact.WeaponPartId);
+        Assert.Equal(attackerId, contact.AttackerId);
+        Assert.Equal(defenderId, contact.DefenderId);
+        Assert.Equal(41, contact.ActionInstanceId);
+    }
+
 }

@@ -57,7 +57,9 @@ public sealed class JsonWeaponArtCatalog
                         document.Art.Geometry.BladeSweepRadius,
                         document.Art.Geometry.PointRadius,
                         document.Art.Geometry.GuardRadius,
-                        document.Art.Geometry.PommelRadius));
+                        document.Art.Geometry.PommelRadius,
+                        document.Art.Geometry.SubstepsPerTick,
+                        document.Art.Geometry.SubstepThresholdMeters));
         }
         catch (Exception exception) when (exception is ArgumentException or NullReferenceException)
         {
@@ -72,7 +74,8 @@ public sealed class JsonWeaponArtCatalog
         PersistedWeaponGeometry? Geometry);
     private sealed record PersistedWeaponGeometry(
         string Units, decimal TotalLength, decimal BladeLength, decimal GripLength, decimal GuardWidth,
-        decimal BladeSweepRadius, decimal PointRadius, decimal GuardRadius, decimal PommelRadius);
+        decimal BladeSweepRadius, decimal PointRadius, decimal GuardRadius, decimal PommelRadius,
+        int SubstepsPerTick, decimal SubstepThresholdMeters);
     private sealed record PersistedMovement(
         string Id, string Name, string Category, string Provenance, string[] StartStates,
         int DurationMilliseconds, decimal RootMotionX, decimal RootMotionZ,

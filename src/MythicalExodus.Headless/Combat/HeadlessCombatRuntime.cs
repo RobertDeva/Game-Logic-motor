@@ -453,21 +453,28 @@ public sealed class HeadlessCombatRuntime
                                     "The weapon request, pose track, and scheduled action must share the same attacker and action identity."));
                         }
 
-                        if (!weaponRequest.PoseTrack.TryGetPose(action.Execution.ElapsedTicks, out var weaponPose) ||
+                        var previousElapsedTick = action.Execution.ElapsedTicks - 1;
+                        if (previousElapsedTick < 0 ||
+                            !weaponRequest.PoseTrack.TryGetPose(previousElapsedTick, out var previousWeaponPose) ||
+                            previousWeaponPose is null ||
+                            !weaponRequest.PoseTrack.TryGetPose(action.Execution.ElapsedTicks, out var weaponPose) ||
                             weaponPose is null)
                         {
                             return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
                                 new GameError(
                                     "combat.runtime.weapon_pose_not_authored_for_tick",
-                                    "No exact authored weapon pose exists for the action's current logical tick."));
+                                    "Exact authored weapon poses must exist for both ends of the current logical tick."));
                         }
 
-                        var contacts = CombatWeaponGeometryContactDetector.FindContacts(
+                        var contacts = CombatWeaponGeometryContactDetector.FindSweptContacts(
                             action,
                             weaponRequest.WeaponProfile,
+                            previousWeaponPose,
                             weaponPose,
+                            _spatialSimulation.GetPreviousState(request.Attacker.EntityId),
                             _spatialSimulation.GetState(request.Attacker.EntityId),
                             weaponRequest.DefenderProfile,
+                            _spatialSimulation.GetPreviousState(request.Defender.EntityId),
                             _spatialSimulation.GetState(request.Defender.EntityId));
                         if (contacts.Count == 0)
                         {
