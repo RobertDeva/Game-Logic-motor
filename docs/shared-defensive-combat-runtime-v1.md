@@ -1,6 +1,6 @@
 # Runtime defensivo compartido v1.0
 
-**Estado:** especificación funcional aprobada; implementación pendiente.  
+**Estado:** especificación funcional aprobada; implementación parcial. La interpretación de entrada `Block` y el scheduler temporal de acciones están implementados por separado. La integración entre ambos, la geometría física, la resolución espacial de esquiva/salto, COMBAT-006 y los contraataques contextuales siguen pendientes.  
 **Ámbito:** todas las artes marciales y armas de Mythical Exodus.  
 **Frecuencia lógica:** 60 Hz.  
 **Autoridad:** esta especificación define la orquestación compartida. COMBAT-002, COMBAT-003, COMBAT-004, COMBAT-005 y COMBAT-006 conservan la autoridad sobre sus reglas funcionales específicas; este documento las integra sin sustituirlas.
@@ -257,6 +257,15 @@ Un movimiento defensivo iniciado no equivale a una defensa exitosa. El éxito se
 - Los casos de límite entre ticks se resuelven determinísticamente y sin tunneling.
 - No se introduce consumo de stamina.
 
-## 10. Límites de esta especificación
+## 10. Estado de implementación y límites
 
-Este documento define el comportamiento funcional y los contratos necesarios; no afirma que el scheduler, las colisiones, las animaciones o el runtime defensivo estén implementados. La integración con `CombatImpactResolutionCoordinator` debe preservar COMBAT-002 y el flujo único de resolución. Los valores concretos de ventanas y balance solo pueden establecerse mediante decisiones de diseño y contenido aprobadas, no por inferencia de esta especificación. COMBAT-005 y COMBAT-006 son también autoridades funcionales: este runtime no debe omitir las reglas de cancelación/compromiso, concurrencia ni el empuje del bloqueo normal durante el salto.
+Componentes ya implementados:
+- `CombatBlockInputInterpreter` distingue el flanco de activación de `Block`, su estado mantenido y la activación dentro de una ventana perfecta expresada en ticks.
+- `CombatDefenseResponseResolver` selecciona bloqueo normal, bloqueo perfecto o ausencia de respuesta efectiva según intent, fase suministrada, ataque y equipo.
+- `CombatActionTimelineDefinition` y `CombatActionExecution` representan fases y ventanas temporales.
+- `CombatEncounterActionScheduler` coordina acciones por encuentro, concurrencia declarada, colas y cancelaciones explícitas.
+- `HeadlessCombatRuntime` integra el scheduler en un reloj común y valida impactos programados contra la ventana activa de hitbox.
+
+Estos componentes todavía no forman un flujo defensivo de extremo a extremo. El interpretador/resolver de `Block` no está conectado a las solicitudes del scheduler; la ruta programada valida tiempo y propiedad, pero no contacto geométrico. No se implementan todavía movimiento raíz, hitboxes físicas, colisiones, esquiva/salto espaciales, empuje COMBAT-006 ni activación de contraataques contextuales.
+
+Este documento sigue definiendo el comportamiento funcional y los contratos necesarios; no afirma que el runtime defensivo completo esté implementado. La integración con `CombatImpactResolutionCoordinator` debe preservar COMBAT-002 y el flujo único de resolución. Los valores concretos de ventanas y balance solo pueden establecerse mediante decisiones de diseño y contenido aprobadas, no por inferencia de esta especificación. COMBAT-005 y COMBAT-006 son también autoridades funcionales: este runtime no debe omitir las reglas de cancelación/compromiso, concurrencia ni el empuje del bloqueo normal durante el salto.
