@@ -73,3 +73,15 @@ Cuando cualquier extremo de las formas del arma se desplaza más de 0,08 m, el d
 - No se modifica COMBAT-002, daño global, reglas de Bloqueo ni Postura.
 
 La geometría detecta contactos físicos básicos de forma determinista. No certifica todavía la validez marcial completa del corte o la estocada; eso depende de las reglas de contacto pendientes y de las trayectorias authored.
+
+
+## Addendum de implementación — 13 de diciembre de 2026
+
+La sección de límites anterior refleja el estado de una fase previa y queda corregida por este addendum:
+
+- `CombatWeaponExecutionQualityValidator` ya implementa los umbrales de corte (±65°, 2,0 m/s mínimo, multiplicador 0,65 entre 2,0 y 3,0 m/s; 1,0 desde 3,0 m/s) y estocada (±18°, 1,5 m/s mínimo). Puede consumir la velocidad relativa de los puntos de contacto.
+- `CombatContactRearmTracker` ya rearma tras una separación superficial de 0,08 m; el `CombatWeaponImpactLedger` conserva por separado la regla de un impacto resuelto por objetivo e instancia de acción.
+- El detector arma-contra-arma ya existe y produce evidencia geométrica y cinemática. No decide transferencia de fuerza, desvío, bind, interrupción ni daño.
+- El runtime headless ya dispone de rutas programadas de contacto geométrico de arma contra cuerpo y de detección de choques entre armas.
+
+Siguen pendientes las trayectorias tridimensionales authored de los 32 movimientos, los vectores de orientación específicos por movimiento, la interpolación angular continua entre muestras y los perfiles corporales de cada especie. No se consideran completados por la existencia de los detectores.

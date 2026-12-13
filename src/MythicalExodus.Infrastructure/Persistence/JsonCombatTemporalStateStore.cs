@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MythicalExodus.Application.Characters;
@@ -24,7 +23,6 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
 {
     private const int CurrentSchemaVersion = 8;
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
-    private static readonly UTF8Encoding Utf8WithoutBom = new(false);
     private static JsonSerializerOptions CreateJsonOptions()
     {
         var options = new JsonSerializerOptions { WriteIndented = true };
@@ -897,32 +895,10 @@ public sealed class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IP
                 .Select(ToPersistedPlayerEnergyState)
                 .ToArray());
 
-        var temporaryPath = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            var json = JsonSerializer.Serialize(document, JsonOptions);
-            using (var stream = new FileStream(
-                temporaryPath,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.None))
-            {
-                using (var writer = new StreamWriter(stream, Utf8WithoutBom, 1024, leaveOpen: true))
-                {
-                    writer.Write(json);
-                    writer.Flush();
-                }
-
-                stream.Flush(flushToDisk: true);
-            }
-
-            File.Move(temporaryPath, _filePath, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporaryPath))
-                File.Delete(temporaryPath);
-        }
+        AtomicJsonFileWriter.Write(
+            _filePath,
+            JsonSerializer.Serialize(document, JsonOptions),
+            flushToDisk: true);
     }
 
     private static PersistedPlayerCharacter ToPersistedPlayerCharacter(PlayerCharacter character) =>

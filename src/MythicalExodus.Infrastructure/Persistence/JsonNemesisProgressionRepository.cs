@@ -109,8 +109,6 @@ public sealed class JsonNemesisProgressionRepository : INemesisProgressionReposi
 
     private void Persist(Dictionary<EntityId, NemesisProgressionState> states)
     {
-        var directory = Path.GetDirectoryName(_filePath)!;
-        Directory.CreateDirectory(directory);
         var document = new PersistedDocument(states.Values
             .OrderBy(state => state.NemesisId.Value)
             .Select(state => new PersistedRecord(
@@ -124,17 +122,7 @@ public sealed class JsonNemesisProgressionRepository : INemesisProgressionReposi
                 state.FinalExecutionId?.Value))
             .ToArray());
 
-        var temporaryPath = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temporaryPath, JsonSerializer.Serialize(document, JsonOptions));
-            File.Move(temporaryPath, _filePath, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporaryPath))
-                File.Delete(temporaryPath);
-        }
+        AtomicJsonFileWriter.Write(_filePath, JsonSerializer.Serialize(document, JsonOptions));
     }
 
     private sealed record PersistedDocument(PersistedRecord[] Records);
