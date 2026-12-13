@@ -11,6 +11,8 @@ using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Resources;
 using MythicalExodus.Domain.Progression;
 using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Combat.WeaponArts;
+using MythicalExodus.Infrastructure.Content;
 using MythicalExodus.Infrastructure.Persistence;
 
 namespace MythicalExodus.Headless.Combat;
@@ -76,6 +78,16 @@ public sealed class HeadlessCombatRuntime
         var temporalCoordinator = new CombatTemporalCoordinator(_clock, durableStore, settings);
         _stepCoordinator = new CombatSimulationStepCoordinator(temporalCoordinator);
     }
+
+    /// <summary>
+    /// Loads strict, version-matched authored weapon motion content for use by
+    /// scheduled geometry impacts and weapon-clash detection. Missing ticks are
+    /// never synthesized by the loader or runtime.
+    /// </summary>
+    public IReadOnlyDictionary<string, CombatWeaponPoseTrack> LoadWeaponMotionTracks(
+        string motionAssetPath,
+        WeaponArtDefinition weaponArt) =>
+        new JsonWeaponMotionCatalog().Load(motionAssetPath, weaponArt);
 
     public SimulationInstant Now => _clock.Now;
 
