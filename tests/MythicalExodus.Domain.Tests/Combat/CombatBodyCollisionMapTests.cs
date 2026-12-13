@@ -88,13 +88,14 @@ public sealed class CombatBodyCollisionMapTests
         spatialMap.Register(first, unitBody, State(first, 0m));
         spatialMap.Register(second, unitBody, State(second, 0.9m));
         spatialMap.Register(third, unitBody, State(third, 10m));
-        spatialMap.Register(fourth, emptyBody, State(fourth, 0m));
 
         var candidates = spatialMap.FindPotentialContacts();
-
         var candidate = Assert.Single(candidates);
         Assert.Equal(new[] { first, second }.OrderBy(id => id.ToString(), StringComparer.Ordinal),
             new[] { candidate.First, candidate.Second });
+
+        spatialMap.Register(fourth, emptyBody, State(fourth, 0m));
+        Assert.Equal(candidates, spatialMap.FindPotentialContacts());
     }
 
     [Fact]
