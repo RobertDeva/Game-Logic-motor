@@ -169,9 +169,9 @@ public sealed class CombatBodyCollisionMapTests
             new CombatVector3(0m, 1m, 0m),
             new CombatVector3(0m, 0m, 1m));
         var body = new CombatBodyCollisionMap([
-            new CombatBodyCollisionZone("torso", new CombatLocalSphere(CombatVector3.Zero, 0.2m)),
+            new CombatBodyCollisionZone("torso", new CombatLocalSphere(CombatVector3.Zero, 0.4m)),
             new CombatBodyCollisionZone("upper-arm", new CombatLocalSphere(
-                new CombatVector3(0.1m, 0m, 0m), 0.2m))
+                new CombatVector3(0.1m, 0m, 0m), 0.4m))
         ]);
         var attackerState = State(attacker, 0m);
         var defenderState = State(defender, 0m);
