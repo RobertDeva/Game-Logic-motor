@@ -2,6 +2,7 @@ using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Actions;
 using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Combat.WeaponArts;
 using MythicalExodus.Infrastructure.Content;
 
 namespace MythicalExodus.Domain.Tests.Combat;
