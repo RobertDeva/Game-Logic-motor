@@ -223,6 +223,17 @@ public sealed class CombatEncounterActionScheduler
         return _pendingActions[combatantId].Count;
     }
 
+    /// <summary>Returns whether an action of the requested kind is active or waiting in this combatant's FIFO queue.</summary>
+    public bool HasActiveOrPendingAction(EntityId combatantId, CombatScheduledActionKind kind)
+    {
+        EnsureRegistered(combatantId);
+        if (!Enum.IsDefined(kind))
+            throw new ArgumentOutOfRangeException(nameof(kind));
+
+        return _activeActions[combatantId].Any(action => action.Kind == kind) ||
+               _pendingActions[combatantId].Any(action => action.Kind == kind);
+    }
+
     private CombatActionScheduleReceipt TryStart(
         EntityId combatantId,
         CombatantRole role,
@@ -330,10 +341,18 @@ public sealed class CombatEncounterActionScheduler
 
     private static bool CanCoexist(ScheduledAction existing, PendingAction incoming)
     {
+        // Compatibility belongs to the action that is allowed to overlap the
+        // movement state. Evaluate both submission orders symmetrically.
         if (existing.Kind == CombatScheduledActionKind.Dodge)
         {
             return incoming.Kind == CombatScheduledActionKind.Offensive &&
                    incoming.Concurrency.IsDodgeCompatible;
+        }
+
+        if (incoming.Kind == CombatScheduledActionKind.Dodge)
+        {
+            return existing.Kind == CombatScheduledActionKind.Offensive &&
+                   existing.Concurrency.IsDodgeCompatible;
         }
 
         if (existing.Kind == CombatScheduledActionKind.Jump)
@@ -345,6 +364,15 @@ public sealed class CombatEncounterActionScheduler
                    incoming.Concurrency.IsAirCompatible;
         }
 
+        if (incoming.Kind == CombatScheduledActionKind.Jump)
+        {
+            return (existing.Kind is CombatScheduledActionKind.Offensive
+                    or CombatScheduledActionKind.Block
+                    or CombatScheduledActionKind.Ability
+                    or CombatScheduledActionKind.CombatArt) &&
+                   existing.Concurrency.IsAirCompatible;
+        }
+
         if (existing.Kind == CombatScheduledActionKind.Run)
         {
             return (incoming.Kind is CombatScheduledActionKind.Offensive
@@ -352,6 +380,15 @@ public sealed class CombatEncounterActionScheduler
                     or CombatScheduledActionKind.CombatArt
                     or CombatScheduledActionKind.Consumable) &&
                    incoming.Concurrency.IsRunCompatible;
+        }
+
+        if (incoming.Kind == CombatScheduledActionKind.Run)
+        {
+            return (existing.Kind is CombatScheduledActionKind.Offensive
+                    or CombatScheduledActionKind.Ability
+                    or CombatScheduledActionKind.CombatArt
+                    or CombatScheduledActionKind.Consumable) &&
+                   existing.Concurrency.IsRunCompatible;
         }
 
         return false;

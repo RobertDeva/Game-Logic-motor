@@ -24,6 +24,7 @@ public sealed class HeadlessCombatRuntime
 {
     private readonly ManualGameClock _clock;
     private readonly CombatEncounterActionScheduler _actionScheduler;
+    private readonly CombatActionInputRouter _actionInputs;
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly IPlayerCharacterRepository _playerCharacters;
     private readonly ISoulWalletRepository _soulWallets;
@@ -49,6 +50,7 @@ public sealed class HeadlessCombatRuntime
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
         _actionScheduler = new CombatEncounterActionScheduler(_clock.Now.Tick);
+        _actionInputs = new CombatActionInputRouter(_actionScheduler);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: durableStore);
 
         var calculationCoordinator = new CalculationCoordinator();
@@ -71,6 +73,9 @@ public sealed class HeadlessCombatRuntime
 
     /// <summary>Encounter action scheduler sharing the host's deterministic logical clock.</summary>
     public CombatEncounterActionScheduler Actions => _actionScheduler;
+
+    /// <summary>Normalized combat command input routed into the encounter scheduler.</summary>
+    public CombatActionInputRouter ActionInputs => _actionInputs;
 
     /// <summary>Player-character repository sharing the same atomic save document as combat state.</summary>
     public IPlayerCharacterRepository PlayerCharacters => _playerCharacters;
