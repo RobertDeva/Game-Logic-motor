@@ -726,3 +726,37 @@ La técnica concreta de detección —incluida la detección continua necesaria 
 Este principio es reutilizable por el framework multijuegos. Las reglas particulares de Mythical Exodus —compatibilidad de respuestas, ventanas de ataque, daño, Postura, bloqueo perfecto y demás mecánicas— permanecen en este repositorio y no se convierten en políticas universales del framework.
 
 Esta aprobación define la frontera arquitectónica deseada. No afirma que el adaptador, los contratos de eventos ni la integración física estén implementados. Su diseño detallado y su implementación quedan pendientes de la fase técnica.
+
+
+---
+
+## Decisión COMBAT-009 — Runtime defensivo compartido y comandos de respuesta
+
+**Estado:** Aprobada por aclaración expresa del usuario; especificación funcional consolidada en `docs/shared-defensive-combat-runtime-v1.md`.  
+**Fecha:** 2026-12-13
+
+### Decisión
+
+Todas las artes marciales comparten el mismo comportamiento defensivo, interpretación de entradas, validación, evaluación temporal/espacial y resolución. Las diferencias entre disciplinas se limitan a los movimientos/técnicas concretos que materializan cada respuesta y a sus animaciones.
+
+- La **guardia** es la posición natural del personaje durante el combate; no es comando.
+- **Bloqueo normal y desvío/bloqueo perfecto** usan una única entrada `Block`, pero no son el mismo resultado:
+  - **Bloqueo normal:** mantener `Block` activo para sostener la acción. Solo se resuelve si el ataque admite bloqueo normal y la intercepción es viable.
+  - **Desvío/bloqueo perfecto:** activar `Block` en el instante correcto, dentro de la ventana temporal perfecta del ataque. No es un comando independiente ni se obtiene por mantener la entrada.
+  - El runtime distingue el flanco de activación del estado mantenido. Una pulsación puntual fuera de la ventana perfecta no se transforma automáticamente en bloqueo sostenido.
+  - La compatibilidad del bloqueo normal y perfecto permanece regida por COMBAT-002 y COMBAT-004. En particular, las estocadas admiten bloqueo normal solo con escudo, pero bloqueo perfecto con cualquier arma; los tajos admiten ambos con cualquier arma; barridos y ataques de área no admiten ninguno.
+  - Solo el bloqueo perfecto aplica la redirección de fuerza 10/90 de COMBAT-002.
+- **Esquiva** es un solo comando con dirección opcional. Sin dirección ejecuta la retirada predefinida; con dirección solicita una trayectoria en esa dirección. La geometría real decide si evita el ataque. No hay invulnerabilidad. Se conservan las velocidades y distancias independientes, reglas de compromiso, cancelación y acciones concurrentes de COMBAT-003.
+- **Salto** es un comando independiente. Su elegibilidad se rige por COMBAT-004: barridos y tajos horizontales de media o baja altura, siempre sujetos a que la geometría y el tiempo permitan superar realmente la zona de impacto. No evita ataques de área.
+- El **contraataque** no es comando. Es una respuesta contextual automática habilitada por habilidades pasivas desbloqueables en las artes de combate. Solo se ejecuta ante oportunidades declaradas y cuando se cumplen sus condiciones temporales, espaciales y de estado. El caso aprobado de esquivar lateralmente un golpe vertical y atacar durante la recuperación del enemigo no se generaliza a todos los ataques verticales.
+
+### Autoridad y compatibilidad con decisiones anteriores
+
+COMBAT-009 define la capa compartida de entrada y orquestación; no sustituye ni debilita las reglas funcionales anteriores:
+- COMBAT-002 sigue siendo autoridad para elegibilidad, distribución 10/90 y coordinación única del bloqueo perfecto.
+- COMBAT-003 sigue siendo autoridad para esquiva física sin invulnerabilidad, velocidad/distancia, compromiso, cancelaciones, acciones concurrentes y restricciones de consumibles.
+- COMBAT-004 sigue siendo autoridad para la matriz de respuestas permitidas por familia de ataque y para oportunidades contextuales de contraataque.
+
+Si la redacción resumida de COMBAT-009 o del documento de runtime difiere de esos detalles, prevalecen las reglas específicas de COMBAT-002, COMBAT-003 y COMBAT-004. Ninguna modalidad puede sustituirse silenciosamente por otra. Los ataques declaran sus compatibilidades concretas; las referencias por familia no sustituyen los datos de cada movimiento individual.
+
+La disciplina aporta los perfiles cinemáticos/movimientos y animaciones, no una lógica defensiva distinta. El dominio lógico es autoritativo y no depende del motor gráfico. COMBAT-005 conserva la autoridad sobre cancelaciones, compromiso, concurrencia y ventanas de respuesta; COMBAT-006 conserva la fórmula del empuje por bloqueo normal durante el salto. El runtime compartido debe integrar ambas decisiones sin redefinirlas. La especificación no implica que el runtime esté implementado.
