@@ -44,7 +44,8 @@ public static class CombatWeaponGeometryContactDetector
         {
             for (var targetIndex = 0; targetIndex < targetShapes.Count; targetIndex++)
             {
-                if (!CombatGeometryQuery.Intersects(weaponShapes[partIndex], targetShapes[targetIndex]))
+                if (!CombatSpatialMap.MayOverlap(weaponShapes[partIndex], targetShapes[targetIndex]) ||
+                    !CombatGeometryQuery.Intersects(weaponShapes[partIndex], targetShapes[targetIndex]))
                     continue;
                 contacts.Add(new CombatWeaponGeometryContactCandidate(
                     action.CombatantId, defenderState.CombatantId, action.ActionInstanceId,
@@ -124,7 +125,8 @@ public static class CombatWeaponGeometryContactDetector
                         previousWeaponShapes[weaponIndex], currentWeaponShapes[weaponIndex], amount);
                     var targetAtStep = Interpolate(
                         previousTargetShapes[targetIndex], currentTargetShapes[targetIndex], amount);
-                    if (!CombatGeometryQuery.Intersects(weaponAtStep, targetAtStep))
+                    if (!CombatSpatialMap.MayOverlap(weaponAtStep, targetAtStep) ||
+                        !CombatGeometryQuery.Intersects(weaponAtStep, targetAtStep))
                         continue;
                     intersects = true;
                     break;
