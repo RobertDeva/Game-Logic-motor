@@ -92,12 +92,11 @@ La ruta comprueba elegibilidad temporal, no colisión geométrica. El llamador d
 ## Límites de esta entrega
 
 Este scheduler todavía no:
-- no lee dispositivos físicos ni convierte eventos de hardware en fotogramas normalizados;
+- lee dispositivos físicos ni convierte eventos de hardware en fotogramas normalizados;
 - produce movimiento raíz ni actualiza posiciones;
 - consulta geometría, hitboxes barridas o colisiones;
 - genera candidatos de impacto a partir de geometría ni calcula contacto físico;
-- conecta todavía el intent defensivo de Block con el coordinador de impactos;
-- resuelve empujes, esquivas físicas, bloqueos, daño o Postura.
+- resuelve empujes, esquivas físicas ni contraataques contextuales.
 
 El scheduler coordina el tiempo y la coexistencia de acciones. El runtime físico/adaptador seguirá aportando hechos espaciales normalizados y el núcleo conservará la autoridad de las consecuencias de combate.
 
