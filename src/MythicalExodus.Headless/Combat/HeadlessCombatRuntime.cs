@@ -205,14 +205,11 @@ public sealed class HeadlessCombatRuntime
     }
 
     /// <summary>
-    /// Advances logical time, resolves the supplied impact batch in caller-provided
-    /// deterministic order, refreshing each request from the latest authoritative
-    /// participant state before resolution, then performs one temporal pass. Every
-    /// participant must already be registered and active in this encounter.
-    /// </summary>
-    /// <summary>
     /// Low-level impact path for tests and callers that already own hit validation.
-    /// Gameplay attacks should use AdvanceAndProcessScheduled to enforce action windows.
+    /// Advances logical time, resolves the supplied batch in deterministic order,
+    /// refreshes each request from authoritative participant state, then performs
+    /// one temporal pass. Gameplay attacks should use AdvanceAndProcessScheduled
+    /// so authored action hitbox windows are enforced.
     /// </summary>
     public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcess(
         SimulationDuration elapsed,
