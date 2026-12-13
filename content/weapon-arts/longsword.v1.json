@@ -918,6 +918,10 @@
         "activeWindows": [
           {
             "start": 0.3,
+            "end": 0.46
+          },
+          {
+            "start": 0.7,
             "end": 0.84
           }
         ],
