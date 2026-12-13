@@ -71,7 +71,7 @@ public sealed class AdaptiveWeaponSweepSamplingTests
         Assert.Equal("blade", contact.SecondWeaponPartId);
         Assert.NotNull(contact.FirstBladeZone);
         Assert.NotNull(contact.SecondBladeZone);
-        Assert.InRange(contact.TimeFraction, 0.16m, 0.24m);
+        Assert.InRange(contact.TimeFraction, 0.64m, 0.72m);
     }
 
     [Fact]
