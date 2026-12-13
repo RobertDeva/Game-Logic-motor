@@ -386,6 +386,56 @@ public sealed class HeadlessCombatRuntime
 
         return Result<IReadOnlyList<CombatWeaponClashContact>>.Success(Array.AsReadOnly(contacts.ToArray()));
     }
+    /// <summary>
+    /// Resolves the canonical weapon-clash evidence for each action pair at the
+    /// current logical instant. Outcomes are descriptive contact state only:
+    /// this method never applies damage, actor displacement, or action cancellation.
+    /// </summary>
+    public Result<IReadOnlyList<CombatWeaponClashResolution>> ResolveWeaponClashesAtCurrentInstant(
+        IReadOnlyList<ScheduledCombatWeaponClashRequest> clashRequests)
+    {
+        ArgumentNullException.ThrowIfNull(clashRequests);
+        var ordered = clashRequests
+            .OrderBy(request => request.FirstCombatantId.ToString(), StringComparer.Ordinal)
+            .ThenBy(request => request.SecondCombatantId.ToString(), StringComparer.Ordinal)
+            .ThenBy(request => request.FirstActionInstanceId)
+            .ThenBy(request => request.SecondActionInstanceId)
+            .ToArray();
+        var seenPairs = new HashSet<(string FirstCombatant, string SecondCombatant, long FirstAction, long SecondAction)>();
+        var resolutions = new List<CombatWeaponClashResolution>();
+
+        foreach (var request in ordered)
+        {
+            if (request is null)
+                return Result<IReadOnlyList<CombatWeaponClashResolution>>.Failure(
+                    new GameError("combat.runtime.null_weapon_clash_request", "A weapon clash batch cannot contain null requests."));
+
+            var firstId = request.FirstCombatantId.ToString();
+            var secondId = request.SecondCombatantId.ToString();
+            var reversed = string.CompareOrdinal(firstId, secondId) > 0;
+            var pair = reversed
+                ? (secondId, firstId, request.SecondActionInstanceId, request.FirstActionInstanceId)
+                : (firstId, secondId, request.FirstActionInstanceId, request.SecondActionInstanceId);
+            if (!seenPairs.Add(pair))
+                continue;
+
+            var detected = DetectWeaponClashesAtCurrentInstant([request]);
+            if (detected.IsFailure)
+                return Result<IReadOnlyList<CombatWeaponClashResolution>>.Failure(detected.Error!);
+
+            resolutions.AddRange(CombatWeaponClashResolver.Resolve(
+                detected.Value,
+                request.FirstAllowsBindContinuation && request.SecondAllowsBindContinuation));
+        }
+
+        var canonical = resolutions
+            .OrderBy(result => result.Contact.TimeFraction)
+            .ThenBy(result => result.Contact.FirstWeaponPartId, StringComparer.Ordinal)
+            .ThenBy(result => result.Contact.SecondWeaponPartId, StringComparer.Ordinal)
+            .ToArray();
+        return Result<IReadOnlyList<CombatWeaponClashResolution>>.Success(Array.AsReadOnly(canonical));
+    }
+
     private Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcessCore(
         SimulationDuration elapsed,
         IReadOnlyList<CombatImpactResolutionRequest> impactRequests,
