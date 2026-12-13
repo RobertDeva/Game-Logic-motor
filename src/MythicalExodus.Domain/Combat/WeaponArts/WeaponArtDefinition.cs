@@ -150,8 +150,8 @@ public sealed class WeaponArtDefinition
         ArgumentNullException.ThrowIfNull(transitionRules);
         if (guards.Count != 6)
             throw new ArgumentException("The longsword baseline must define exactly six guards.", nameof(guards));
-        if (movements.Count != 31)
-            throw new ArgumentException("The longsword v3.0 baseline must define exactly 31 quantified movements.", nameof(movements));
+        if (movements.Count != 32)
+            throw new ArgumentException("The longsword v3.0 baseline must define exactly 32 quantified movements.", nameof(movements));
 
         Id = id;
         Version = version;
