@@ -26,9 +26,29 @@ public sealed record ScheduledCombatWeaponImpactRequest
     }
 
     public long ActionInstanceId { get; }
+    public CombatBodyCollisionMap? DefenderBodyMap { get; private init; }
     public CombatImpactResolutionRequest ImpactRequest { get; }
     public CombatWeaponCollisionProfile WeaponProfile { get; }
     public CombatWeaponPoseTrack PoseTrack { get; }
     public CombatCollisionProfile DefenderProfile { get; }
     public CombatBlockInputIntent? DefenderBlockIntent { get; }
+
+    public ScheduledCombatWeaponImpactRequest(
+        long actionInstanceId,
+        CombatImpactResolutionRequest impactRequest,
+        CombatWeaponCollisionProfile weaponProfile,
+        CombatWeaponPoseTrack poseTrack,
+        CombatBodyCollisionMap defenderBodyMap,
+        CombatBlockInputIntent? defenderBlockIntent = null)
+        : this(
+            actionInstanceId,
+            impactRequest,
+            weaponProfile,
+            poseTrack,
+            new CombatCollisionProfile([]),
+            defenderBlockIntent)
+    {
+        DefenderBodyMap = defenderBodyMap ?? throw new ArgumentNullException(nameof(defenderBodyMap));
+    }
+
 }
