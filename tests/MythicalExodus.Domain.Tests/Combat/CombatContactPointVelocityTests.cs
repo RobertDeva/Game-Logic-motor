@@ -28,6 +28,7 @@ public sealed class CombatContactPointVelocityTests
         Assert.NotNull(contact.Kinematics);
         Assert.Equal(new CombatVector3(0m, 0m, -6m), contact.Kinematics.RelativeVelocity);
         Assert.Equal(6m, contact.Kinematics.ClosingSpeedMetersPerSecond);
+        Assert.Equal(1m, contact.TimeFraction);
     }
 
     [Fact]
@@ -55,6 +56,7 @@ public sealed class CombatContactPointVelocityTests
         Assert.NotNull(contact.Kinematics);
         Assert.Equal(new CombatVector3(-30m, 0m, 30m), contact.Kinematics.RelativeVelocity);
         Assert.Equal(30m, contact.Kinematics.ClosingSpeedMetersPerSecond);
+        Assert.Equal(1m, contact.TimeFraction);
     }
 
     private static CombatScheduledActionSnapshot CreateAction(EntityId attacker)
