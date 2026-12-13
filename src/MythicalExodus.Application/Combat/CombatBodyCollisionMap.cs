@@ -110,6 +110,27 @@ public sealed class CombatSpatialMap
 
     public bool Remove(EntityId entityId) => _entries.Remove(entityId);
 
+    /// <summary>
+    /// Conservative shape-level broad phase. False positives are permitted;
+    /// a false result guarantees the supplied sphere/capsule bounds cannot overlap.
+    /// </summary>
+    public static bool MayOverlap(
+        ICombatCollisionShape first,
+        ICombatCollisionShape second,
+        decimal maximumSeparationMeters = 0m)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumSeparationMeters);
+        var (centerA, radiusA) = BoundingSphere(first);
+        var (centerB, radiusB) = BoundingSphere(second);
+        var delta = centerA - centerB;
+        var reach = radiusA + radiusB + maximumSeparationMeters;
+        return (delta.X * delta.X) + (delta.Y * delta.Y) + (delta.Z * delta.Z) <= reach * reach;
+    }
+
+
+
     public IReadOnlyList<CombatSpatialCandidate> FindPotentialContacts(decimal maximumSeparationMeters = 0m)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maximumSeparationMeters);
@@ -313,7 +334,8 @@ public static class CombatNamedBodyContactDetector
                 var amount = (decimal)step / substeps;
                 var weaponAtStep = InterpolateShape(previousWeapons[weaponIndex], currentWeapons[weaponIndex], amount);
                 var zoneAtStep = InterpolateShape(previousZones[zoneIndex].Shape, currentZones[zoneIndex].Shape, amount);
-                if (!CombatGeometryQuery.Intersects(weaponAtStep, zoneAtStep))
+                if (!CombatSpatialMap.MayOverlap(weaponAtStep, zoneAtStep) ||
+                    !CombatGeometryQuery.Intersects(weaponAtStep, zoneAtStep))
                     continue;
                 var manifold = CombatContactManifoldCalculator.Calculate(weaponAtStep, zoneAtStep);
                 var weaponLocalPoint = CombatContactManifoldCalculator.GetLocalCenterlinePoint(
