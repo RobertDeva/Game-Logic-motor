@@ -1,6 +1,6 @@
 # Interpretación de la entrada Block — implementación v1
 
-**Estado:** unidad de dominio integrada en `main` mediante PR #38. Interpretación y selección de respuesta están implementadas y probadas; la conexión al scheduler y al flujo runtime de entrada/impacto sigue pendiente.
+**Estado:** unidad de dominio integrada mediante PR #38 y conectada al scheduler mediante `CombatActionInputRouter`. La interpretación por tick y el inicio/deduplicación de la acción Block están probados; el intent aún debe conectarse al flujo de resolución de impactos.
 **Ámbito:** entrada única `Block`, inicio/mantenimiento de su acción y selección de respuesta al instante del impacto.
 **Frecuencia:** ticks enteros del reloj lógico; el host mantiene la frecuencia aprobada de 60 Hz.
 **Autoridad funcional:** COMBAT-002, COMBAT-004, COMBAT-005 y COMBAT-009, junto con `docs/shared-defensive-combat-runtime-v1.md`.
@@ -78,7 +78,7 @@ Las pruebas verifican:
 
 ## Trabajo restante del runtime compartido
 
-1. Conectar `CombatBlockInputFrame` y `CombatBlockInputIntent` con las entradas del host y las solicitudes `Block` del scheduler.
+1. Conectar el `CombatBlockInputIntent` devuelto por el router con el contexto del impacto correspondiente al mismo tick.
 2. Suministrar al resolver la fase lógica real de la acción en el tick del impacto; no inferirla de la animación.
 3. Conectar el resultado defensivo con `CombatImpactResolutionCoordinator`, preservando COMBAT-002 y su punto único de coordinación.
 4. Incorporar contacto/intercepción geométrica real antes de aceptar un candidato de impacto.
