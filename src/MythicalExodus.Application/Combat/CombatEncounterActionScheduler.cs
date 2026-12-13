@@ -223,6 +223,17 @@ public sealed class CombatEncounterActionScheduler
         return _pendingActions[combatantId].Count;
     }
 
+    /// <summary>Returns whether an action of the requested kind is active or waiting in this combatant's FIFO queue.</summary>
+    public bool HasActiveOrPendingAction(EntityId combatantId, CombatScheduledActionKind kind)
+    {
+        EnsureRegistered(combatantId);
+        if (!Enum.IsDefined(kind))
+            throw new ArgumentOutOfRangeException(nameof(kind));
+
+        return _activeActions[combatantId].Any(action => action.Kind == kind) ||
+               _pendingActions[combatantId].Any(action => action.Kind == kind);
+    }
+
     private CombatActionScheduleReceipt TryStart(
         EntityId combatantId,
         CombatantRole role,
