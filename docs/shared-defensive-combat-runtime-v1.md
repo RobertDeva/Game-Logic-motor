@@ -43,6 +43,21 @@ El runtime debe distinguir entre el estado mantenido de la entrada y el instante
 
 El bloqueo perfecto conserva la mecánica de redirección y distribución definida en COMBAT-002. Este documento no modifica su reparto de resonancia, clases compatibles ni punto único de coordinación en `CombatImpactResolutionCoordinator`.
 
+La elegibilidad de bloqueo normal y perfecto se rige por la matriz de COMBAT-004, que esta especificación reproduce para hacer explícito el contrato del runtime. No se puede inferir compatibilidad únicamente de la familia genérica del comando:
+
+| Familia de ataque | Bloqueo normal | Bloqueo perfecto / desvío |
+|---|---|---|
+| Tajo vertical | Sí, con cualquier arma | Sí, con cualquier arma |
+| Tajo horizontal | Sí, con cualquier arma | Sí, con cualquier arma |
+| Tajo diagonal | Sí, con cualquier arma | Sí, con cualquier arma |
+| Estocada | Solo con escudo | Sí, con cualquier arma |
+| Barrido | No | No |
+| Ataque de área | No | No |
+
+La compatibilidad del bloqueo perfecto incluye tajos y estocadas, independientemente de que el tajo sea vertical, horizontal o diagonal. Su peso o fuerza no lo excluye por sí solo. No admite barridos, agarres ni ataques de área. Para el bloqueo normal, la estocada exige escudo; los tajos admiten cualquier arma. La tabla no autoriza el bloqueo normal contra agarres: su elegibilidad debe declararse explícitamente en los datos del ataque y no se debe inferir por analogía.
+
+El bloqueo normal detiene o amortigua el impacto conforme al sistema de impacto y resonancia aplicable; no activa la redirección 10/90 de COMBAT-002. Esa distribución pertenece exclusivamente al bloqueo perfecto.
+
 ### 3.2 Esquiva
 
 Existe un único comando `Dodge`, con una dirección opcional:
@@ -51,13 +66,35 @@ Existe un único comando `Dodge`, con una dirección opcional:
 
 La retirada no es otro comando ni otra familia de acción. Es la modalidad de esquiva que se utiliza cuando no se proporciona dirección.
 
-La dirección solicitada no garantiza que el personaje evite el ataque. La colisión se evalúa contra la trayectoria real del personaje y la geometría activa del ataque. La esquiva nunca concede invulnerabilidad ni frames de invulnerabilidad. Se mantienen las reglas de velocidad y distancia de esquiva como magnitudes independientes, así como las reglas existentes de compromiso, cancelación y acciones concurrentes.
+La dirección solicitada no garantiza que el personaje evite el ataque. La colisión se evalúa contra la trayectoria real del personaje y la geometría activa del ataque. La esquiva nunca concede invulnerabilidad ni frames de invulnerabilidad. Se mantienen las reglas de velocidad y distancia de esquiva como magnitudes independientes: la velocidad determina la rapidez de ejecución y la distancia determina el espacio recorrido; no se combinan en una sola magnitud.
 
-### 3.4 Salto
+Las respuestas espaciales de referencia de COMBAT-003/004 son:
+- Tajo vertical: esquiva lateral.
+- Tajo horizontal: retroceso para salir del alcance lateral del arma.
+- Tajo diagonal: desplazamiento hacia el lado desde el que se origina el movimiento del arma.
+- Estocada: esquiva lateral.
+- Barrido: salto o retroceso, según la geometría y la viabilidad.
+- Área circular: salida por la dirección viable más cercana.
+- Área direccional: abandonar la zona de afectación.
 
-`Jump` es un comando independiente. Solo evita el ataque cuando la geometría, altura, trayectoria y tiempo permiten que el volumen del personaje abandone la zona de impacto. No concede invulnerabilidad.
+Son referencias, no resultados garantizados. En especial, para un ataque de área la salida óptima puede ser lateral, diagonal o incluso hacia delante si esa trayectoria permite abandonar antes el volumen efectivo. El runtime debe evaluar la geometría real y el tiempo de salida.
 
-La elegibilidad concreta por ataque se conserva en los metadatos/reglas de ese ataque y en la matriz funcional aprobada.
+Se conserva el compromiso especial de la esquiva: no puede cancelarse para sustituirla por otra acción; durante su animación puede coexistir con acciones ofensivas compatibles sin cancelar su desplazamiento; no se puede bloquear ni saltar durante ella. Los consumibles están prohibidos durante esquiva y salto. El uso de consumibles requiere su propia animación y no puede solaparse con acciones ofensivas o defensivas incompatibles; la excepción aprobada es su uso durante la carrera cuando la combinación sea compatible.
+
+### 3.3 Salto
+
+`Jump` es un comando independiente. Solo evita el ataque cuando la geometría, altura, trayectoria y tiempo permiten que el volumen del personaje abandone la zona de impacto. No concede invulnerabilidad. Su elegibilidad concreta se rige por COMBAT-004:
+
+| Familia de ataque | Salto permitido |
+|---|---|
+| Tajo vertical | No por defecto |
+| Tajo horizontal | Solo si es de media o baja altura |
+| Tajo diagonal | No por defecto |
+| Estocada | No |
+| Barrido | Sí |
+| Ataque de área | No; debe abandonarse la zona efectiva |
+
+La matriz expresa permiso, no éxito automático. El volumen del personaje debe superar realmente la zona de impacto antes del contacto. La elegibilidad concreta por ataque se conserva en los metadatos/reglas de ese ataque y en la matriz funcional aprobada.
 
 ## 4. Contraataques contextuales como habilidades pasivas
 
@@ -83,13 +120,13 @@ La habilidad pasiva habilita la oportunidad; no garantiza el impacto. El runtime
 
 El runtime debe ejecutar un flujo determinista equivalente a:
 
-1. Recibir el estado autoritativo del combatiente, la definición del ataque entrante y el comando defensivo (incluida la dirección opcional de esquiva).
-2. Consultar los metadatos del ataque para obtener respuestas permitidas, ventanas temporales, geometría, altura, alcance y condiciones.
+1. Recibir el estado autoritativo del combatiente, la definición del ataque entrante y la entrada defensiva. Para `Block`, registrar tanto el flanco de activación como el estado mantenido; para `Dodge`, la dirección opcional.
+2. Consultar los metadatos del ataque para obtener respuestas permitidas, ventanas temporales, geometría, altura, alcance y condiciones. La elegibilidad concreta debe respetar la matriz de COMBAT-004 y las reglas específicas de COMBAT-002/003.
 3. Leer la pose/guardia natural actual, orientación, posición, arma equipada, movimiento y fase de acción del defensor.
 4. Validar que la acción solicitada puede iniciarse desde el estado actual y que existe tiempo suficiente para ejecutarla.
 5. Resolver el movimiento concreto de la disciplina equipada a través de su definición de movimiento; la disciplina no cambia las reglas de elegibilidad.
 6. Evaluar trayectorias y volúmenes de colisión de forma continua/swept a 60 Hz, evitando tunneling entre ticks.
-7. Determinar el resultado: bloqueo perfecto/desvío, bloqueo normal, bloqueo fallido, esquiva efectiva/impacto, salto efectivo/impacto o ausencia de contacto.
+7. Determinar el resultado: bloqueo perfecto/desvío, bloqueo normal, bloqueo fallido, esquiva efectiva/impacto, salto efectivo/impacto o ausencia de contacto. Si el ataque no admite la respuesta solicitada, rechazar esa respuesta sin sustituirla por otra.
 8. Si se abre una oportunidad de contraataque, comprobar que la pasiva está desbloqueada y que se cumplen todas sus condiciones. Si se cumplen, iniciar automáticamente la acción contextual.
 9. Entregar al coordinador central de impactos un único resultado autoritativo, sin recalcular la elegibilidad ni aplicar dos veces el mismo impacto.
 
@@ -123,7 +160,7 @@ Los nombres son conceptuales y no obligan a adoptar literalmente estos tipos:
 
 - `DefensiveCommand`: `Block`, `Dodge`, `Jump`. Para `Block`, el contrato de entrada debe distinguir activación puntual (flanco de pulsación) y mantenimiento (estado sostenido); el desvío no es un comando.
 - `DodgeInput`: dirección opcional; ausencia significa retirada predefinida.
-- `IncomingAttackContext`: identidad del ataque, clase, trayectoria, alcance, altura, hit volumes, ventanas, compatibilidades y fase.
+- `IncomingAttackContext`: identidad del ataque, clase, trayectoria, alcance, altura, hit volumes, ventanas, compatibilidades independientes para bloqueo normal, bloqueo perfecto, esquiva y salto, y fase.
 - `DefenderCombatSnapshot`: pose/guardia natural, orientación, posición, arma/escudo, acción/fase actual, movilidad y habilidades pasivas desbloqueadas.
 - `DefensiveMovementDefinition`: movimiento concreto asociado a un comando para una disciplina, con fases, trayectoria, ventanas y transiciones.
 - `DefensiveResolution`: comando solicitado, modalidad de entrada (activación puntual o mantenimiento), movimiento ejecutado, resultado, contacto, instante de resolución y consecuencias.
