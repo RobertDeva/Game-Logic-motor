@@ -231,7 +231,7 @@ public sealed class HeadlessCombatRuntime
     public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcess(
         SimulationDuration elapsed,
         IReadOnlyList<CombatImpactResolutionRequest> impactRequests) =>
-        AdvanceAndProcessCore(elapsed, impactRequests, scheduledActionInstanceIds: null, defenderBlockIntents: null);
+        AdvanceAndProcessCore(elapsed, impactRequests, scheduledActionInstanceIds: null, defenderBlockIntents: null, geometryRequests: null);
 
     /// <summary>
     /// Resolves impacts associated with an active offensive action whose authored
@@ -255,14 +255,41 @@ public sealed class HeadlessCombatRuntime
             elapsed,
             scheduled.Select(request => request.ImpactRequest).ToArray(),
             scheduled.Select(request => request.ActionInstanceId).ToArray(),
-            scheduled.Select(request => request.DefenderBlockIntent).ToArray());
+            scheduled.Select(request => request.DefenderBlockIntent).ToArray(),
+            geometryRequests: null);
+    }
+
+    /// <summary>
+    /// Resolves impacts only when explicitly authored attack and body profiles
+    /// intersect at the resulting authoritative simulation tick. Geometry is
+    /// evaluated after movement and action advancement, immediately before impact resolution.
+    /// </summary>
+    public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcessGeometryScheduled(
+        SimulationDuration elapsed,
+        IReadOnlyList<ScheduledCombatGeometryImpactRequest> geometryImpactRequests)
+    {
+        ArgumentNullException.ThrowIfNull(geometryImpactRequests);
+        var scheduled = geometryImpactRequests.ToArray();
+        if (scheduled.Any(request => request is null))
+        {
+            return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
+                new GameError("combat.runtime.null_geometry_impact", "A geometry impact batch cannot contain null requests."));
+        }
+
+        return AdvanceAndProcessCore(
+            elapsed,
+            scheduled.Select(request => request.ImpactRequest).ToArray(),
+            scheduled.Select(request => request.ActionInstanceId).ToArray(),
+            scheduled.Select(request => request.DefenderBlockIntent).ToArray(),
+            scheduled);
     }
 
     private Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcessCore(
         SimulationDuration elapsed,
         IReadOnlyList<CombatImpactResolutionRequest> impactRequests,
         IReadOnlyList<long>? scheduledActionInstanceIds,
-        IReadOnlyList<CombatBlockInputIntent?>? defenderBlockIntents)
+        IReadOnlyList<CombatBlockInputIntent?>? defenderBlockIntents,
+        IReadOnlyList<ScheduledCombatGeometryImpactRequest>? geometryRequests)
     {
         if (elapsed.Ticks <= 0)
         {
@@ -355,6 +382,33 @@ public sealed class HeadlessCombatRuntime
                             new GameError(
                                 "combat.runtime.impact_outside_active_window",
                                 "An impact can resolve only while its scheduled action has an active hitbox window."));
+                    }
+
+                    if (geometryRequests is not null)
+                    {
+                        var geometryRequest = geometryRequests[index];
+                        if (geometryRequest.ActionInstanceId != action.ActionInstanceId ||
+                            geometryRequest.ImpactRequest.Attacker.EntityId != action.CombatantId)
+                        {
+                            return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                new GameError(
+                                    "combat.runtime.geometry_candidate_identity_mismatch",
+                                    "The geometry request must reference the exact scheduled action and attacker."));
+                        }
+
+                        var contacts = CombatGeometryContactDetector.FindContacts(
+                            action,
+                            geometryRequest.AttackerProfile,
+                            _spatialSimulation.GetState(request.Attacker.EntityId),
+                            geometryRequest.DefenderProfile,
+                            _spatialSimulation.GetState(request.Defender.EntityId));
+                        if (contacts.Count == 0)
+                        {
+                            return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                new GameError(
+                                    "combat.runtime.no_geometric_contact",
+                                    "The authored attack and defender profiles do not intersect at the impact tick."));
+                        }
                     }
                 }
 

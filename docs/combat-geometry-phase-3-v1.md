@@ -42,7 +42,9 @@ CombatGeometryContactDetector.FindContacts recibe la instantánea de una acción
 
 Cada candidato identifica atacante, defensor, instancia de acción e índices de las formas que hicieron contacto. El orden es estable: índice de forma ofensiva y después índice de forma corporal.
 
-Un candidato geométrico no aplica daño. Debe convertirse en la solicitud programada correspondiente, que vuelve a validar propietario, categoría y ventana temporal antes de llegar al coordinador central de impactos. La detección debe ejecutarse con los estados espaciales del tick que se pretende resolver; no se deben reutilizar candidatos de ticks anteriores.
+El runtime ofrece AdvanceAndProcessGeometryScheduled para cerrar el recorrido en un solo paso. Recibe solicitudes con los perfiles ofensivo y corporal; avanza el reloj compartido, la simulación espacial y el scheduler, y evalúa la geometría con los estados del tick resultante justo antes de resolver el impacto. Rechaza la solicitud si no hay intersección o si la instancia de acción no coincide. Después mantiene las validaciones de propietario, categoría y ventana temporal, y entrega el impacto al coordinador central. Los candidatos geométricos no aplican daño por sí mismos.
+
+AdvanceAndProcessScheduled se conserva como ruta compatible para adaptadores que ya validan el contacto por su cuenta. AdvanceAndProcessGeometryScheduled es la ruta recomendada cuando la geometría explícita debe ser la autoridad de contacto.
 
 ## Límites deliberados
 
