@@ -740,15 +740,17 @@ Esta aprobación define la frontera arquitectónica deseada. No afirma que el ad
 Todas las artes marciales comparten el mismo comportamiento defensivo, comandos, reglas de elegibilidad, evaluación temporal/espacial y resolución. Las diferencias entre disciplinas se limitan a los movimientos/técnicas concretos que materializan cada respuesta y a sus animaciones.
 
 - La **guardia** es la posición natural del personaje durante el combate; no es comando.
-- **Bloqueo** es un solo comando. El resultado es bloqueo perfecto si se ejecuta dentro de la ventana temporal válida y cumple las condiciones de ataque/contacto; fuera de ella puede ser bloqueo normal si todavía es viable. No hay comandos separados para bloqueo normal y perfecto.
-- **Desvío** es un comando independiente, sujeto a que el ataque y la geometría permitan alterar su trayectoria.
+- **Bloqueo y desvío** utilizan un único comando de entrada: `Block`, pero se distinguen por la forma de ejecutarlo:
+  - **Bloqueo normal:** el jugador mantiene `Block` activo para conservar la acción de bloqueo. Si el ataque es compatible y la intercepción resulta viable, se resuelve un bloqueo normal.
+  - **Desvío o bloqueo perfecto:** el jugador activa `Block` mediante una pulsación precisa dentro de la ventana temporal del ataque. Esta ejecución puntual desvía la fuerza del ataque conforme a COMBAT-002, siempre que se cumplan también las condiciones de compatibilidad, pose, geometría y contacto.
+  - El desvío no es un comando independiente ni se obtiene manteniendo el bloqueo. El runtime distingue el flanco de activación de la entrada mantenida. Una pulsación fuera de la ventana perfecta no se transforma automáticamente en bloqueo sostenido.
 - **Esquiva** es un solo comando con dirección opcional. Sin dirección ejecuta una retirada predefinida; con dirección ejecuta una esquiva hacia la dirección solicitada. Retirada no es comando ni acción separada.
 - **Salto** es un comando independiente y solo evita ataques cuya geometría permita superar la zona de impacto.
 - El **contraataque** no es comando. Es una respuesta contextual automática habilitada por habilidades pasivas desbloqueables en las artes de combate. El runtime solo la ejecuta si se cumplen las condiciones específicas de la oportunidad, tiempo, espacio y estado.
 
 ### Prevalencia y compatibilidad
 
-COMBAT-009 precisa y, cuando corresponda, prevalece sobre descripciones anteriores incompatibles de COMBAT-004 acerca de comandos separados o guardia como entrada. No modifica la elegibilidad de bloqueo perfecto, la distribución de resonancia ni el punto único de coordinación aprobados en COMBAT-002. La esquiva continúa sin invulnerabilidad conforme a COMBAT-003.
+COMBAT-009 precisa y, cuando corresponda, prevalece sobre descripciones anteriores incompatibles de COMBAT-004 acerca de comandos separados o guardia como entrada. No modifica la elegibilidad del bloqueo perfecto, la distribución de resonancia ni el punto único de coordinación aprobados en COMBAT-002. La esquiva continúa sin invulnerabilidad conforme a COMBAT-003.
 
 Los ataques siguen declarando qué respuestas admiten. La disciplina aporta los perfiles cinemáticos/movimientos y animaciones, no una lógica defensiva distinta. El dominio lógico es autoritativo y no depende del motor gráfico.
 
