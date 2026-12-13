@@ -115,6 +115,86 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
+    public void Scheduled_impact_is_rejected_before_the_authored_hitbox_window()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
+            var action = runtime.Actions.Schedule(
+                attacker.Id,
+                CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("attacker.attack", openTick: 2, closeTick: 3));
+            var impact = CreatePlayerImpactRequest(runtime, attacker.Id, defender.Id);
+
+            var result = runtime.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(1),
+                [new ScheduledCombatImpactRequest(action.ActionInstanceId, impact)]);
+
+            Assert.True(result.IsFailure);
+            Assert.Equal("combat.runtime.impact_outside_active_window", result.Error!.Code);
+            Assert.Empty(runtime.PublishedImpacts);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Scheduled_impact_resolves_inside_the_authored_hitbox_window()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
+            var action = runtime.Actions.Schedule(
+                attacker.Id,
+                CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("attacker.attack", openTick: 2, closeTick: 3));
+            var impact = CreatePlayerImpactRequest(runtime, attacker.Id, defender.Id);
+
+            var result = runtime.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(2),
+                [new ScheduledCombatImpactRequest(action.ActionInstanceId, impact)]);
+
+            Assert.True(result.IsSuccess);
+            Assert.Single(result.Value.ImpactBatch);
+            Assert.Single(runtime.PublishedImpacts);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Scheduled_impact_cannot_use_an_action_owned_by_another_combatant()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
+            var otherAction = runtime.Actions.Schedule(
+                defender.Id,
+                CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("defender.attack", openTick: 1, closeTick: 8));
+            var impact = CreatePlayerImpactRequest(runtime, attacker.Id, defender.Id);
+
+            var result = runtime.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(2),
+                [new ScheduledCombatImpactRequest(otherAction.ActionInstanceId, impact)]);
+
+            Assert.True(result.IsFailure);
+            Assert.Equal("combat.runtime.scheduled_action_not_active", result.Error!.Code);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Inactive_combatants_are_persisted_but_do_not_receive_temporal_updates()
     {
         var path = CreateTemporaryPath();
@@ -608,13 +688,61 @@ public sealed class HeadlessCombatRuntimeTests
         }
     }
 
-    private static CombatActionTimelineDefinition CreateActionTimeline(string actionId) =>
+    private static CombatActionTimelineDefinition CreateActionTimeline(
+        string actionId,
+        int openTick = 1,
+        int closeTick = 8) =>
         new(
             new ActionId(actionId),
             durationTicks: 10,
             recoveryTicks: 2,
-            activeWindows: [new CombatActionTickWindow(1, 8)],
+            activeWindows: [new CombatActionTickWindow(openTick, closeTick)],
             activePhaseStartsAtTick: 1);
+
+    private static HeadlessCombatRuntime CreateRuntimeWithTwoPlayers(
+        string path,
+        out PlayerCharacter attacker,
+        out PlayerCharacter defender)
+    {
+        var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+        attacker = new PlayerCharacter(
+            EntityId.New(),
+            PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+        defender = new PlayerCharacter(
+            EntityId.New(),
+            PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+        runtime.PlayerCharacters.Save(attacker);
+        runtime.PlayerCharacters.Save(defender);
+        runtime.RegisterCombatant(CombatantDefinition.ForPlayer(attacker, 100m, 2m));
+        runtime.RegisterCombatant(CombatantDefinition.ForPlayer(defender, 100m, 2m));
+        return runtime;
+    }
+
+    private static CombatImpactResolutionRequest CreatePlayerImpactRequest(
+        HeadlessCombatRuntime runtime,
+        EntityId attackerId,
+        EntityId defenderId)
+    {
+        var physical = new DamageTypeId("physical");
+        return new CombatImpactResolutionRequest(
+            runtime.CreateImpactContext(attackerId).Value,
+            runtime.CreateImpactContext(defenderId).Value,
+            CombatActionCategory.PlayerNormalAttack,
+            [new CombatAttackDamageComponent(
+                physical,
+                new OffensiveDamageComponentDefinition("scheduled-blade", 100m, []),
+                isPhysical: true)],
+            new Dictionary<DamageTypeId, DamageResistanceProfile>
+            {
+                [physical] = new DamageResistanceProfile(physical, 0m, 0m, 0m, 0m, 0m, 0.60m, 1m)
+            },
+            new CombatAttackResponseDefinition(CombatAttackClass.Slash, true, true),
+            CombatDefenseResponse.None,
+            wasWithinPerfectWindow: false,
+            attackSignatureLog: 0m,
+            new ImpactResonanceParameters(100m, 100m, 100m, 100m));
 
     private static CombatantImpactContext CreateContext(
         CombatTemporalState state,
