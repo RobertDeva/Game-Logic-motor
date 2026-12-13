@@ -273,7 +273,8 @@ public sealed class CombatImpactResolutionCoordinator
             defenderBlockedPosturePressure,
             attackerBlockedPosturePressure,
             defenderImpactDebt,
-            attackerImpactDebt);
+            attackerImpactDebt,
+            request.Contacts);
 
         try
         {
