@@ -92,6 +92,45 @@ public sealed class CombatBodyCollisionMapTests
     }
 
 
+
+    [Fact]
+    public void Swept_named_contact_detects_a_body_zone_between_tick_endpoints()
+    {
+        var attacker = EntityId.New();
+        var defender = EntityId.New();
+        var timeline = new CombatActionTimelineDefinition(
+            new ActionId("test.named-zone-swept-contact"), 3, 0,
+            [new CombatActionTickWindow(0, 2)], activePhaseStartsAtTick: 0);
+        var action = new CombatScheduledActionSnapshot(
+            72, attacker, CombatScheduledActionKind.Offensive,
+            CombatActionExecution.Start(timeline, 0).AdvanceTo(1),
+            new CombatActionConcurrencyProfile());
+        var weapon = new CombatWeaponCollisionProfile([
+            new CombatWeaponCollisionPart("blade", new CombatLocalSphere(CombatVector3.Zero, 0.1m))
+        ], 4, 0.08m);
+        var pose = new CombatWeaponPose(
+            CombatVector3.Zero,
+            new CombatVector3(1m, 0m, 0m),
+            new CombatVector3(0m, 1m, 0m),
+            new CombatVector3(0m, 0m, 1m));
+        var body = new CombatBodyCollisionMap([
+            new CombatBodyCollisionZone("torso", new CombatLocalSphere(CombatVector3.Zero, 0.1m))
+        ]);
+        var previousAttacker = State(attacker, -1m);
+        var currentAttacker = State(attacker, 1m);
+        var defenderState = State(defender, 0m);
+
+        var contact = Assert.Single(CombatNamedBodyContactDetector.FindSweptContacts(
+            action, weapon, pose, pose,
+            previousAttacker, currentAttacker,
+            body, defenderState, defenderState));
+
+        Assert.Equal("torso", contact.DefenderZoneId);
+        Assert.Equal("blade", contact.WeaponPartId);
+        Assert.Equal(72, contact.ActionInstanceId);
+        Assert.Equal(0.2m, contact.Manifold.PenetrationDepth);
+    }
+
     [Fact]
     public void Contact_manifold_reports_point_normal_and_penetration()
     {
