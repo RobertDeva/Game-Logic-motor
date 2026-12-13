@@ -24,8 +24,11 @@ public sealed class HeadlessSpatialRuntimeTests
                 EntityId.New(), PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             runtime.PlayerCharacters.Save(attacker);
             runtime.PlayerCharacters.Save(defender);
+            var bodyMap = new CombatBodyCollisionMap([
+                new CombatBodyCollisionZone("torso", new CombatLocalSphere(CombatVector3.Zero, 0.1m))
+            ]);
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(attacker, 100m, 2m));
-            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(defender, 100m, 2m));
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(defender, 100m, 2m, bodyCollisionMap: bodyMap));
             runtime.Spatial.SetState(new CombatantSpatialState(
                 attacker.Id, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
             runtime.Spatial.SetState(new CombatantSpatialState(
@@ -48,9 +51,6 @@ public sealed class HeadlessSpatialRuntimeTests
                 new CombatWeaponPoseKeyframe(1, pose),
                 new CombatWeaponPoseKeyframe(2, pose)
             ]);
-            var bodyMap = new CombatBodyCollisionMap([
-                new CombatBodyCollisionZone("torso", new CombatLocalSphere(CombatVector3.Zero, 0.1m))
-            ]);
             var physical = new DamageTypeId("physical");
             var impact = new CombatImpactResolutionRequest(
                 runtime.CreateImpactContext(attacker.Id).Value,
@@ -71,7 +71,7 @@ public sealed class HeadlessSpatialRuntimeTests
             var step = runtime.AdvanceAndProcessWeaponGeometryScheduled(
                 SimulationDuration.FromTicks(2),
                 [new ScheduledCombatWeaponImpactRequest(
-                    action.ActionInstanceId, impact, weapon, poseTrack, bodyMap)]);
+                    action.ActionInstanceId, impact, weapon, poseTrack, new CombatCollisionProfile([]))]);
 
             Assert.True(step.IsSuccess);
             var resolved = Assert.Single(step.Value.ImpactBatch);
