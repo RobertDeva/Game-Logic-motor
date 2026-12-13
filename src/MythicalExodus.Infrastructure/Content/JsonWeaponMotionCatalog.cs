@@ -139,7 +139,7 @@ public sealed class JsonWeaponMotionCatalog
 
     private sealed record MotionDocument(
         int SchemaVersion, string AssetId, string WeaponArtId, int WeaponArtVersion,
-        int SimulationFrequencyHz, CoordinateFrame? CoordinateFrame, MotionTrack[]? Tracks);
+        int SimulationFrequencyHz, CoordinateFrame? CoordinateFrame, string AuthoringMethod, string HistoricalDisclaimer, MotionTrack[]? Tracks);
     private sealed record CoordinateFrame(string Origin, Axes? Axes, string BladeDirection);
     private sealed record Axes(string X, string Y, string Z);
     private sealed record MotionTrack(
