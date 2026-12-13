@@ -15,6 +15,8 @@ public sealed record CombatContactManifold(
 {
     /// <summary>Non-overlap gap between the two volume surfaces, zero while touching or penetrating.</summary>
     public decimal SeparationDistanceMeters { get; init; }
+    public decimal FirstShapeParameter { get; init; }
+    public decimal SecondShapeParameter { get; init; }
 }
 
 /// <summary>
@@ -32,7 +34,9 @@ public static class CombatContactManifoldCalculator
         ArgumentNullException.ThrowIfNull(second);
         var (a0, a1, radiusA) = Segment(first);
         var (b0, b1, radiusB) = Segment(second);
-        var (closestA, closestB) = ClosestPoints(a0, a1, b0, b1);
+        var closest = ClosestPoints(a0, a1, b0, b1);
+        var closestA = closest.First;
+        var closestB = closest.Second;
         var delta = closestB - closestA;
         var distanceSquared = Dot(delta, delta);
         var distance = Sqrt(distanceSquared);
@@ -47,7 +51,26 @@ public static class CombatContactManifoldCalculator
             Math.Max(0m, radiusA + radiusB - distance),
             distance)
         {
-            SeparationDistanceMeters = Math.Max(0m, distance - radiusA - radiusB)
+            SeparationDistanceMeters = Math.Max(0m, distance - radiusA - radiusB),
+            FirstShapeParameter = closest.FirstParameter,
+            SecondShapeParameter = closest.SecondParameter
+        };
+    }
+
+
+    public static CombatVector3 GetLocalCenterlinePoint(
+        ICombatLocalCollisionShape shape,
+        decimal segmentParameter)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        if (segmentParameter < 0m || segmentParameter > 1m)
+            throw new ArgumentOutOfRangeException(nameof(segmentParameter));
+        return shape switch
+        {
+            CombatLocalSphere sphere => sphere.Center,
+            CombatLocalCapsule capsule =>
+                capsule.Start + ((capsule.End - capsule.Start) * segmentParameter),
+            _ => throw new ArgumentException("Unsupported local collision shape.", nameof(shape))
         };
     }
 
@@ -60,7 +83,7 @@ public static class CombatContactManifoldCalculator
             _ => throw new ArgumentException("Unsupported collision shape.", nameof(shape))
         };
 
-    private static (CombatVector3 First, CombatVector3 Second) ClosestPoints(
+    private static (CombatVector3 First, CombatVector3 Second, decimal FirstParameter, decimal SecondParameter) ClosestPoints(
         CombatVector3 p1, CombatVector3 q1, CombatVector3 p2, CombatVector3 q2)
     {
         var d1 = q1 - p1;
@@ -72,7 +95,7 @@ public static class CombatContactManifoldCalculator
         decimal s;
         decimal t;
         if (a == 0m && e == 0m)
-            return (p1, p2);
+            return (p1, p2, 0m, 0m);
         if (a == 0m)
         {
             s = 0m;
@@ -104,7 +127,7 @@ public static class CombatContactManifoldCalculator
                 }
             }
         }
-        return (p1 + (d1 * s), p2 + (d2 * t));
+        return (p1 + (d1 * s), p2 + (d2 * t), s, t);
     }
 
     private static decimal Dot(CombatVector3 a, CombatVector3 b) =>

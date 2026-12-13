@@ -23,6 +23,7 @@ namespace MythicalExodus.Headless.Combat;
 public sealed class HeadlessCombatRuntime
 {
     private readonly ManualGameClock _clock;
+    private readonly decimal _ticksPerSecond;
     private readonly CombatEncounterActionScheduler _actionScheduler;
     private readonly CombatActionInputRouter _actionInputs;
     private readonly CombatSpatialSimulation _spatialSimulation;
@@ -44,6 +45,7 @@ public sealed class HeadlessCombatRuntime
     public HeadlessCombatRuntime(string saveFilePath, decimal ticksPerSecond)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(saveFilePath);
+        _ticksPerSecond = ticksPerSecond;
         var settings = new CombatTemporalSettings(ticksPerSecond);
         var durableStore = new JsonCombatTemporalStateStore(saveFilePath);
         durableStore.ConfigureTickRate(settings.TicksPerSecond);
@@ -568,7 +570,8 @@ public sealed class HeadlessCombatRuntime
                                 currentAttackerState,
                                 defenderBodyMap,
                                 previousDefenderState,
-                                currentDefenderState);
+                                currentDefenderState,
+                                _ticksPerSecond);
                             weaponContactSeparations = CombatNamedBodyContactDetector.FindCurrentSeparations(
                                 action, weaponRequest.WeaponProfile, weaponPose,
                                 currentAttackerState, defenderBodyMap, currentDefenderState);
@@ -605,7 +608,9 @@ public sealed class HeadlessCombatRuntime
                                 contact.DefenderZoneId,
                                 contact.Manifold.Point,
                                 contact.Manifold.Normal,
-                                contact.Manifold.PenetrationDepth)).ToArray();
+                                contact.Manifold.PenetrationDepth,
+                                contact.Kinematics?.RelativeVelocity,
+                                contact.Kinematics?.ClosingSpeedMetersPerSecond)).ToArray();
                         }
                         else
                         {

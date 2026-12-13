@@ -52,7 +52,8 @@ public static class CombatGeometryContactDetector
         {
             for (var bodyIndex = 0; bodyIndex < bodyShapes.Count; bodyIndex++)
             {
-                if (!CombatGeometryQuery.Intersects(attackShapes[attackIndex], bodyShapes[bodyIndex]))
+                if (!CombatSpatialMap.MayOverlap(attackShapes[attackIndex], bodyShapes[bodyIndex]) ||
+                    !CombatGeometryQuery.Intersects(attackShapes[attackIndex], bodyShapes[bodyIndex]))
                     continue;
 
                 contacts.Add(new CombatGeometryContactCandidate(

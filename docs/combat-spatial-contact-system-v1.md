@@ -28,11 +28,11 @@ Zone identifiers must be unique within a combatant map. Geometry is content-auth
 
 ## Broad and narrow phase
 
-CombatSpatialMap returns conservative candidate pairs using bounding spheres around authored body zones. Capsule bounds use a decimal L1 upper bound, so the broad phase may return false positives but does not intentionally discard a possible overlap. It never confirms contact.
+CombatSpatialMap returns conservative candidate pairs using bounding spheres around authored body zones and exposes a shape-level broad-phase query. Capsule bounds use a decimal L1 upper bound, so the broad phase may return false positives but does not intentionally discard a possible overlap. The shape-level query is now applied before narrow-phase tests in named-body, legacy weapon, and generic geometry contact detectors. It never confirms contact.
 
 CombatGeometryQuery remains the narrow-phase authority. CombatNamedBodyContactDetector supports both current-pose and swept-tick contacts. Swept evaluation uses exact authored endpoint poses and the configured deterministic substeps. It does not invent intermediate angular poses.
 
-The current broad-phase map is a simple deterministic pair scan, not a hierarchical grid or spatial hash. It is a correct conservative foundation, not a claim of large-world broad-phase optimization.
+The entity-level broad-phase map is a simple deterministic pair scan, not a hierarchical grid or spatial hash. Shape-level broad-phase filtering is integrated into contact detection, but large-encounter candidate generation still needs profiling and an appropriate spatial index.
 
 ## Contact manifold and kinematics
 
@@ -44,7 +44,7 @@ For sphere/capsule pairs, CombatContactManifoldCalculator returns:
 - centerline distance,
 - measured non-overlap surface separation.
 
-CombatContactKinematicsCalculator calculates relative velocity and closing speed from point velocities supplied in metres per second. Those inputs must include translational and rotational motion at the contact point. The current headless named-contact result does not yet derive and attach those point velocities from pose tracks; callers must not substitute actor-center velocity for rotational point velocity.
+CombatNamedBodyContactDetector derives the same material point on the weapon and body zone from the manifold's segment parameters, transforms those local points through the exact previous/current poses and spatial snapshots, and computes their relative velocity in metres per second. This captures actor translation and authored weapon/body rotation between the exact samples. CombatContactKinematicsCalculator then projects that relative velocity onto the contact normal to calculate closing speed. Both values are carried into CombatImpactContact. No actor-center velocity is substituted for rotational point velocity.
 
 ## Contact rearming
 

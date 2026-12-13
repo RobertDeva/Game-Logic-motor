@@ -55,17 +55,21 @@ public sealed class CombatBodyCollisionMap
     private static ICombatCollisionShape Transform(ICombatLocalCollisionShape shape, CombatantSpatialState state) =>
         shape switch
         {
-            CombatLocalSphere sphere => new CombatSphere(TransformPoint(sphere.Center, state), sphere.Radius),
+            CombatLocalSphere sphere => new CombatSphere(TransformLocalPoint(sphere.Center, state), sphere.Radius),
             CombatLocalCapsule capsule => new CombatCapsule(
-                TransformPoint(capsule.Start, state), TransformPoint(capsule.End, state), capsule.Radius),
+                TransformLocalPoint(capsule.Start, state), TransformLocalPoint(capsule.End, state), capsule.Radius),
             _ => throw new ArgumentException("Unsupported body-zone shape.", nameof(shape))
         };
 
-    private static CombatVector3 TransformPoint(CombatVector3 local, CombatantSpatialState state) =>
+    public static CombatVector3 TransformLocalPoint(CombatVector3 local, CombatantSpatialState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return
         new(
             state.Position.X + (state.Facing.RightX * local.X) + (state.Facing.ForwardX * local.Z),
             state.Position.Y + local.Y,
             state.Position.Z + (state.Facing.RightZ * local.X) + (state.Facing.ForwardZ * local.Z));
+    }
 }
 
 /// <summary>One conservative broad-phase pair; it never asserts physical contact.</summary>
@@ -105,6 +109,27 @@ public sealed class CombatSpatialMap
     }
 
     public bool Remove(EntityId entityId) => _entries.Remove(entityId);
+
+    /// <summary>
+    /// Conservative shape-level broad phase. False positives are permitted;
+    /// a false result guarantees the supplied sphere/capsule bounds cannot overlap.
+    /// </summary>
+    public static bool MayOverlap(
+        ICombatCollisionShape first,
+        ICombatCollisionShape second,
+        decimal maximumSeparationMeters = 0m)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumSeparationMeters);
+        var (centerA, radiusA) = BoundingSphere(first);
+        var (centerB, radiusB) = BoundingSphere(second);
+        var delta = centerA - centerB;
+        var reach = radiusA + radiusB + maximumSeparationMeters;
+        return (delta.X * delta.X) + (delta.Y * delta.Y) + (delta.Z * delta.Z) <= reach * reach;
+    }
+
+
 
     public IReadOnlyList<CombatSpatialCandidate> FindPotentialContacts(decimal maximumSeparationMeters = 0m)
     {
@@ -163,7 +188,8 @@ public sealed record CombatNamedBodyContact(
     long ActionInstanceId,
     string WeaponPartId,
     string DefenderZoneId,
-    CombatContactManifold Manifold);
+    CombatContactManifold Manifold,
+    CombatContactKinematics? Kinematics = null);
 
 public sealed record CombatNamedBodySeparation(
     string WeaponPartId, string DefenderZoneId, decimal SeparationDistanceMeters);
@@ -262,7 +288,8 @@ public static class CombatNamedBodyContactDetector
         CombatantSpatialState currentAttackerState,
         CombatBodyCollisionMap defenderMap,
         CombatantSpatialState previousDefenderState,
-        CombatantSpatialState currentDefenderState)
+        CombatantSpatialState currentDefenderState,
+        decimal ticksPerSecond = 60m)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(weaponProfile);
@@ -273,6 +300,7 @@ public static class CombatNamedBodyContactDetector
         ArgumentNullException.ThrowIfNull(defenderMap);
         ArgumentNullException.ThrowIfNull(previousDefenderState);
         ArgumentNullException.ThrowIfNull(currentDefenderState);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(ticksPerSecond);
         if (action.CombatantId != previousAttackerState.CombatantId ||
             action.CombatantId != currentAttackerState.CombatantId)
             throw new ArgumentException("Action owner and attacker snapshots must match.", nameof(currentAttackerState));
@@ -306,15 +334,35 @@ public static class CombatNamedBodyContactDetector
                 var amount = (decimal)step / substeps;
                 var weaponAtStep = InterpolateShape(previousWeapons[weaponIndex], currentWeapons[weaponIndex], amount);
                 var zoneAtStep = InterpolateShape(previousZones[zoneIndex].Shape, currentZones[zoneIndex].Shape, amount);
-                if (!CombatGeometryQuery.Intersects(weaponAtStep, zoneAtStep))
+                if (!CombatSpatialMap.MayOverlap(weaponAtStep, zoneAtStep) ||
+                    !CombatGeometryQuery.Intersects(weaponAtStep, zoneAtStep))
                     continue;
+                var manifold = CombatContactManifoldCalculator.Calculate(weaponAtStep, zoneAtStep);
+                var weaponLocalPoint = CombatContactManifoldCalculator.GetLocalCenterlinePoint(
+                    weaponProfile.Parts[weaponIndex].Shape, manifold.FirstShapeParameter);
+                var bodyLocalPoint = CombatContactManifoldCalculator.GetLocalCenterlinePoint(
+                    defenderMap.Zones[zoneIndex].Shape, manifold.SecondShapeParameter);
+                var previousWeaponPoint = previousWeaponPose.ToWorldPose(previousAttackerState)
+                    .TransformPoint(weaponLocalPoint);
+                var currentWeaponPoint = currentWeaponPose.ToWorldPose(currentAttackerState)
+                    .TransformPoint(weaponLocalPoint);
+                var previousBodyPoint = CombatBodyCollisionMap.TransformLocalPoint(
+                    bodyLocalPoint, previousDefenderState);
+                var currentBodyPoint = CombatBodyCollisionMap.TransformLocalPoint(
+                    bodyLocalPoint, currentDefenderState);
+                var weaponPointVelocity = (currentWeaponPoint - previousWeaponPoint) * ticksPerSecond;
+                var bodyPointVelocity = (currentBodyPoint - previousBodyPoint) * ticksPerSecond;
+                var kinematics = CombatContactKinematicsCalculator.Calculate(
+                    manifold, weaponPointVelocity, bodyPointVelocity);
+
                 contacts.Add(new CombatNamedBodyContact(
                     action.CombatantId,
                     currentDefenderState.CombatantId,
                     action.ActionInstanceId,
                     weaponProfile.Parts[weaponIndex].Id,
                     currentZones[zoneIndex].Id,
-                    CombatContactManifoldCalculator.Calculate(weaponAtStep, zoneAtStep)));
+                    manifold,
+                    kinematics));
                 break;
             }
         }
