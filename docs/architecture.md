@@ -1,6 +1,6 @@
 # Arquitectura de Mythical Exodus
 
-**Estado de referencia:** actualización de la rama `phase-2/authoritative-spatial-movement`, commit `950a2127bb82ba884aa8be39c978e7cb6a565afd` (PR #47; pendiente de integración en `main`).
+**Estado de referencia:** rama `main`, commit `f9fc7e6399e5b1d3bfc540669c0fe9746d15def5` (13 de diciembre de 2026).
 
 ## Objetivo arquitectónico
 

@@ -106,7 +106,7 @@ La Fase 1 no añade lectura de dispositivos físicos ni bindings del cliente. Ta
 
 ## 8. Addendum — fundación espacial autoritativa (PR #47)
 
-**Referencia de trabajo:** rama `phase-2/authoritative-spatial-movement`, commit `950a2127bb82ba884aa8be39c978e7cb6a565afd`. La CI inicial de esta PR detectó una expectativa incorrecta en una prueba de velocidad; se corrigió y la nueva ejecución completó build y 472/472 pruebas. La integración en `main` queda pendiente hasta la revisión y merge de PR #47.
+**Referencia integrada:** `main` — `f9fc7e6399e5b1d3bfc540669c0fe9746d15def5` (PR #47, squash merge). La CI final completó build y 472/472 pruebas. La primera ejecución detectó una expectativa incorrecta en una prueba de velocidad; se corrigió antes de la integración.
 
 - Se incorporan `CombatVector3` decimal, `CombatFacing` planar normalizado y `CombatantSpatialState` inmutable.
 - `CombatRootMotionProfile` almacena desplazamientos locales acumulativos por keyframes y calcula deltas por tick mediante interpolación decimal.
