@@ -1,88 +1,105 @@
 # Arquitectura de Mythical Exodus
 
-**Estado de referencia:** rama `main`, commit `f9fc7e6399e5b1d3bfc540669c0fe9746d15def5` (13 de diciembre de 2026).
+**Referencia auditada:** rama `main`, commit `44d100a9840695ea510a236f3830679d1bd5e35e` (13 de diciembre de 2026; posterior a PR #77).  
+**Cambio no integrado al baseline:** PR #78, `fix/bound-impact-event-memory-retention`, permanece abierta; sus cambios no se describen como capacidad de `main`.
 
 ## Objetivo arquitectónico
 
-El motor lógico se ejecuta sin depender de Unity, Unreal, Godot ni de una interfaz gráfica. Un motor gráfico futuro actuará como cliente/adaptador: traducirá entradas y presentará el estado autoritativo producido por el núcleo. El dominio no utiliza animaciones, GameObjects ni el reloj de pared como autoridad de las reglas.
+El motor lógico se ejecuta sin depender de Unity, Unreal, Godot ni de una interfaz gráfica. Un motor gráfico futuro actuará como cliente/adaptador: traducirá entradas normalizadas y presentará el estado autoritativo producido por el núcleo. El dominio no utiliza animaciones, GameObjects ni el reloj de pared como autoridad de las reglas.
 
 ## Capas y responsabilidades
 
 ### Domain — núcleo de reglas
-
 Contiene entidades, objetos de valor, invariantes, cálculos y transiciones puras. No referencia otros proyectos de la solución ni bibliotecas de presentación o infraestructura. No conoce JSON, archivos, consola ni motores gráficos.
 
 ### Application — casos de uso y coordinación
-
-Coordina operaciones del juego y define puertos/abstracciones que necesita. Depende de Domain. Aquí se componen flujos como registro de combatientes, resolución de impactos, pasos temporales, progresión y runtime headless. No implementa acceso concreto a archivos ni presentación.
+Coordina operaciones del juego y define puertos/abstracciones. Depende de Domain. Aquí se componen flujos como registro de combatientes, resolución de impactos, pasos temporales, progresión, simulación espacial y runtime headless. No implementa acceso concreto a archivos ni presentación.
 
 ### Infrastructure — adaptadores externos
-
-Implementa carga/validación de contenido, persistencia y adaptadores técnicos. Puede depender de Application y Domain, nunca al revés. El almacén JSON compartido es persistencia durable de referencia y opera dentro de los límites de concurrencia documentados; no representa todavía almacenamiento de mundo a gran escala.
+Implementa carga/validación de contenido y persistencia. El almacenamiento durable de partidas utiliza SQLite, con slots y transacciones; existe importación de partidas JSON heredadas. Los catálogos authored/static continúan usando JSON. La persistencia actual no equivale a un guardado integral del mundo.
 
 ### Headless — host de composición
-
-Compone los servicios y almacenes necesarios para ejecutar simulaciones sin gráficos. El runtime headless comparte un reloj lógico y estado temporal entre combatientes. También coordina el estado espacial autoritativo y la aplicación de movimiento raíz por tick, además de ofrecer rutas de procesamiento de impactos de bajo nivel y programados. No debe convertirse en propietario de reglas de dominio.
+Compone servicios y almacenes para ejecutar simulaciones sin gráficos. El runtime headless comparte reloj lógico y estado temporal entre combatientes; coordina scheduler, simulación espacial, geometría disponible, procesamiento de impactos y publicación/outbox. No debe convertirse en propietario de reglas de dominio.
 
 ### Tests
-
-Los proyectos de pruebas verifican reglas, invariantes, límites entre ensamblados, persistencia y flujos de integración. La CI .NET ejecuta restore, build y test.
+Las pruebas verifican reglas, invariantes, límites entre ensamblados, persistencia y flujos de integración. La CI ejecuta restore, build, test y benchmarks de rendimiento según el workflow del repositorio.
 
 ## Dirección de dependencias
 
-Las referencias entre proyectos son unidireccionales hacia Domain. Domain permanece aislado. Las pruebas automatizadas protegen las fronteras de ensamblados y determinadas rutas de escritura; el catálogo de propiedad y sus guards no interceptan universalmente todas las mutaciones posibles del proceso.
+Las referencias entre proyectos apuntan hacia Domain. Domain permanece aislado. Las pruebas protegen las fronteras de ensamblados y rutas específicas de escritura; el catálogo de propiedad y sus guards no interceptan universalmente todas las mutaciones posibles del proceso.
 
-## Tiempo y simulación
+## Tiempo, acciones y simulación
 
-Mythical Exodus utiliza una frecuencia lógica objetivo de 60 ticks por segundo. El reloj de simulación es explícito y determinista. Las reglas no consultan el reloj del sistema. El scheduler de encuentro y el runtime headless avanzan acciones sobre un reloj compartido; los intervalos y ventanas temporales se expresan en ticks enteros. La simulación espacial se actualiza secuencialmente en cada tick lógico y aplica el desplazamiento raíz del estado de acciones anterior antes de avanzar el scheduler, para no perder el último desplazamiento al completar una acción.
+Mythical Exodus utiliza una frecuencia lógica objetivo de 60 ticks por segundo. El reloj es explícito y determinista. El scheduler de encuentro coordina acciones, compatibilidad, colas y cancelaciones sujetas a ventanas declaradas.
 
-La integración temporal del combate conserva el orden impactos → fase temporal de recuperación/descarga. El checkpoint lógico avanza antes de resolver el lote de impactos. La atomicidad es por impacto individual, no por lote global; si una solicitud posterior falla, los impactos anteriores ya confirmados permanecen confirmados. La fase temporal puede reintentarse de forma independiente.
+La simulación espacial actual mantiene posición decimal, orientación planar y velocidad por tick. Los perfiles de movimiento raíz acumulan desplazamientos locales por keyframes y se aplican tick a tick en el runtime headless. Todavía no existe locomoción libre completa ni una política general de mezcla de múltiples perfiles de movimiento raíz concurrentes.
 
-## Estado implementado comprobado
+La integración temporal conserva el orden impactos → fase temporal de recuperación/descarga. El checkpoint lógico avanza antes de resolver el lote. La atomicidad es por impacto individual, no por lote global. La outbox ofrece entrega al menos una vez; los consumidores externos necesitan deduplicación durable.
+
+## Estado implementado comprobado en main
 
 - Solución .NET 8/C# 12 con Domain, Application, Infrastructure, Headless y pruebas.
-- Entidades, identidad/ciclo de vida del jugador, clases y atributos permanentes.
-- 54 estadísticas derivadas tipadas, trazabilidad, grafo de dependencias y caché selectiva.
-- Vitalidad segmentada, Postura, perfiles de combatientes y resolución central de impactos.
-- Cálculo ofensivo/defensivo, afinidades, Resonancia del Impacto y Deuda.
-- Reloj lógico, recuperación temporal y persistencia compartida JSON v8.
+- Identidad/ciclo de vida del jugador, clases, atributos y 54 estadísticas derivadas tipadas, con grafo de dependencias y caché selectiva.
+- Vitalidad segmentada, Postura, perfiles de combatientes, cálculo ofensivo/defensivo, afinidades, Resonancia del Impacto y Deuda.
 - Wallet de Almas, seis pools de energía y progresión transaccional.
-- Contratos de acciones/condiciones y validación de solicitudes.
-- Scheduler determinista de acciones por encuentro, concurrencia declarada, cola y cancelaciones sujetas a ventanas explícitas.
-- Estado espacial decimal por combatiente, orientación planar normalizada y velocidad expresada como desplazamiento por tick.
-- Perfiles acumulativos de movimiento raíz con interpolación decimal, transformados del espacio local al mundo y aplicados tick a tick por `CombatSpatialSimulation`.
-- Validación de impactos programados contra la ventana activa de hitbox de la acción.
-- Interpretador de entrada `Block` y resolver de respuesta defensiva como componentes de dominio independientes.
-- Sistema Nemesis con progresión/persistencia según los límites descritos en su documentación.
+- Contratos de acciones/condiciones, líneas temporales, scheduler determinista, concurrencia declarada, colas y cancelaciones por ventanas explícitas.
+- Enrutamiento de comandos normalizados mediante `CombatActionInputRouter`; interpretación de `Block` por tick e integración de intent defensivo con el runtime de impacto programado.
+- Estado espacial decimal autoritativo, orientación planar y perfiles acumulativos de movimiento raíz.
+- Geometría arma-cuerpo y arma-arma, mapas de zonas corporales, detección de contactos, cinemática de contacto y muestreo adaptativo de barridos de arma.
+- Catálogo de espada larga con 32 movimientos y asset `content/weapon-arts/longsword.motion.v1.json`, con 1,354 keyframes exactos a 60 Hz.
+- Resolución determinista de choques entre armas con clasificación Strong/Middle/Weak, severidad por velocidad relativa y resultados limitados por el contrato de choque.
+- Resolución central de impactos, outbox y publicación headless.
+- Estado de jefes por fases, ejecución Muertebendita, derrota/resurrección y coordinadores Nemesis, con integración cruzada parcial validada.
+- Persistencia SQLite de partidas con múltiples slots, transacciones, control de revisión e importación JSON heredada. El JSON authored/static permanece como formato de contenido.
 
-## Estado incompleto del runtime de combate
+## Evidencia de integración: qué está demostrado
 
-La existencia del scheduler no equivale a un sistema físico completo. A la fecha de referencia:
+- **PR #73:** el runtime headless integra dos tracks activos de armas y ejecuta la resolución de choque arma-arma.
+- **PR #74:** un intercambio entre dos jugadores verifica un primer impacto con contacto geométrico arma-cuerpo, bloqueo mantenido, ausencia de daño a Vitalidad, presión de Postura, compromiso del bloqueo y contraataque encolado. El contraataque produce daño por la ruta de impacto programado; esta prueba no afirma que el segundo impacto haya ejecutado un segundo barrido geométrico.
+- **PR #77:** cuatro escenarios de campaña integran transiciones de fases de jefe, cadena de ejecuciones/resistencia y retiro de Nemesis, derrota/resurrección/promoción del mismo registro Nemesis, y un lote ordenado de 32 impactos con outbox e idempotencia.
+- La suite y los benchmarks de la PR #77 finalizaron correctamente antes de integrar el commit `44d100a9840695ea510a236f3830679d1bd5e35e`.
 
-- El cliente todavía debe convertir dispositivos físicos a comandos/fotogramas lógicos normalizados; no hay bindings de teclado/controlador.
-- La simulación espacial aplica movimiento raíz de acciones con perfiles explícitos; todavía no existe locomoción libre ni contenido de movimiento definitivo para todas las técnicas.
-- El estado espacial vive en el runtime headless y todavía no se persiste en el documento JSON de guardado.
-- No hay hitboxes físicas, consultas barridas ni detección de colisiones que generen candidatos de impacto.
-- `AdvanceAndProcessScheduled` valida el tiempo/propiedad/tipo de acción y la ventana activa, pero presupone que el llamador ya comprobó el contacto geométrico.
-- Esquiva, salto, empuje de bloqueo en el aire y contraataques contextuales no están conectados como ciclo completo.
-- No se ha demostrado aún un encuentro completo de principio a fin entre dos personajes con entrada, movimiento, contacto, defensa y consecuencias.
+Estas pruebas no equivalen a un combate jugable completo ni a una simulación integral del mundo.
 
-## Persistencia y límites
+## Límites y trabajo pendiente
 
-El documento compartido JSON v8 conserva los dominios actualmente incorporados (personajes, wallet, energías y estado temporal de combate) mediante una escritura compartida. No incluye todavía equipo, inventario, habilidades, efectos, compañeros, misiones, reputación ni el estado completo del mundo. La coordinación de persistencia/CAS está limitada a una instancia del proceso; no ofrece bloqueo entre procesos o instancias independientes.
+### Combate y movimiento
+- Lectura de dispositivos físicos y bindings del cliente; el runtime recibe comandos/fotogramas normalizados.
+- Locomoción libre, esquiva y salto espaciales completos.
+- Política de mezcla de movimiento raíz cuando varias capas deban coexistir.
+- Integración de todos los contactos geométricos con el pipeline de impactos, incluidas situaciones simultáneas y variedad de armas.
+- Continuaciones tácticas persistentes de binds, desarmes, impulsos de actor y otras consecuencias no implementadas. El resolver de choque actual no debe atribuirse esos efectos.
+- Contraataques contextuales automáticos y ciclo integral de interrupciones.
+- Efectos de estado y sus reglas de aplicación/acumulación/resistencia.
+- Repertorios completos de artes marciales y su conexión con progresión/habilidades.
+- Combate prolongado de principio a fin entre dos o más combatientes.
 
-La outbox de impactos ofrece entrega al menos una vez; los consumidores externos necesitan deduplicación durable. Los sinks headless son adaptadores de observación, no un Event Bus de producción.
+### Persistencia y mundo
+- El estado espacial runtime no forma parte todavía del guardado persistente.
+- SQLite guarda los dominios integrados; no incluye aún todos los dominios de personaje ni el estado completo del mundo.
+- La coordinación CAS/transaccional tiene límites de instancia documentados; no equivale a sincronización cloud o multiproceso.
+- Event Bus de producción, reputación territorial, misiones, diálogo reactivo y simulación integral del mundo siguen pendientes.
 
-## Documentos de estado
+### Ciclo de vida y memoria
+- En `main`, el sink headless conserva historial diagnóstico e IDs publicados en memoria. PR #78 propone historial limitado a 256 resultados y deduplicación solo de impactos no confirmados, liberando el ID tras el ACK durable. Hasta que esa PR se integre con CI verde, la retención acotada no debe declararse como capacidad de `main`.
+
+## Persistencia: contrato actual
+
+SQLite es el almacenamiento persistente de partidas y slots. Se mantienen compatibilidad e importación de JSON heredado. Los documentos JSON authored/static se utilizan para contenido, catálogos y tracks. No confundir persistencia de estado de partida con almacenamiento completo del mundo.
+
+La outbox entrega al menos una vez. La idempotencia durable del commit de impacto corresponde al almacén temporal; los consumidores externos deben deduplicar. Los sinks headless son adaptadores de observación/prueba, no un Event Bus de producción.
+
+## Documentos normativos y de estado
 
 - [Auditoría arquitectónica](architecture-audit.md): matriz de capacidades y riesgos comprobados.
-- [Auditoría documental 2026-12-13](repository-documentation-audit-2026-12-13.md): discrepancias y cambios documentales de esta revisión.
-- [Integración temporal del combate](combat-temporal-runtime-integration.md): reloj, pasos, impactos, checkpoint y límites de atomicidad.
-- [Scheduler de acciones por encuentro](combat-encounter-action-scheduler-v1.md): ejecución temporal, concurrencia y validación de impactos programados.
-- [Movimiento espacial autoritativo v1.0](combat-spatial-movement-v1.md): estado espacial, orientación, perfiles root motion, integración tick a tick y límites de la fase.
-- [Fundamento temporal de acciones](combat-action-timeline-foundation-v1.md): línea temporal de una acción.
-- [Interpretación de Block](block-input-interpretation-v1.md): interpretación de entrada implementada como unidad independiente.
-- [Runtime defensivo compartido](shared-defensive-combat-runtime-v1.md): especificación funcional común y estado parcial de implementación.
-- [Decisiones funcionales de combate](combat-design-decisions.md): autoridad sobre reglas aprobadas y pendientes.
+- [Matriz completa de validación](complete-mechanics-validation-matrix.md): cobertura unitaria, integración, estrés y escenarios pendientes.
+- [Auditoría documental 2026-12-13](repository-documentation-audit-2026-12-13.md): historial de discrepancias y addenda.
+- [Integración temporal del combate](combat-temporal-runtime-integration.md): reloj, pasos, impactos, checkpoint y atomicidad.
+- [Scheduler de acciones por encuentro](combat-encounter-action-scheduler-v1.md): ejecución temporal, concurrencia y validación programada.
+- [Movimiento espacial autoritativo](combat-spatial-movement-v1.md): estado espacial, orientación y root motion.
+- [Reconstrucción histórica de espada larga](longsword-motion-source-reconstruction-v1.md): procedencia, reconstrucción y clasificación de 32 acciones.
+- [Diseño de tracks de espada larga](longsword-animation-design-v1.md): contrato de poses y keyframes.
+- [Reglas de choque entre armas](weapon-clash-resolution-rules-v1.md): clasificación, resultados y límites.
+- [Decisiones funcionales de combate](combat-design-decisions.md): reglas aprobadas y pendientes.
 
-La arquitectura describe responsabilidades y capacidades comprobadas; las especificaciones funcionales no deben interpretarse como evidencia de implementación por sí solas.
+La arquitectura describe capacidades comprobadas en el commit de referencia; las especificaciones funcionales no constituyen por sí solas evidencia de implementación.
