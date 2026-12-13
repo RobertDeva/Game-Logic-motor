@@ -759,4 +759,4 @@ COMBAT-009 define la capa compartida de entrada y orquestación; no sustituye ni
 
 Si la redacción resumida de COMBAT-009 o del documento de runtime difiere de esos detalles, prevalecen las reglas específicas de COMBAT-002, COMBAT-003 y COMBAT-004. Ninguna modalidad puede sustituirse silenciosamente por otra. Los ataques declaran sus compatibilidades concretas; las referencias por familia no sustituyen los datos de cada movimiento individual.
 
-La disciplina aporta los perfiles cinemáticos/movimientos y animaciones, no una lógica defensiva distinta. El dominio lógico es autoritativo y no depende del motor gráfico. La especificación no implica que el runtime esté implementado.
+La disciplina aporta los perfiles cinemáticos/movimientos y animaciones, no una lógica defensiva distinta. El dominio lógico es autoritativo y no depende del motor gráfico. COMBAT-005 conserva la autoridad sobre cancelaciones, compromiso, concurrencia y ventanas de respuesta; COMBAT-006 conserva la fórmula del empuje por bloqueo normal durante el salto. El runtime compartido debe integrar ambas decisiones sin redefinirlas. La especificación no implica que el runtime esté implementado.
