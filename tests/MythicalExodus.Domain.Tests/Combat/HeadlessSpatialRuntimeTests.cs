@@ -91,6 +91,83 @@ public sealed class HeadlessSpatialRuntimeTests
     }
 
     [Fact]
+    public void Runtime_resolves_scheduled_weapon_clash_from_both_active_pose_tracks()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"mythical-runtime-clash-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(Path.Combine(directory, "save.json"), 60m);
+            var first = new PlayerCharacter(
+                EntityId.New(), PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            var second = new PlayerCharacter(
+                EntityId.New(), PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(first);
+            runtime.PlayerCharacters.Save(second);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(first, 100m, 2m));
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(second, 100m, 2m));
+            runtime.Spatial.SetState(new CombatantSpatialState(
+                first.Id, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+            runtime.Spatial.SetState(new CombatantSpatialState(
+                second.Id, new CombatVector3(0.1m, 0m, 0m), CombatFacing.Forward, CombatVector3.Zero));
+
+            var firstTimeline = new CombatActionTimelineDefinition(
+                new MythicalExodus.Domain.Actions.ActionId("runtime.clash.first"),
+                8, 2, [new CombatActionTickWindow(1, 5)], activePhaseStartsAtTick: 1);
+            var secondTimeline = new CombatActionTimelineDefinition(
+                new MythicalExodus.Domain.Actions.ActionId("runtime.clash.second"),
+                8, 2, [new CombatActionTickWindow(1, 5)], activePhaseStartsAtTick: 1);
+            var firstAction = runtime.Actions.Schedule(
+                first.Id, CombatScheduledActionKind.Offensive, firstTimeline);
+            var secondAction = runtime.Actions.Schedule(
+                second.Id, CombatScheduledActionKind.CombatArt, secondTimeline);
+
+            var advance = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(1),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(advance.IsSuccess);
+
+            var weapon = new CombatWeaponCollisionProfile([
+                new CombatWeaponCollisionPart("blade", new CombatLocalCapsule(
+                    CombatVector3.Zero, new CombatVector3(0m, 0m, 1m), 0.1m))
+            ], 4, 0.08m);
+            var pose = new CombatWeaponPose(
+                CombatVector3.Zero,
+                new CombatVector3(1m, 0m, 0m),
+                new CombatVector3(0m, 1m, 0m),
+                new CombatVector3(0m, 0m, 1m));
+            var firstTrack = new CombatWeaponPoseTrack(firstTimeline.ActionId, [
+                new CombatWeaponPoseKeyframe(0, pose),
+                new CombatWeaponPoseKeyframe(1, pose)
+            ]);
+            var secondTrack = new CombatWeaponPoseTrack(secondTimeline.ActionId, [
+                new CombatWeaponPoseKeyframe(0, pose),
+                new CombatWeaponPoseKeyframe(1, pose)
+            ]);
+            var request = new ScheduledCombatWeaponClashRequest(
+                first.Id, firstAction.ActionInstanceId, weapon, firstTrack,
+                second.Id, secondAction.ActionInstanceId, weapon, secondTrack,
+                firstAllowsBindContinuation: true,
+                secondAllowsBindContinuation: true);
+
+            var result = runtime.ResolveWeaponClashesAtCurrentInstant([request]);
+
+            Assert.True(result.IsSuccess);
+            var clash = Assert.Single(result.Value);
+            Assert.Equal("blade", clash.Contact.FirstWeaponPartId);
+            Assert.Equal("blade", clash.Contact.SecondWeaponPartId);
+            Assert.Equal(CombatWeaponClashSeverity.Grazing, clash.Severity);
+            Assert.Equal(CombatWeaponClashOutcomeKind.Glance, clash.Outcome);
+            Assert.False(clash.MayEnterBind);
+            Assert.Equal(1L, runtime.Now.Tick);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Runtime_advances_root_motion_on_each_shared_logical_tick()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"mythical-spatial-{Guid.NewGuid():N}");
