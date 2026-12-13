@@ -22,8 +22,8 @@ public sealed class CombatBodyCollisionMapTests
         var zone = Assert.Single(map.ToWorldZones(state));
         Assert.Equal("left-forearm", zone.Id);
         var capsule = Assert.IsType<CombatCapsule>(zone.Shape);
-        Assert.Equal(new CombatVector3(10m, 2m, 19.5m), capsule.Start);
-        Assert.Equal(new CombatVector3(10m, 2.5m, 19.5m), capsule.End);
+        Assert.Equal(new CombatVector3(10m, 2m, 20.5m), capsule.Start);
+        Assert.Equal(new CombatVector3(10m, 2.5m, 20.5m), capsule.End);
     }
 
     [Fact]
