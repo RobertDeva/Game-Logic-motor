@@ -55,17 +55,21 @@ public sealed class CombatBodyCollisionMap
     private static ICombatCollisionShape Transform(ICombatLocalCollisionShape shape, CombatantSpatialState state) =>
         shape switch
         {
-            CombatLocalSphere sphere => new CombatSphere(TransformPoint(sphere.Center, state), sphere.Radius),
+            CombatLocalSphere sphere => new CombatSphere(TransformLocalPoint(sphere.Center, state), sphere.Radius),
             CombatLocalCapsule capsule => new CombatCapsule(
-                TransformPoint(capsule.Start, state), TransformPoint(capsule.End, state), capsule.Radius),
+                TransformLocalPoint(capsule.Start, state), TransformLocalPoint(capsule.End, state), capsule.Radius),
             _ => throw new ArgumentException("Unsupported body-zone shape.", nameof(shape))
         };
 
-    private static CombatVector3 TransformPoint(CombatVector3 local, CombatantSpatialState state) =>
+    public static CombatVector3 TransformLocalPoint(CombatVector3 local, CombatantSpatialState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return
         new(
             state.Position.X + (state.Facing.RightX * local.X) + (state.Facing.ForwardX * local.Z),
             state.Position.Y + local.Y,
             state.Position.Z + (state.Facing.RightZ * local.X) + (state.Facing.ForwardZ * local.Z));
+    }
 }
 
 /// <summary>One conservative broad-phase pair; it never asserts physical contact.</summary>
