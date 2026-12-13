@@ -32,7 +32,7 @@ CombatSpatialMap returns conservative candidate pairs using bounding spheres aro
 
 CombatGeometryQuery remains the narrow-phase authority. CombatNamedBodyContactDetector supports both current-pose and swept-tick contacts. Swept evaluation uses exact authored endpoint poses and the configured deterministic substeps. It does not invent intermediate angular poses.
 
-The entity-level broad-phase map is a simple deterministic pair scan, not a hierarchical grid or spatial hash. Shape-level broad-phase filtering is integrated into contact detection, but large-encounter candidate generation still needs profiling and an appropriate spatial index.
+The entity-level broad phase uses deterministic sweep-and-prune over conservative world-space AABBs, then confirms candidate pairs against the authored zone bounding spheres. This avoids testing every entity pair in sparse encounters while retaining conservative results; worst-case dense overlap remains quadratic. Shape-level broad-phase filtering is also applied before narrow-phase intersections. Production encounter profiling is still required before choosing a grid or hierarchical index.
 
 ## Contact manifold and kinematics
 
@@ -64,7 +64,7 @@ The validator can consume the relative point velocity calculated by the contact 
 
 ## Weapon-to-weapon contact
 
-CombatWeaponToWeaponContactDetector evaluates the complete geometries of both weapons over exact previous/current poses. It returns the actual contacting parts, contact manifold, relative point kinematics, and normalized first-contact time within the tick. When the contacting part is the blade capsule, its manifold segment parameter classifies the contact along the blade: strong 0–35% from the guard, middle 35–70%, and weak 70–100%. These are contact-location categories only; no force, damage, or automatic-deflection multiplier is invented. The detector is not yet connected to runtime clash resolution. The first-contact time fraction is retained so a future resolver can compare clash timing with body-contact timing.
+CombatWeaponToWeaponContactDetector evaluates the complete geometries of both weapons over exact previous/current poses. It returns the actual contacting parts, contact manifold, relative point kinematics, and normalized first-contact time within the tick. When the contacting part is the blade capsule, its manifold segment parameter classifies the contact along the blade: strong 0–35% from the guard, middle 35–70%, and weak 70–100%. These are contact-location categories only; no force, damage, or automatic-deflection multiplier is invented. The detector is currently a geometry-evidence service, not a runtime clash resolver. The first-contact time fraction is retained so a future resolver can compare clash timing with body-contact timing. Force transfer, deflection, blade binding, and whether a clash interrupts an attack remain deliberately unspecified until those combat rules are approved.
 
 ## Contact data in impact results
 
@@ -74,7 +74,7 @@ For named body maps, the headless runtime passes every actual swept contact's we
 
 1. Derive contact-point linear and angular velocities from exact previous/current weapon and body poses; attach those kinematics to impact contact data.
 2. Author and validate per-tick weapon pose trajectories and active-edge/cut-plane/thrust-axis data for the longsword movement catalog.
-3. Integrate the broad-phase map into multi-combatant candidate generation and profile it against representative encounter sizes; the current implementation is a conservative pair scan.
+3. Profile sweep-and-prune candidate generation against representative encounter sizes and decide from measurements whether a grid or hierarchical index is warranted.
 4. Add end-to-end tests for persistent contact, separation/rearm, multiple simultaneous body zones, moving/rotating defenders, and the approved defense/COMBAT-002 invariants.
 5. Verify all authored combatant profiles have appropriate body-zone maps; do not fabricate dimensions for unspecified body types.
 
