@@ -610,7 +610,8 @@ public sealed class HeadlessCombatRuntime
                                 contact.Manifold.Normal,
                                 contact.Manifold.PenetrationDepth,
                                 contact.Kinematics?.RelativeVelocity,
-                                contact.Kinematics?.ClosingSpeedMetersPerSecond)).ToArray();
+                                contact.Kinematics?.ClosingSpeedMetersPerSecond,
+                                contact.TimeFraction)).ToArray();
                         }
                         else
                         {
