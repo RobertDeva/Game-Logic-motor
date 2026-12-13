@@ -1,6 +1,6 @@
 # Interpretación de la entrada Block — implementación v1
 
-**Estado:** unidad ejecutable en la rama `feature/block-input-interpretation`; pendiente de CI y revisión antes de integrarse en `main`.
+**Estado:** unidad de dominio integrada en `main` mediante PR #38. Interpretación y selección de respuesta están implementadas y probadas; la conexión al scheduler y al flujo runtime de entrada/impacto sigue pendiente.
 **Ámbito:** entrada única `Block`, inicio/mantenimiento de su acción y selección de respuesta al instante del impacto.
 **Frecuencia:** ticks enteros del reloj lógico; el host mantiene la frecuencia aprobada de 60 Hz.
 **Autoridad funcional:** COMBAT-002, COMBAT-004, COMBAT-005 y COMBAT-009, junto con `docs/shared-defensive-combat-runtime-v1.md`.
@@ -54,7 +54,7 @@ La matriz y la compatibilidad de equipo se aplican en el resolver de respuesta/i
 ## Límites deliberados
 
 Esta unidad no:
-- implementa todavía el scheduler que determina los ticks exactos de startup/active/recovery;
+- consume todavía la fase real de la acción desde el scheduler integrado;
 - detecta contactos ni intersecciones físicas;
 - valida por sí sola el ciclo de vida completo/cancelación de otras acciones;
 - calcula daño, Postura, resonancia ni distribución 10/90;
@@ -78,13 +78,12 @@ Las pruebas verifican:
 
 ## Trabajo restante del runtime compartido
 
-1. Integrar el intent con el ciclo de vida de acciones y el scheduler de combate.
-2. Hacer que el scheduler suministre la fase lógica de la acción al resolver la respuesta al impacto.
-3. Conectar el resultado con `CombatImpactResolutionCoordinator`, conservando sus validaciones y consecuencias existentes.
-4. Implementar contratos neutrales para trayectorias, volúmenes y evaluación geométrica de esquiva/salto.
-5. Implementar compromiso, cancelaciones y concurrencia de acciones conforme a COMBAT-003 y COMBAT-005.
-6. Implementar empuje de bloqueo normal durante salto conforme a COMBAT-006.
-7. Implementar oportunidades contextuales de contraataque desde pasivas desbloqueadas.
-8. Añadir pruebas integrales deterministas del flujo completo a 60 Hz.
+1. Conectar `CombatBlockInputFrame` y `CombatBlockInputIntent` con las entradas del host y las solicitudes `Block` del scheduler.
+2. Suministrar al resolver la fase lógica real de la acción en el tick del impacto; no inferirla de la animación.
+3. Conectar el resultado defensivo con `CombatImpactResolutionCoordinator`, preservando COMBAT-002 y su punto único de coordinación.
+4. Incorporar contacto/intercepción geométrica real antes de aceptar un candidato de impacto.
+5. Implementar movimiento y evaluación espacial de esquiva/salto, compromiso y empuje COMBAT-006.
+6. Implementar oportunidades contextuales de contraataque desde pasivas desbloqueadas.
+7. Añadir pruebas integrales deterministas del flujo completo a 60 Hz.
 
 Esta unidad no significa que el runtime defensivo completo esté implementado.
