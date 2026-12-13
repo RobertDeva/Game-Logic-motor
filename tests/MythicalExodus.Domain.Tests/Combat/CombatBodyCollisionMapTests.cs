@@ -72,6 +72,31 @@ public sealed class CombatBodyCollisionMapTests
         Assert.Equal(2, spatialMap.Count);
     }
 
+
+    [Fact]
+    public void Sweep_and_prune_broad_phase_keeps_overlaps_and_discards_separated_bounds()
+    {
+        var first = EntityId.New();
+        var second = EntityId.New();
+        var third = EntityId.New();
+        var fourth = EntityId.New();
+        var unitBody = new CombatBodyCollisionMap([
+            new CombatBodyCollisionZone("core", new CombatLocalSphere(CombatVector3.Zero, 0.5m))
+        ]);
+        var emptyBody = new CombatBodyCollisionMap([]);
+        var spatialMap = new CombatSpatialMap();
+        spatialMap.Register(first, unitBody, State(first, 0m));
+        spatialMap.Register(second, unitBody, State(second, 0.9m));
+        spatialMap.Register(third, unitBody, State(third, 10m));
+        spatialMap.Register(fourth, emptyBody, State(fourth, 0m));
+
+        var candidates = spatialMap.FindPotentialContacts();
+
+        var candidate = Assert.Single(candidates);
+        Assert.Equal(new[] { first, second }.OrderBy(id => id.ToString(), StringComparer.Ordinal),
+            new[] { candidate.First, candidate.Second });
+    }
+
     [Fact]
     public void Named_contact_detector_returns_the_zone_that_really_intersects()
     {
