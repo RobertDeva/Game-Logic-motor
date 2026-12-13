@@ -1000,6 +1000,33 @@ public sealed class HeadlessCombatRuntimeTests
         }
     }
 
+    [Fact]
+    public void Published_impact_diagnostics_retain_only_the_most_recent_bounded_history()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
+
+            for (var index = 0; index < 300; index++)
+            {
+                var request = CreatePlayerImpactRequest(runtime, attacker.Id, defender.Id);
+                var result = runtime.AdvanceAndProcess(
+                    SimulationDuration.FromTicks(1),
+                    [request]);
+
+                Assert.True(result.IsSuccess);
+                Assert.Single(result.Value);
+            }
+
+            Assert.Equal(256, runtime.PublishedImpacts.Count);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static CombatActionTimelineDefinition CreateActionTimeline(
         string actionId,
         int openTick = 1,
