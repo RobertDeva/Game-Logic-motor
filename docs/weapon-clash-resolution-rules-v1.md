@@ -87,6 +87,18 @@ A weapon clash may be supplied as a contact cause to the existing action interru
 8. Startup/Active cancellation respects explicit COMBAT-005 windows; Recovery remains untouched.
 9. Simultaneous clashes are sorted and resolved deterministically.
 
+## Runtime implementation status
+
+Version 1 now has a deterministic resolver connected to the headless runtime:
+- `JsonWeaponMotionCatalog` loads exact-tick pose samples and preserves authored edge/point axes.
+- `HeadlessCombatRuntime.LoadWeaponMotionTracks` exposes the validated tracks to scheduled weapon actions.
+- `DetectWeaponClashesAtCurrentInstant` remains the geometry-evidence stage.
+- `ResolveWeaponClashesAtCurrentInstant` classifies the canonical earliest contact for each action pair and returns a descriptive outcome.
+- Bind eligibility is false unless both scheduled action requests explicitly declare contact-continuation support; grazing and unequal-leverage contacts cannot establish a bind.
+- The resolver does not persist bind state, mutate action execution, apply cancellation, damage, or actor movement. Those remain deliberately outside this first implementation until action-definition continuation and COMBAT-005 interruption metadata are authored.
+
+The automated resolver tests cover all nine blade-zone pairings, exact severity boundaries, component-only contacts, and bind eligibility. Full headless spatial scenario coverage and the complete simultaneous-contact/cancellation matrix remain required before claiming exhaustive phase-3 verification.
+
 ## Explicitly outside this ruleset
 
 Rigid-body impulse transfer to the wielder, weapon damage/durability, edge damage, disarm, hand injury, armour interaction, and species-specific anatomy are excluded until the game has authored the required mass, material, equipment and body data. This keeps the current stage internally consistent instead of simulating unsupported physical quantities.
