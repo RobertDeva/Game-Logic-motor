@@ -1,6 +1,6 @@
 # Scheduler de acciones por encuentro — v1
 
-**Estado:** scheduler determinista integrado en el runtime headless; la ruta de impacto programado valida la ventana de hitbox. La entrada de combate y la geometría física siguen pendientes.  
+**Estado:** scheduler determinista integrado en el runtime headless; `CombatActionInputRouter` conecta comandos normalizados y entrada Block. La ruta de impacto programado valida la ventana de hitbox. La geometría física sigue pendiente.  
 **Frecuencia objetivo:** 60 ticks lógicos por segundo.  
 **Decisiones de autoridad:** COMBAT-003 y COMBAT-005; comportamiento defensivo compartido en `shared-defensive-combat-runtime-v1.md`.
 
@@ -29,9 +29,9 @@ Las combinaciones especiales se aplican de forma explícita:
 
 | Acción ya activa | Acción solicitada | Requisito |
 |---|---|---|
-| Dodge | Offensive | El perfil ofensivo declara compatibilidad con esquiva |
-| Jump | Offensive, Block, Ability o CombatArt | El perfil de la acción declara compatibilidad aérea |
-| Run | Offensive, Ability, CombatArt o Consumable | El perfil de la acción declara compatibilidad con carrera |
+| Dodge | Offensive | El perfil ofensivo declara compatibilidad con esquiva, independientemente del orden de solicitud |
+| Jump | Offensive, Block, Ability o CombatArt | El perfil de la acción declara compatibilidad aérea, independientemente del orden de solicitud |
+| Run | Offensive, Ability, CombatArt o Consumable | El perfil de la acción declara compatibilidad con carrera, independientemente del orden de solicitud |
 
 Las acciones no incluidas en la tabla no se consideran concurrentes por defecto. La compatibilidad de habilidades, artes y consumibles es un dato declarado por el contenido; no se presupone.
 
@@ -67,8 +67,8 @@ Los movimientos de arma existentes siguen derivando el inicio de Active de su pr
 
 - Dos instancias reales de `PlayerCharacter` mantienen y avanzan acciones independientes sobre el reloj compartido del `HeadlessCombatRuntime`.
 - La desactivación de un combatiente limpia sus acciones activas y solicitudes pendientes.
-- Ataque ofensivo compatible durante Dodge.
-- Bloqueo aéreo compatible durante Jump.
+- Ataque ofensivo compatible durante Dodge, en ambos órdenes de solicitud.
+- Bloqueo aéreo compatible durante Jump, en ambos órdenes de solicitud.
 - Rechazo de consumible durante Jump.
 - Cola FIFO que inicia una acción al terminar Jump.
 - Cancelación de jugador dentro de una ventana expresamente declarada.
@@ -92,18 +92,18 @@ La ruta comprueba elegibilidad temporal, no colisión geométrica. El llamador d
 ## Límites de esta entrega
 
 Este scheduler todavía no:
-- interpreta por sí mismo los fotogramas de entrada de Block;
+- no lee dispositivos físicos ni convierte eventos de hardware en fotogramas normalizados;
 - produce movimiento raíz ni actualiza posiciones;
 - consulta geometría, hitboxes barridas o colisiones;
 - genera candidatos de impacto a partir de geometría ni calcula contacto físico;
-- conecta todavía la entrada de ataque o Block con el scheduler;
+- conecta todavía el intent defensivo de Block con el coordinador de impactos;
 - resuelve empujes, esquivas físicas, bloqueos, daño o Postura.
 
 El scheduler coordina el tiempo y la coexistencia de acciones. El runtime físico/adaptador seguirá aportando hechos espaciales normalizados y el núcleo conservará la autoridad de las consecuencias de combate.
 
 ## Siguiente integración funcional
 
-1. Traducir las entradas de ataque y Block a solicitudes de acción.
+1. Conectar el intent Block por tick con el resolver defensivo y el coordinador de impactos.
 2. Generar candidatos de impacto mediante geometría y enviarlos por `AdvanceAndProcessScheduled`.
 3. Añadir movimiento y consultas geométricas barridas para validar esquiva, salto y contacto real.
 
