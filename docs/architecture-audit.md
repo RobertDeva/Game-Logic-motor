@@ -3,7 +3,7 @@
 **Proyecto:** Mythical Exodus  
 **Repositorio:** `RobertDeva/Game-Logic-motor`  
 **Rama revisada:** `main`  
-**Commit de referencia:** `6224004fb0eb5285341986f578ebd1ea07875b7a`  
+**Commit de referencia:** `9ad5409f286ed9dc01b5c99034ab812bd6b60fb8`  
 **Fecha de revisión:** 13 de diciembre de 2026  
 **Alcance:** revisión dirigida de arquitectura, documentación, runtime headless, línea temporal de acciones, scheduler de encuentro, validación de impactos programados, interpretación de Block y CI. Esta auditoría no afirma haber inspeccionado exhaustivamente cada línea de todos los archivos.
 
@@ -11,7 +11,7 @@
 
 El repositorio contiene un núcleo lógico funcional con varios subsistemas ya implementados e integrados. La arquitectura por capas se conserva. Desde la auditoría anterior se completó una parte importante de la infraestructura temporal de combate: el modelo de línea temporal se conecta a un scheduler de encuentro, el runtime headless coordina dos instancias reales de `PlayerCharacter` en un reloj común y una ruta de impacto programado valida que la acción del atacante esté en su ventana activa de hitbox.
 
-La implementación todavía no constituye un combate jugable completo. La validación del impacto programado es temporal y de propiedad/tipo de acción; no detecta contacto geométrico. La entrada `Block` tiene un interpretador y resolver de dominio, pero no está conectada al scheduler ni a una ruta de entrada de extremo a extremo. Movimiento, hitboxes físicas, colisiones y generación de candidatos siguen pendientes.
+La Fase 1 de integración lógica de entradas quedó completada: `CombatActionInputRouter` conecta solicitudes normalizadas al scheduler; `Block` se interpreta, programa y transporta hasta el impacto; el runtime consulta la fase real de la acción defensiva y entrega la respuesta al coordinador central. La CI de las dos PR de esta fase y la CI posterior de `main` finalizaron correctamente. La implementación todavía no constituye un combate jugable completo: la validación del impacto sigue siendo temporal y de propiedad/tipo, no geométrica. Movimiento, hitboxes físicas, colisiones y generación de candidatos por contacto real siguen pendientes.
 
 La CI .NET asociada al commit de referencia terminó correctamente. No se fija aquí un recuento de pruebas porque la salida consultada no ofrece una cifra verificable para esa ejecución.
 
@@ -39,9 +39,9 @@ La CI .NET asociada al commit de referencia terminó correctamente. No se fija a
 | Concurrencia, colas y cancelación temporal | Implementadas según perfiles y ventanas explícitas del scheduler |
 | Dos PlayerCharacter en reloj común | Prueba de integración implementada |
 | Impactos programados | Validación de propiedad, rol/tipo, acción activa y ventana de hitbox implementada |
-| Interpretación de entrada Block | Unidad de dominio implementada; conexión al scheduler pendiente |
-| Integración de entradas de ataque con scheduler | Pendiente |
-| Integración de Block con scheduler y resolución de impacto | Pendiente |
+| Interpretación de entrada Block | Conectada al scheduler y a la resolución de impacto en Headless; intent por fotograma |
+| Enrutamiento de comandos de ataque/acción | `CombatActionInputRouter` conectado al scheduler; las definiciones y precondiciones siguen siendo responsabilidad del caller |
+| Integración de Block con scheduler y resolución de impacto | Implementada en runtime headless; consulta la fase activa y preserva COMBAT-002 |
 | Movimiento raíz y estado espacial autoritativo | Pendientes |
 | Hitboxes físicas, consultas barridas y colisiones | Pendientes |
 | Generación geométrica de candidatos de impacto | Pendiente |
@@ -75,7 +75,9 @@ Esta ruta impide resolver impactos fuera de las ventanas temporales declaradas. 
 
 `CombatBlockInputInterpreter` separa flanco de pulsación y estado mantenido, y registra si la activación ocurrió dentro de una ventana perfecta expresada en ticks. `CombatDefenseResponseResolver` decide entre bloqueo normal, perfecto o ausencia de respuesta efectiva usando el estado lógico de la acción en el impacto, la elegibilidad del ataque y el equipo.
 
-Esta unidad no se conecta todavía al scheduler. No debe afirmarse que el jugador ya puede bloquear dentro de un encuentro runtime de extremo a extremo. El documento `shared-defensive-combat-runtime-v1.md` continúa siendo una especificación funcional cuyo runtime completo está pendiente.
+`CombatActionInputRouter` interpreta fotogramas de Block, programa una única acción activa/pendiente por combatiente y conserva el intent del fotograma. `ScheduledCombatImpactRequest` puede transportar ese intent hasta el impacto. Tras avanzar el scheduler al tick de resolución, `HeadlessCombatRuntime` consulta si el defensor tiene una acción Block en fase `Active`, evalúa el intent con `CombatDefenseResponseResolver` y crea una solicitud inmutable con la respuesta seleccionada. `CombatImpactResolutionCoordinator` sigue siendo el único punto que aplica las consecuencias de bloqueo y COMBAT-002.
+
+La integración no lee dispositivos físicos ni define bindings; el cliente debe entregar fotogramas normalizados. Tampoco detecta contacto geométrico: el candidato debe llegar validado desde la futura capa espacial.
 
 ## 6. Persistencia y consistencia
 
@@ -104,12 +106,14 @@ El calculador central mantiene 54 salidas derivadas tipadas. El grafo de depende
 
 ## 9. Secuencia recomendada de trabajo
 
-1. Conectar las entradas de ataque y Block con las solicitudes de acción y el scheduler, conservando la semántica aprobada de flanco/mantenimiento de Block.
-2. Incorporar un estado espacial determinista de posición, orientación y movimiento, sin delegar la autoridad al cliente gráfico.
-3. Implementar consultas geométricas barridas, colisiones y generación de candidatos de impacto por contacto real.
-4. Conectar esquiva, salto, bloqueo en salto y empuje COMBAT-006 a la geometría real.
-5. Integrar la resolución defensiva y los contraataques contextuales sin duplicar impactos ni modificar COMBAT-002.
-6. Validar escenarios de dos PlayerCharacter de principio a fin: entrada, acción, movimiento, contacto, defensa, Vitalidad, Postura y continuidad.
-7. Mantener IA y networking fuera de esta fase.
+**Fase 1 — Enrutamiento lógico de entradas: completada e integrada.** El router conecta comandos normalizados, el scheduler admite compatibilidades simétricas y Block llega al impacto mediante un intent asociado a la solicitud programada. Las pruebas headless cubren enrutamiento, bloqueo normal, liberación antes del impacto y activación perfecta.
+
+**Siguiente secuencia:**
+
+1. Incorporar un estado espacial determinista de posición, orientación y movimiento, sin delegar la autoridad al cliente gráfico.
+2. Implementar consultas geométricas barridas, colisiones y generación de candidatos de impacto por contacto real.
+3. Conectar esquiva, salto, bloqueo en salto y empuje COMBAT-006 a la geometría real.
+4. Validar escenarios de dos PlayerCharacter de principio a fin: entrada, acción, movimiento, contacto, defensa, Vitalidad, Postura y continuidad.
+5. Mantener IA y networking fuera de esta fase.
 
 Cada incremento debe preservar las decisiones aprobadas, añadir pruebas headless y pasar CI antes de integrarse.
