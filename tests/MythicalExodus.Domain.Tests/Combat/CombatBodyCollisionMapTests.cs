@@ -91,6 +91,35 @@ public sealed class CombatBodyCollisionMapTests
         Assert.Equal(71, contact.ActionInstanceId);
     }
 
+
+    [Fact]
+    public void Contact_manifold_reports_point_normal_and_penetration()
+    {
+        var first = new CombatSphere(CombatVector3.Zero, 1m);
+        var second = new CombatSphere(new CombatVector3(1.5m, 0m, 0m), 1m);
+
+        var manifold = CombatContactManifoldCalculator.Calculate(first, second);
+
+        Assert.Equal(new CombatVector3(0.75m, 0m, 0m), manifold.Point);
+        Assert.Equal(new CombatVector3(1m, 0m, 0m), manifold.Normal);
+        Assert.Equal(0.5m, manifold.PenetrationDepth);
+        Assert.Equal(1.5m, manifold.CenterlineDistance);
+    }
+
+    [Fact]
+    public void Contact_manifold_handles_capsules_and_undefined_coincident_normal()
+    {
+        var first = new CombatCapsule(
+            new CombatVector3(0m, 0m, -1m), new CombatVector3(0m, 0m, 1m), 0.5m);
+        var second = new CombatSphere(CombatVector3.Zero, 0.25m);
+
+        var manifold = CombatContactManifoldCalculator.Calculate(first, second);
+
+        Assert.Null(manifold.Normal);
+        Assert.Equal(0m, manifold.CenterlineDistance);
+        Assert.Equal(0.75m, manifold.PenetrationDepth);
+    }
+
     private static CombatantSpatialState State(EntityId id, decimal x) =>
         new(id, new CombatVector3(x, 0m, 0m), CombatFacing.Forward, CombatVector3.Zero);
 }
