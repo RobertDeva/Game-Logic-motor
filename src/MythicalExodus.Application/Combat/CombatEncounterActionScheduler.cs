@@ -206,7 +206,7 @@ public sealed class CombatEncounterActionScheduler
             var status = active.Count == 0
                 ? CombatActionScheduleStatus.Started
                 : CombatActionScheduleStatus.StartedConcurrently;
-            StartAction(active, pending);
+            StartAction(combatantId, active, pending);
             return new CombatActionScheduleReceipt(pending.ActionInstanceId, status, _currentTick);
         }
 
@@ -221,7 +221,7 @@ public sealed class CombatEncounterActionScheduler
                 active.Remove(conflict);
             }
 
-            StartAction(active, pending);
+            StartAction(combatantId, active, pending);
             return new CombatActionScheduleReceipt(
                 pending.ActionInstanceId,
                 CombatActionScheduleStatus.Replaced,
@@ -267,19 +267,19 @@ public sealed class CombatEncounterActionScheduler
 
         if (existing.Kind == CombatScheduledActionKind.Jump)
         {
-            return incoming.Kind is CombatScheduledActionKind.Offensive
+            return (incoming.Kind is CombatScheduledActionKind.Offensive
                     or CombatScheduledActionKind.Block
                     or CombatScheduledActionKind.Ability
-                    or CombatScheduledActionKind.CombatArt &&
+                    or CombatScheduledActionKind.CombatArt) &&
                    incoming.Concurrency.IsAirCompatible;
         }
 
         if (existing.Kind == CombatScheduledActionKind.Run)
         {
-            return incoming.Kind is CombatScheduledActionKind.Offensive
+            return (incoming.Kind is CombatScheduledActionKind.Offensive
                     or CombatScheduledActionKind.Ability
                     or CombatScheduledActionKind.CombatArt
-                    or CombatScheduledActionKind.Consumable &&
+                    or CombatScheduledActionKind.Consumable) &&
                    incoming.Concurrency.IsRunCompatible;
         }
 
@@ -301,10 +301,10 @@ public sealed class CombatEncounterActionScheduler
         }
 
         if (active.Any(action => action.Kind == CombatScheduledActionKind.Dodge) &&
-            incoming.Kind is CombatScheduledActionKind.Block
+            (incoming.Kind is CombatScheduledActionKind.Block
                 or CombatScheduledActionKind.Jump
                 or CombatScheduledActionKind.Ability
-                or CombatScheduledActionKind.CombatArt)
+                or CombatScheduledActionKind.CombatArt))
         {
             return "Block, Jump, abilities and combat arts cannot execute during Dodge.";
         }
@@ -312,13 +312,16 @@ public sealed class CombatEncounterActionScheduler
         return null;
     }
 
-    private void StartAction(List<ScheduledAction> active, PendingAction pending)
+    private void StartAction(EntityId combatantId, List<ScheduledAction> active, PendingAction pending)
     {
         active.Add(new ScheduledAction(
             pending.ActionInstanceId,
             pending.Kind,
             CombatActionExecution.Start(pending.Definition, _currentTick),
-            pending.Concurrency));
+            pending.Concurrency)
+        {
+            CombatantId = combatantId
+        });
     }
 
     private void EnsureRegistered(EntityId combatantId)
