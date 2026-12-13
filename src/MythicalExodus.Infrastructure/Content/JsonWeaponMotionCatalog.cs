@@ -113,7 +113,7 @@ public sealed class JsonWeaponMotionCatalog
             try
             {
                 frames[index] = new CombatWeaponPoseKeyframe(
-                    frame.Tick, new CombatWeaponPose(origin, right, up, forward));
+                    frame.Tick, new CombatWeaponPose(origin, right, up, forward), edge, point);
             }
             catch (ArgumentException exception)
             {
