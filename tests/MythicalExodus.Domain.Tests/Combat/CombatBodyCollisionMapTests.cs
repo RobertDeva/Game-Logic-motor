@@ -7,6 +7,21 @@ namespace MythicalExodus.Domain.Tests.Combat;
 
 public sealed class CombatBodyCollisionMapTests
 {
+
+    [Fact]
+    public void Shape_broad_phase_is_conservative_and_never_confirms_contact()
+    {
+        var capsule = new CombatCapsule(
+            new CombatVector3(0m, 0m, -2m), new CombatVector3(0m, 0m, 2m), 0.1m);
+        var intersecting = new CombatSphere(new CombatVector3(0.15m, 0m, 0m), 0.1m);
+        var distant = new CombatSphere(new CombatVector3(3m, 0m, 0m), 0.1m);
+
+        Assert.True(CombatSpatialMap.MayOverlap(capsule, intersecting));
+        Assert.True(CombatGeometryQuery.Intersects(capsule, intersecting));
+        Assert.False(CombatSpatialMap.MayOverlap(capsule, distant));
+        Assert.False(CombatGeometryQuery.Intersects(capsule, distant));
+    }
+
     [Fact]
     public void Body_map_transforms_named_zones_and_preserves_identifiers()
     {
