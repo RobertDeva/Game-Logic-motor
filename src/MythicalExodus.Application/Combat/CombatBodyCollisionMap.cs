@@ -134,15 +134,67 @@ public sealed class CombatSpatialMap
     public IReadOnlyList<CombatSpatialCandidate> FindPotentialContacts(decimal maximumSeparationMeters = 0m)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maximumSeparationMeters);
-        var ids = _entries.Keys.OrderBy(id => id.ToString(), StringComparer.Ordinal).ToArray();
+        var bounds = _entries
+            .Where(entry => entry.Value.Count > 0)
+            .Select(entry => Bounds(entry.Key, entry.Value, maximumSeparationMeters))
+            .OrderBy(item => item.MinX)
+            .ThenBy(item => item.EntityId.ToString(), StringComparer.Ordinal)
+            .ToArray();
         var candidates = new List<CombatSpatialCandidate>();
-        for (var first = 0; first < ids.Length; first++)
-        for (var second = first + 1; second < ids.Length; second++)
+        for (var first = 0; first < bounds.Length; first++)
         {
-            if (MayOverlap(_entries[ids[first]], _entries[ids[second]], maximumSeparationMeters))
-                candidates.Add(new CombatSpatialCandidate(ids[first], ids[second]));
+            for (var second = first + 1; second < bounds.Length; second++)
+            {
+                if (bounds[second].MinX > bounds[first].MaxX)
+                    break;
+                if (bounds[first].MaxY < bounds[second].MinY ||
+                    bounds[second].MaxY < bounds[first].MinY ||
+                    bounds[first].MaxZ < bounds[second].MinZ ||
+                    bounds[second].MaxZ < bounds[first].MinZ)
+                    continue;
+                if (MayOverlap(
+                    _entries[bounds[first].EntityId],
+                    _entries[bounds[second].EntityId],
+                    maximumSeparationMeters))
+                    candidates.Add(new CombatSpatialCandidate(bounds[first].EntityId, bounds[second].EntityId));
+            }
         }
-        return Array.AsReadOnly(candidates.ToArray());
+        return Array.AsReadOnly(candidates
+            .OrderBy(pair => pair.First.ToString(), StringComparer.Ordinal)
+            .ThenBy(pair => pair.Second.ToString(), StringComparer.Ordinal)
+            .ToArray());
+    }
+
+    private readonly record struct EntityBounds(
+        EntityId EntityId,
+        decimal MinX, decimal MaxX,
+        decimal MinY, decimal MaxY,
+        decimal MinZ, decimal MaxZ);
+
+    private static EntityBounds Bounds(
+        EntityId entityId,
+        IReadOnlyList<CombatWorldBodyCollisionZone> zones,
+        decimal margin)
+    {
+        if (zones.Count == 0)
+            return new EntityBounds(entityId, 0m, 0m, 0m, 0m, 0m, 0m);
+        var minX = decimal.MaxValue;
+        var maxX = decimal.MinValue;
+        var minY = decimal.MaxValue;
+        var maxY = decimal.MinValue;
+        var minZ = decimal.MaxValue;
+        var maxZ = decimal.MinValue;
+        foreach (var zone in zones)
+        {
+            var (center, radius) = BoundingSphere(zone.Shape);
+            minX = Math.Min(minX, center.X - radius - margin);
+            maxX = Math.Max(maxX, center.X + radius + margin);
+            minY = Math.Min(minY, center.Y - radius - margin);
+            maxY = Math.Max(maxY, center.Y + radius + margin);
+            minZ = Math.Min(minZ, center.Z - radius - margin);
+            maxZ = Math.Max(maxZ, center.Z + radius + margin);
+        }
+        return new EntityBounds(entityId, minX, maxX, minY, maxY, minZ, maxZ);
     }
 
     private static bool MayOverlap(
@@ -153,12 +205,9 @@ public sealed class CombatSpatialMap
         foreach (var a in first)
         foreach (var b in second)
         {
-            var (centerA, radiusA) = BoundingSphere(a.Shape);
-            var (centerB, radiusB) = BoundingSphere(b.Shape);
-            var delta = centerA - centerB;
-            var reach = radiusA + radiusB + margin;
-            if ((delta.X * delta.X) + (delta.Y * delta.Y) + (delta.Z * delta.Z) <= reach * reach)
-                return true;
+            if (!MayOverlap(a.Shape, b.Shape, margin))
+                continue;
+            return true;
         }
         return false;
     }
@@ -189,7 +238,10 @@ public sealed record CombatNamedBodyContact(
     string WeaponPartId,
     string DefenderZoneId,
     CombatContactManifold Manifold,
-    CombatContactKinematics? Kinematics = null);
+    CombatContactKinematics? Kinematics = null)
+{
+    public decimal TimeFraction { get; init; }
+}
 
 public sealed record CombatNamedBodySeparation(
     string WeaponPartId, string DefenderZoneId, decimal SeparationDistanceMeters);
@@ -362,7 +414,10 @@ public static class CombatNamedBodyContactDetector
                     weaponProfile.Parts[weaponIndex].Id,
                     currentZones[zoneIndex].Id,
                     manifold,
-                    kinematics));
+                    kinematics)
+                {
+                    TimeFraction = amount
+                });
                 break;
             }
         }
