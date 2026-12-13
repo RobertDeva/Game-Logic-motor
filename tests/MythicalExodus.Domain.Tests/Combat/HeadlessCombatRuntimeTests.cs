@@ -743,6 +743,7 @@ public sealed class HeadlessCombatRuntimeTests
             wasWithinPerfectWindow: false,
             attackSignatureLog: 0m,
             new ImpactResonanceParameters(100m, 100m, 100m, 100m));
+    }
 
     private static CombatantImpactContext CreateContext(
         CombatTemporalState state,
