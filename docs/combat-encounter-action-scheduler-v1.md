@@ -1,6 +1,6 @@
 # Scheduler de acciones por encuentro — v1
 
-**Estado:** scheduler determinista integrado en el runtime headless; integración con entrada de combate, movimiento y resolución física de impactos pendiente.  
+**Estado:** scheduler determinista integrado en el runtime headless; la ruta de impacto programado valida la ventana de hitbox. La entrada de combate y la geometría física siguen pendientes.  
 **Frecuencia objetivo:** 60 ticks lógicos por segundo.  
 **Decisiones de autoridad:** COMBAT-003 y COMBAT-005; comportamiento defensivo compartido en `shared-defensive-combat-runtime-v1.md`.
 
@@ -76,21 +76,35 @@ Los movimientos de arma existentes siguen derivando el inicio de Active de su pr
 - Rechazo de cancelación durante Recovery.
 - Rechazo de avance temporal hacia atrás.
 
+## Validación temporal de impactos
+
+El runtime expone `AdvanceAndProcessScheduled`, que recibe un identificador de instancia de acción junto con el candidato de impacto. Antes de resolverlo, verifica que:
+
+1. la acción siga activa para el atacante indicado;
+2. la acción sea ofensiva o un arte de combate;
+3. la categoría del impacto corresponda al tipo de acción y al rol del atacante;
+4. la ventana de hitbox de esa acción esté activa en el tick lógico de resolución.
+
+Una acción en Startup, Recovery, Completed o Cancelled, o un hueco entre ventanas de contacto, no puede producir un impacto por esta ruta.
+
+La ruta comprueba elegibilidad temporal, no colisión geométrica. El llamador debe suministrar un candidato solo después de determinar contacto real. La ruta de bajo nivel `AdvanceAndProcess` se conserva para pruebas y sistemas que ya validan el contacto por su cuenta; el juego debe utilizar la ruta programada para ataques normales y artes de combate.
+
 ## Límites de esta entrega
 
 Este scheduler todavía no:
 - interpreta por sí mismo los fotogramas de entrada de Block;
 - produce movimiento raíz ni actualiza posiciones;
 - consulta geometría, hitboxes barridas o colisiones;
-- crea lotes de impactos ni llama a `CombatImpactResolutionCoordinator`;
+- genera candidatos de impacto a partir de geometría ni calcula contacto físico;
+- conecta todavía la entrada de ataque o Block con el scheduler;
 - resuelve empujes, esquivas físicas, bloqueos, daño o Postura.
 
 El scheduler coordina el tiempo y la coexistencia de acciones. El runtime físico/adaptador seguirá aportando hechos espaciales normalizados y el núcleo conservará la autoridad de las consecuencias de combate.
 
 ## Siguiente integración funcional
 
-1. Traducir las entradas de ataque y Block a solicitudes de acción y vincular la ventana activa con el impacto.
-2. Resolver impactos de ambos combatientes mediante el coordinador existente, preservando la atomicidad de cada impacto.
+1. Traducir las entradas de ataque y Block a solicitudes de acción.
+2. Generar candidatos de impacto mediante geometría y enviarlos por `AdvanceAndProcessScheduled`.
 3. Añadir movimiento y consultas geométricas barridas para validar esquiva, salto y contacto real.
 
 Esta especificación describe únicamente lo implementado y las integraciones pendientes; no declara completo el combate jugable.
