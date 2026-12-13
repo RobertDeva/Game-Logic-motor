@@ -23,6 +23,24 @@ public sealed class CombatWeaponExecutionQualityValidatorTests
         Assert.Null(result.FailureCode);
     }
 
+
+    [Fact]
+    public void Cut_and_thrust_can_consume_measured_contact_point_velocity()
+    {
+        var kinematics = new CombatContactKinematics(
+            new CombatVector3(-3m, -4m, 0m), 3m);
+
+        var cut = CombatWeaponExecutionQualityValidator.ValidateCutFromContact(
+            kinematics, new CombatVector3(1m, 0m, 0m), new CombatVector3(1m, 0m, 0m));
+        var thrust = CombatWeaponExecutionQualityValidator.ValidateThrustFromContact(
+            kinematics, new CombatVector3(1m, 0m, 0m), new CombatVector3(1m, 0m, 0m));
+
+        Assert.True(cut.IsValid);
+        Assert.Equal(1m, cut.DamageMultiplier);
+        Assert.True(thrust.IsValid);
+        Assert.Equal(1m, thrust.DamageMultiplier);
+    }
+
     [Fact]
     public void Cut_below_minimum_speed_fails_closed()
     {
