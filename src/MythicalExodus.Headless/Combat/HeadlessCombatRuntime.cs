@@ -32,6 +32,7 @@ public sealed class HeadlessCombatRuntime
     private readonly PlayerEnergyStateService _playerEnergyService;
     private readonly CombatantRegistrationService _combatantRegistration;
     private readonly CombatImpactResolutionCoordinator _impactResolver;
+    private readonly CombatDefenseResponseResolver _defenseResponseResolver = new();
     private readonly CombatSimulationStepCoordinator _stepCoordinator;
     private readonly HeadlessMuertebenditaEligibilitySink _eligibilitySink;
     private readonly HeadlessCombatImpactEventSink _eventSink;
@@ -219,7 +220,7 @@ public sealed class HeadlessCombatRuntime
     public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcess(
         SimulationDuration elapsed,
         IReadOnlyList<CombatImpactResolutionRequest> impactRequests) =>
-        AdvanceAndProcessCore(elapsed, impactRequests, scheduledActionInstanceIds: null);
+        AdvanceAndProcessCore(elapsed, impactRequests, scheduledActionInstanceIds: null, defenderBlockIntents: null);
 
     /// <summary>
     /// Resolves only impacts associated with an active offensive action whose authored
@@ -241,13 +242,15 @@ public sealed class HeadlessCombatRuntime
         return AdvanceAndProcessCore(
             elapsed,
             scheduled.Select(request => request.ImpactRequest).ToArray(),
-            scheduled.Select(request => request.ActionInstanceId).ToArray());
+            scheduled.Select(request => request.ActionInstanceId).ToArray(),
+            scheduled.Select(request => request.DefenderBlockIntent).ToArray());
     }
 
     private Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> AdvanceAndProcessCore(
         SimulationDuration elapsed,
         IReadOnlyList<CombatImpactResolutionRequest> impactRequests,
-        IReadOnlyList<long>? scheduledActionInstanceIds)
+        IReadOnlyList<long>? scheduledActionInstanceIds,
+        IReadOnlyList<CombatBlockInputIntent?>? defenderBlockIntents)
     {
         if (elapsed.Ticks <= 0)
         {
@@ -341,6 +344,27 @@ public sealed class HeadlessCombatRuntime
                 var currentRequest = request.WithCombatants(
                     RefreshContext(request.Attacker),
                     RefreshContext(request.Defender));
+
+                if (defenderBlockIntents is not null &&
+                    defenderBlockIntents[index] is { } blockIntent)
+                {
+                    var blockIsActiveAtImpact =
+                        _actionScheduler.IsRegistered(request.Defender.EntityId) &&
+                        _actionScheduler.GetActiveActions(request.Defender.EntityId).Any(candidate =>
+                            candidate.Kind == CombatScheduledActionKind.Block &&
+                            candidate.Execution.Phase == CombatActionPhase.Active);
+
+                    var defenseResponse = _defenseResponseResolver.ResolveAtImpact(
+                        blockIntent,
+                        blockIsActiveAtImpact,
+                        currentRequest.AttackResponseDefinition,
+                        currentRequest.Defender.HasShield);
+
+                    currentRequest = currentRequest.WithDefenseResponse(
+                        defenseResponse,
+                        blockIntent.WasActivatedInsidePerfectWindow);
+                }
+
                 var result = _impactResolver.Resolve(currentRequest);
                 if (result.IsFailure)
                     return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(result.Error!);
