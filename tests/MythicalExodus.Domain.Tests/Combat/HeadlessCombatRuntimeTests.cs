@@ -780,6 +780,70 @@ public sealed class HeadlessCombatRuntimeTests
         }
     }
 
+    [Fact]
+    public void Scheduled_impact_uses_perfect_block_activation_edge_from_the_same_tick_window()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var attacker = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(attacker);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(attacker, 100m, 2m));
+
+            var defenderId = EntityId.New();
+            runtime.RegisterCombatant(new CombatantDefinition(
+                defenderId,
+                CombatantRole.Enemy,
+                new CharacterAttributes(5, 5, 5, 5, 5, 5, 5, 5),
+                100m,
+                2m));
+
+            var attack = runtime.Actions.Schedule(
+                attacker.Id,
+                CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("attacker.attack", openTick: 2, closeTick: 3));
+            var advance = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(2),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(advance.IsSuccess);
+
+            var blockTimeline = new CombatActionTimelineDefinition(
+                new ActionId("enemy.perfect-block"),
+                durationTicks: 10,
+                recoveryTicks: 0,
+                activeWindows: [],
+                activePhaseStartsAtTick: 1);
+            var block = runtime.ActionInputs.SubmitBlockInput(
+                defenderId,
+                new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
+                new CombatPerfectBlockWindow(runtime.Now.Tick, runtime.Now.Tick),
+                blockTimeline);
+
+            Assert.True(block.Intent.WasActivatedInsidePerfectWindow);
+            var result = runtime.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(1),
+                [new ScheduledCombatImpactRequest(
+                    attack.ActionInstanceId,
+                    CreatePlayerImpactRequest(runtime, attacker.Id, defenderId),
+                    block.Intent)]);
+
+            Assert.True(result.IsSuccess);
+            var impact = Assert.Single(result.Value.ImpactBatch);
+            Assert.Equal(0m, impact.DefenderImpact.VitalityDamageApplied);
+            Assert.NotNull(impact.Resonance);
+            Assert.True(impact.Resonance!.DiscardedPressure > 0m);
+            Assert.Equal(0m, impact.AttackerBlockedPosturePressure);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static CombatActionTimelineDefinition CreateActionTimeline(
         string actionId,
         int openTick = 1,
