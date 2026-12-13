@@ -44,12 +44,30 @@ public sealed class HeadlessCombatRuntime
     private readonly HeadlessMuertebenditaEligibilitySink _eligibilitySink;
     private readonly HeadlessCombatImpactEventSink _eventSink;
 
+    /// <summary>Opens a legacy JSON save file without changing its storage format.</summary>
     public HeadlessCombatRuntime(string saveFilePath, decimal ticksPerSecond)
+        : this(new JsonCombatTemporalStateStore(saveFilePath), ticksPerSecond)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(saveFilePath);
+    }
+
+    /// <summary>
+    /// Opens a SQLite save slot. If the slot is new and a legacy JSON path is supplied,
+    /// the validated legacy document is imported without deleting the original file.
+    /// </summary>
+    public HeadlessCombatRuntime(
+        string databasePath,
+        string slotId,
+        decimal ticksPerSecond,
+        string? legacyJsonPath = null)
+        : this(new SqliteCombatTemporalStateStore(databasePath, slotId, legacyJsonPath), ticksPerSecond)
+    {
+    }
+
+    private HeadlessCombatRuntime(JsonCombatTemporalStateStore durableStore, decimal ticksPerSecond)
+    {
+        ArgumentNullException.ThrowIfNull(durableStore);
         _ticksPerSecond = ticksPerSecond;
         var settings = new CombatTemporalSettings(ticksPerSecond);
-        var durableStore = new JsonCombatTemporalStateStore(saveFilePath);
         durableStore.ConfigureTickRate(settings.TicksPerSecond);
         _stateStore = durableStore;
         _playerCharacters = durableStore;
