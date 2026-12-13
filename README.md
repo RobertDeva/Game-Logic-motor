@@ -14,7 +14,7 @@ En combate ya están integrados el modelo temporal de acciones, el scheduler det
 
 Siguen pendientes la lectura de dispositivos físicos y sus bindings, la conexión del intent defensivo Block al coordinador de impactos, movimiento raíz, posiciones/orientaciones autoritativas, hitboxes físicas, consultas geométricas y colisiones, generación de candidatos de impacto por contacto real, esquiva y salto espaciales, empuje COMBAT-006, contraataques contextuales y la validación integral del ciclo de combate. El documento compartido v8 no es un guardado completo de partida o mundo; Nemesis tampoco implica todavía un ciclo de vida completo de actores del mundo.
 
-Consulta [docs/combat-action-input-routing-v1.md](docs/combat-action-input-routing-v1.md) para el contrato del router de entradas. Consulta [docs/architecture-audit.md](docs/architecture-audit.md) para la matriz de capacidades comprobadas y [docs/repository-documentation-audit-2026-12-13.md](docs/repository-documentation-audit-2026-12-13.md) para el alcance, evidencias y pendientes de esta revisión.
+Consulta [docs/architecture-audit.md](docs/architecture-audit.md) para la matriz de capacidades comprobadas y [docs/repository-documentation-audit-2026-12-13.md](docs/repository-documentation-audit-2026-12-13.md) para el alcance, evidencias y pendientes de esta revisión.
 
 ## Requisitos
 
