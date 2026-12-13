@@ -2,7 +2,14 @@ using MythicalExodus.Domain.Combat;
 
 namespace MythicalExodus.Application.Combat;
 
+public enum CombatWeaponExecutionKind
+{
+    Cut = 0,
+    Thrust = 1
+}
+
 public sealed record CombatWeaponExecutionQualityResult(
+    CombatWeaponExecutionKind Kind,
     bool IsValid,
     decimal DamageMultiplier,
     string? FailureCode);
@@ -24,11 +31,12 @@ public static class CombatWeaponExecutionQualityValidator
     {
         ArgumentOutOfRangeException.ThrowIfNegative(relativeBladeSpeedMetersPerSecond);
         if (!IsWithinAngularTolerance(activeEdgeOrientation, expectedCutPlaneOrientation, CutCosine))
-            return Invalid("combat.weapon.cut_orientation_out_of_tolerance");
+            return Invalid(CombatWeaponExecutionKind.Cut, "combat.weapon.cut_orientation_out_of_tolerance");
         if (relativeBladeSpeedMetersPerSecond < 2m)
-            return Invalid("combat.weapon.cut_speed_below_minimum");
+            return Invalid(CombatWeaponExecutionKind.Cut, "combat.weapon.cut_speed_below_minimum");
 
         return new CombatWeaponExecutionQualityResult(
+            CombatWeaponExecutionKind.Cut,
             true,
             relativeBladeSpeedMetersPerSecond < 3m ? 0.65m : 1m,
             null);
@@ -41,10 +49,10 @@ public static class CombatWeaponExecutionQualityValidator
     {
         ArgumentOutOfRangeException.ThrowIfNegative(relativeTipSpeedMetersPerSecond);
         if (!IsWithinAngularTolerance(thrustAxis, intendedThrustAxis, ThrustCosine))
-            return Invalid("combat.weapon.thrust_alignment_out_of_tolerance");
+            return Invalid(CombatWeaponExecutionKind.Thrust, "combat.weapon.thrust_alignment_out_of_tolerance");
         if (relativeTipSpeedMetersPerSecond < 1.5m)
-            return Invalid("combat.weapon.thrust_speed_below_minimum");
-        return new CombatWeaponExecutionQualityResult(true, 1m, null);
+            return Invalid(CombatWeaponExecutionKind.Thrust, "combat.weapon.thrust_speed_below_minimum");
+        return new CombatWeaponExecutionQualityResult(CombatWeaponExecutionKind.Thrust, true, 1m, null);
     }
 
     private static bool IsWithinAngularTolerance(
@@ -66,6 +74,6 @@ public static class CombatWeaponExecutionQualityValidator
     private static decimal Dot(CombatVector3 first, CombatVector3 second) =>
         (first.X * second.X) + (first.Y * second.Y) + (first.Z * second.Z);
 
-    private static CombatWeaponExecutionQualityResult Invalid(string code) =>
-        new(false, 0m, code);
+    private static CombatWeaponExecutionQualityResult Invalid(CombatWeaponExecutionKind kind, string code) =>
+        new(kind, false, 0m, code);
 }
