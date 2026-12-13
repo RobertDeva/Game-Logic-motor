@@ -374,8 +374,17 @@ public static class CombatNamedBodyContactDetector
         for (var index = 0; index < previousWeapons.Count; index++)
             maximumDisplacementSquared = Math.Max(maximumDisplacementSquared,
                 EndpointDisplacementSquared(previousWeapons[index], currentWeapons[index]));
-        var thresholdSquared = weaponProfile.SubstepThresholdMeters * weaponProfile.SubstepThresholdMeters;
-        var substeps = maximumDisplacementSquared > thresholdSquared ? weaponProfile.SubstepsPerTick : 1;
+
+        // Relative sweep resolution must account for a moving target as well as
+        // the weapon; otherwise a fast defender can cross a stationary blade unseen.
+        for (var index = 0; index < previousZones.Count; index++)
+            maximumDisplacementSquared = Math.Max(maximumDisplacementSquared,
+                EndpointDisplacementSquared(previousZones[index].Shape, currentZones[index].Shape));
+
+        var substeps = CalculateSubsteps(
+            maximumDisplacementSquared,
+            weaponProfile.SubstepThresholdMeters,
+            weaponProfile.SubstepsPerTick);
 
         var contacts = new List<CombatNamedBodyContact>();
         for (var weaponIndex = 0; weaponIndex < previousWeapons.Count; weaponIndex++)
@@ -422,6 +431,23 @@ public static class CombatNamedBodyContactDetector
             }
         }
         return Array.AsReadOnly(contacts.ToArray());
+    }
+
+    private static int CalculateSubsteps(decimal maximumDisplacementSquared, decimal threshold, int minimumSubsteps)
+    {
+        var thresholdSquared = threshold * threshold;
+        if (maximumDisplacementSquared <= thresholdSquared)
+            return 1;
+
+        var substeps = minimumSubsteps;
+        while (maximumDisplacementSquared > thresholdSquared * substeps * substeps)
+        {
+            if (substeps == 256)
+                throw new InvalidOperationException("Weapon sweep exceeds the supported per-tick subdivision limit.");
+            substeps++;
+        }
+
+        return substeps;
     }
 
     private static decimal EndpointDisplacementSquared(ICombatCollisionShape previous, ICombatCollisionShape current)
