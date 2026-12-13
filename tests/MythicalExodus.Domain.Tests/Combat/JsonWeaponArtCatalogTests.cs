@@ -14,7 +14,7 @@ public sealed class JsonWeaponArtCatalogTests
         Assert.Equal(3, art.Version);
         Assert.Equal(60, art.SimulationFrequencyHz);
         Assert.Equal(6, art.Guards.Count);
-        Assert.Equal(31, art.Movements.Count);
+        Assert.Equal(32, art.Movements.Count);
         Assert.Equal(49, art.GetRequiredMovement("longsword.unterhau").DurationTicks);
         Assert.Equal(16m, art.GetRequiredMovement("longsword.unterhau").VitalityDamage);
         Assert.Equal(22m, art.GetRequiredMovement("longsword.unterhau").PosturePressure);
