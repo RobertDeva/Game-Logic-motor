@@ -189,7 +189,10 @@ public sealed record CombatNamedBodyContact(
     string WeaponPartId,
     string DefenderZoneId,
     CombatContactManifold Manifold,
-    CombatContactKinematics? Kinematics = null);
+    CombatContactKinematics? Kinematics = null)
+{
+    public decimal TimeFraction { get; init; }
+}
 
 public sealed record CombatNamedBodySeparation(
     string WeaponPartId, string DefenderZoneId, decimal SeparationDistanceMeters);
@@ -362,7 +365,10 @@ public static class CombatNamedBodyContactDetector
                     weaponProfile.Parts[weaponIndex].Id,
                     currentZones[zoneIndex].Id,
                     manifold,
-                    kinematics));
+                    kinematics)
+                {
+                    TimeFraction = amount
+                });
                 break;
             }
         }
