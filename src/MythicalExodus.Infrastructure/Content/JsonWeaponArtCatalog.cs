@@ -35,7 +35,7 @@ public sealed class JsonWeaponArtCatalog
                     item.DurationMilliseconds, item.RootMotionX, item.RootMotionZ,
                     item.ActiveWindows.Select(window => new ActiveWindow(window.Start, window.End)).ToArray(),
                     item.TargetSectors, item.VitalityDamage, item.PosturePressure,
-                    item.RecoveryMilliseconds, item.CollisionProfile, item.Notes)).ToArray();
+                    item.RecoveryMilliseconds, item.Notes)).ToArray();
 
             return new WeaponArtDefinition(
                 new WeaponArtId(document.Art.Id),
@@ -80,6 +80,6 @@ public sealed class JsonWeaponArtCatalog
         string Id, string Name, string Category, string Provenance, string[] StartStates,
         int DurationMilliseconds, decimal RootMotionX, decimal RootMotionZ,
         PersistedWindow[] ActiveWindows, string[] TargetSectors, decimal VitalityDamage,
-        decimal PosturePressure, int RecoveryMilliseconds, string CollisionProfile, string Notes);
+        decimal PosturePressure, int RecoveryMilliseconds, string Notes);
     private sealed record PersistedWindow(decimal Start, decimal End);
 }

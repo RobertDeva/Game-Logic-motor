@@ -121,7 +121,6 @@ public sealed class CombatActionTimelineTests
             vitalityDamage: 10m,
             posturePressure: 12m,
             recoveryMilliseconds: 300,
-            collisionProfile: "blade",
             notes: "Test movement.");
 
         var definition = CombatActionTimelineDefinition.FromWeaponArtMovement(movement);

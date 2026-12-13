@@ -122,41 +122,6 @@ public sealed class CombatWeaponCollisionProfile
         ], geometry.SubstepsPerTick, geometry.SubstepThresholdMeters);
     }
 
-    /// <summary>
-    /// Selects only the physical weapon components named by an authored movement collision profile.
-    /// Body-control movements are intentionally rejected because they require body/control geometry,
-    /// not a weapon collision profile.
-    /// </summary>
-    public static CombatWeaponCollisionProfile ForMovement(
-        WeaponGeometryDefinition geometry,
-        WeaponArtMovement movement)
-    {
-        ArgumentNullException.ThrowIfNull(geometry);
-        ArgumentNullException.ThrowIfNull(movement);
-
-        var componentIds = movement.CollisionProfile switch
-        {
-            "blade" => new[] { "blade" },
-            "tip" => new[] { "point" },
-            "weapon" or "weapon-tip" or "weapon-control" or "blade-weapon" =>
-                new[] { "blade", "point", "guard", "pommel" },
-            "blade-tip" or "blade-or-tip" => new[] { "blade", "point" },
-            "guard-blade" => new[] { "guard", "blade" },
-            "pommel" => new[] { "pommel" },
-            "body-control" => throw new NotSupportedException(
-                $"Movement '{movement.Id}' requires body/control geometry, not weapon geometry."),
-            _ => throw new NotSupportedException(
-                $"Collision profile '{movement.CollisionProfile}' is not mapped to authored weapon components.")
-        };
-
-        var complete = FromGeometry(geometry);
-        var selected = complete.Parts
-            .Where(part => componentIds.Contains(part.Id, StringComparer.Ordinal))
-            .ToArray();
-        return new CombatWeaponCollisionProfile(
-            selected, geometry.SubstepsPerTick, geometry.SubstepThresholdMeters);
-    }
-
     public IReadOnlyList<ICombatCollisionShape> ToWorldShapes(
         CombatWeaponPose wielderLocalPose,
         CombatantSpatialState wielder)
