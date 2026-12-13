@@ -388,6 +388,8 @@ public sealed class CombatImpactResolutionResult
 {
     private readonly EnergyAffinityResult[] _affinities;
     private readonly IReadOnlyList<EnergyAffinityResult> _readOnlyAffinities;
+    private readonly CombatImpactContact[] _contacts;
+    private readonly IReadOnlyList<CombatImpactContact> _readOnlyContacts;
 
     [JsonConstructor]
     public CombatImpactResolutionResult(
@@ -404,7 +406,8 @@ public sealed class CombatImpactResolutionResult
         decimal defenderBlockedPosturePressure,
         decimal attackerBlockedPosturePressure,
         decimal defenderImpactDebt,
-        decimal attackerImpactDebt)
+        decimal attackerImpactDebt,
+        IReadOnlyList<CombatImpactContact>? contacts = null)
         : this(
             offense,
             (IEnumerable<EnergyAffinityResult>)affinities,
@@ -437,7 +440,8 @@ public sealed class CombatImpactResolutionResult
         decimal defenderBlockedPosturePressure,
         decimal attackerBlockedPosturePressure,
         decimal defenderImpactDebt,
-        decimal attackerImpactDebt)
+        decimal attackerImpactDebt,
+        IEnumerable<CombatImpactContact>? contacts = null)
     {
         ArgumentNullException.ThrowIfNull(offense);
         ArgumentNullException.ThrowIfNull(affinities);
@@ -450,6 +454,10 @@ public sealed class CombatImpactResolutionResult
 
         _affinities = affinities.ToArray();
         _readOnlyAffinities = Array.AsReadOnly(_affinities);
+        _contacts = contacts?.ToArray() ?? [];
+        if (_contacts.Any(contact => contact is null))
+            throw new ArgumentException("Impact contacts cannot contain null entries.", nameof(contacts));
+        _readOnlyContacts = Array.AsReadOnly(_contacts);
         Offense = offense;
         Defense = defense;
         Resonance = resonance;
@@ -463,6 +471,7 @@ public sealed class CombatImpactResolutionResult
         AttackerBlockedPosturePressure = attackerBlockedPosturePressure;
         DefenderImpactDebt = defenderImpactDebt;
         AttackerImpactDebt = attackerImpactDebt;
+        Contacts = _readOnlyContacts;
     }
 
     public OffensiveDamageCalculationResult Offense { get; }
@@ -479,4 +488,5 @@ public sealed class CombatImpactResolutionResult
     public decimal AttackerBlockedPosturePressure { get; }
     public decimal DefenderImpactDebt { get; }
     public decimal AttackerImpactDebt { get; }
+    public IReadOnlyList<CombatImpactContact> Contacts { get; }
 }
