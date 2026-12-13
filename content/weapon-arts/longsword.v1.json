@@ -1,0 +1,1061 @@
+{
+  "schemaVersion": 1,
+  "art": {
+    "id": "weapon-art.longsword.magic-swordsman",
+    "version": 3,
+    "weapon": "Longsword",
+    "classIdentity": "MagicSwordsman",
+    "simulationFrequencyHz": 60,
+    "guards": [
+      "VomTag",
+      "Ochs",
+      "Pflug",
+      "Alber",
+      "Langort",
+      "Nebenhut"
+    ],
+    "geometry": {
+      "units": "metres",
+      "totalLength": 1.25,
+      "bladeLength": 0.95,
+      "gripLength": 0.25,
+      "guardWidth": 0.12,
+      "massKg": 1.45,
+      "centerOfMassFromGuard": 0.42,
+      "handSeparationMin": 0.16,
+      "handSeparationMax": 0.22,
+      "pointReachMin": 1.05,
+      "pointReachMax": 1.25,
+      "closeControlRange": 0.65,
+      "standardRootMotionMax": 0.45,
+      "bladeSweepRadius": 0.018,
+      "pointRadius": 0.025,
+      "guardRadius": 0.025,
+      "pommelRadius": 0.035,
+      "substepsPerTick": 4,
+      "substepThresholdMeters": 0.08,
+      "cutEdgeToleranceDegrees": 65,
+      "minimumCutSpeedMetersPerSecond": 2,
+      "fullCutDamageSpeedMetersPerSecond": 3,
+      "thrustAxisToleranceDegrees": 18,
+      "minimumThrustSpeedMetersPerSecond": 1.5,
+      "perfectBlockWindowMilliseconds": 45,
+      "interruptionVitality": 12,
+      "interruptionPosture": 28,
+      "openingDamageMultiplier": 1.15,
+      "armoredCutMultiplier": 0.55,
+      "armoredThrustMultiplier": 0.75,
+      "normalBlockVitalityReduction": 0.65
+    },
+    "guardsPose": {
+      "VomTag": {
+        "feetSeparation": 0.42,
+        "leadFootOffset": 0.18,
+        "torsoYawDegrees": 20,
+        "bladeAxis": [
+          0.25,
+          0.45,
+          -0.85
+        ]
+      },
+      "Ochs": {
+        "feetSeparation": 0.4,
+        "shoulderYawDegrees": 25,
+        "bladeAxis": [
+          0.15,
+          0.25,
+          0.95
+        ]
+      },
+      "Pflug": {
+        "feetSeparation": 0.42,
+        "bladeAxis": [
+          0.05,
+          -0.15,
+          0.98
+        ]
+      },
+      "Alber": {
+        "bladeAxis": [
+          0,
+          -0.75,
+          0.65
+        ]
+      },
+      "Langort": {
+        "leadFootAdditional": 0.1,
+        "bladeAxis": [
+          0,
+          0.05,
+          1
+        ]
+      },
+      "Nebenhut": {
+        "hipYawDegrees": 20,
+        "bladeAxis": "loaded-side-dependent"
+      }
+    },
+    "locomotion": [
+      {
+        "id": "entry-step",
+        "durationMs": 260,
+        "x": 0,
+        "z": 0.32,
+        "rule": "Lead foot advances; rear foot recovers without crossing."
+      },
+      {
+        "id": "retreat-step",
+        "durationMs": 280,
+        "x": 0,
+        "z": -0.36,
+        "rule": "Rear foot initiates; weapon remains between fighter and threat."
+      },
+      {
+        "id": "lateral-step",
+        "durationMs": 240,
+        "x": 0.3,
+        "z": 0,
+        "rule": "Translate without mandatory torso turn; signed direction."
+      },
+      {
+        "id": "diagonal-step",
+        "durationMs": 300,
+        "x": 0.22,
+        "z": 0.24,
+        "rule": "Advance and angular exit; signed lateral direction."
+      },
+      {
+        "id": "pivot",
+        "durationMs": 220,
+        "x": 0,
+        "z": 0,
+        "yawDegrees": 35,
+        "rule": "Root rotation from stance; signed yaw."
+      },
+      {
+        "id": "abzug",
+        "durationMs": 360,
+        "x": 0.12,
+        "z": -0.28,
+        "rule": "Only when blade is free; ends in recoverable guard."
+      },
+      {
+        "id": "short-entry",
+        "durationMs": 320,
+        "x": 0.08,
+        "z": 0.28,
+        "rule": "Requires committed opponent and clear lateral corridor."
+      }
+    ],
+    "movements": [
+      {
+        "id": "longsword.oberhau",
+        "name": "Oberhau",
+        "category": "Attack",
+        "provenance": "historical",
+        "startStates": [
+          "VomTag"
+        ],
+        "durationMilliseconds": 780,
+        "rootMotionX": 0,
+        "rootMotionZ": 0.18,
+        "activeWindows": [
+          {
+            "start": 0.43,
+            "end": 0.66
+          }
+        ],
+        "targetSectors": [
+          "head",
+          "shoulder",
+          "upper-torso"
+        ],
+        "vitalityDamage": 18,
+        "posturePressure": 24,
+        "recoveryMilliseconds": 360,
+        "collisionProfile": "blade",
+        "notes": "Descending diagonal cut."
+      },
+      {
+        "id": "longsword.unterhau",
+        "name": "Unterhau",
+        "category": "Attack",
+        "provenance": "historical",
+        "startStates": [
+          "Alber",
+          "Nebenhut",
+          "Pflug"
+        ],
+        "durationMilliseconds": 820,
+        "rootMotionX": 0,
+        "rootMotionZ": 0.12,
+        "activeWindows": [
+          {
+            "start": 0.46,
+            "end": 0.69
+          }
+        ],
+        "targetSectors": [
+          "thigh",
+          "hip",
+          "arm",
+          "torso"
+        ],
+        "vitalityDamage": 16,
+        "posturePressure": 22,
+        "recoveryMilliseconds": 380,
+        "collisionProfile": "blade",
+        "notes": "Ascending diagonal cut; head only if the actual trajectory reaches it."
+      },
+      {
+        "id": "longsword.zornhau",
+        "name": "Zornhau",
+        "category": "Attack",
+        "provenance": "adapted",
+        "startStates": [
+          "VomTag"
+        ],
+        "durationMilliseconds": 900,
+        "rootMotionX": 0.12,
+        "rootMotionZ": 0.34,
+        "activeWindows": [
+          {
+            "start": 0.4,
+            "end": 0.64
+          }
+        ],
+        "targetSectors": [
+          "weapon",
+          "shoulder",
+          "upper-torso"
+        ],
+        "vitalityDamage": 20,
+        "posturePressure": 28,
+        "recoveryMilliseconds": 400,
+        "collisionProfile": "blade",
+        "notes": "Diagonal entry/interception; retains point threat."
+      },
+      {
+        "id": "longsword.krumphau",
+        "name": "Krumphau",
+        "category": "Attack",
+        "provenance": "adapted",
+        "startStates": [
+          "VomTag",
+          "Ochs"
+        ],
+        "durationMilliseconds": 760,
+        "rootMotionX": 0.18,
+        "rootMotionZ": 0.12,
+        "activeWindows": [
+          {
+            "start": 0.42,
+            "end": 0.62
+          }
+        ],
+        "targetSectors": [
+          "hand",
+          "weapon",
+          "head",
+          "shoulder"
+        ],
+        "vitalityDamage": 14,
+        "posturePressure": 26,
+        "recoveryMilliseconds": 350,
+        "collisionProfile": "blade",
+        "notes": "Oblique cut around a line; cannot pass through a solid guard."
+      },
+      {
+        "id": "longsword.zwerchhau",
+        "name": "Zwerchhau",
+        "category": "Attack",
+        "provenance": "adapted",
+        "startStates": [
+          "Ochs",
+          "HighGuard"
+        ],
+        "durationMilliseconds": 720,
+        "rootMotionX": 0.1,
+        "rootMotionZ": 0.08,
+        "activeWindows": [
+          {
+            "start": 0.38,
+            "end": 0.61
+          }
+        ],
+        "targetSectors": [
+          "head",
+          "shoulder",
+          "upper-torso",
+          "weapon"
+        ],
+        "vitalityDamage": 16,
+        "posturePressure": 30,
+        "recoveryMilliseconds": 330,
+        "collisionProfile": "blade",
+        "notes": "Transverse cut with high frontal coverage only."
+      },
+      {
+        "id": "longsword.schielhau",
+        "name": "Schielhau",
+        "category": "Attack",
+        "provenance": "adapted",
+        "startStates": [
+          "Ochs",
+          "VomTag"
+        ],
+        "durationMilliseconds": 700,
+        "rootMotionX": 0.08,
+        "rootMotionZ": 0.1,
+        "activeWindows": [
+          {
+            "start": 0.43,
+            "end": 0.6
+          }
+        ],
+        "targetSectors": [
+          "weapon",
+          "forearm",
+          "upper-torso"
+        ],
+        "vitalityDamage": 12,
+        "posturePressure": 24,
+        "recoveryMilliseconds": 320,
+        "collisionProfile": "blade",
+        "notes": "Compact oblique cut prioritizing point alignment."
+      },
+      {
+        "id": "longsword.scheitelhau",
+        "name": "Scheitelhau",
+        "category": "Attack",
+        "provenance": "adapted",
+        "startStates": [
+          "VomTag"
+        ],
+        "durationMilliseconds": 850,
+        "rootMotionX": 0,
+        "rootMotionZ": 0.22,
+        "activeWindows": [
+          {
+            "start": 0.45,
+            "end": 0.68
+          }
+        ],
+        "targetSectors": [
+          "head",
+          "shoulders",
+          "upper-torso"
+        ],
+        "vitalityDamage": 22,
+        "posturePressure": 26,
+        "recoveryMilliseconds": 410,
+        "collisionProfile": "blade",
+        "notes": "Vertical descending central-line cut."
+      },
+      {
+        "id": "longsword.estocada-directa",
+        "name": "Estocada directa",
+        "category": "Thrust",
+        "provenance": "adapted",
+        "startStates": [
+          "Pflug",
+          "Ochs"
+        ],
+        "durationMilliseconds": 620,
+        "rootMotionX": 0.22,
+        "rootMotionZ": 0.38,
+        "activeWindows": [
+          {
+            "start": 0.48,
+            "end": 0.72
+          }
+        ],
+        "targetSectors": [
+          "torso",
+          "abdomen",
+          "shoulder"
+        ],
+        "vitalityDamage": 24,
+        "posturePressure": 20,
+        "recoveryMilliseconds": 300,
+        "collisionProfile": "tip",
+        "notes": "Direct point projection; point collision only."
+      },
+      {
+        "id": "longsword.estocada-baja",
+        "name": "Estocada baja",
+        "category": "Thrust",
+        "provenance": "adapted",
+        "startStates": [
+          "Pflug",
+          "LowGuard"
+        ],
+        "durationMilliseconds": 680,
+        "rootMotionX": 0.18,
+        "rootMotionZ": 0.3,
+        "activeWindows": [
+          {
+            "start": 0.48,
+            "end": 0.72
+          }
+        ],
+        "targetSectors": [
+          "lower-abdomen",
+          "hip",
+          "thigh"
+        ],
+        "vitalityDamage": 18,
+        "posturePressure": 18,
+        "recoveryMilliseconds": 330,
+        "collisionProfile": "tip",
+        "notes": "Low-line thrust; check ground and own-leg clearance."
+      },
+      {
+        "id": "longsword.corte-horizontal",
+        "name": "Corte horizontal",
+        "category": "Attack",
+        "provenance": "historical",
+        "startStates": [
+          "Ochs",
+          "MiddleGuard"
+        ],
+        "durationMilliseconds": 780,
+        "rootMotionX": 0.06,
+        "rootMotionZ": 0.05,
+        "activeWindows": [
+          {
+            "start": 0.44,
+            "end": 0.67
+          }
+        ],
+        "targetSectors": [
+          "arm",
+          "torso",
+          "side"
+        ],
+        "vitalityDamage": 17,
+        "posturePressure": 27,
+        "recoveryMilliseconds": 370,
+        "collisionProfile": "blade",
+        "notes": "Horizontal arc; target height fixed before commitment."
+      },
+      {
+        "id": "longsword.corte-inverso",
+        "name": "Corte inverso",
+        "category": "Attack",
+        "provenance": "adapted",
+        "startStates": [
+          "EndOfOberhau",
+          "EndOfZwerchhau"
+        ],
+        "durationMilliseconds": 760,
+        "rootMotionX": -0.04,
+        "rootMotionZ": 0.06,
+        "activeWindows": [
+          {
+            "start": 0.46,
+            "end": 0.65
+          }
+        ],
+        "targetSectors": [
+          "arm",
+          "torso",
+          "shoulder"
+        ],
+        "vitalityDamage": 15,
+        "posturePressure": 24,
+        "recoveryMilliseconds": 350,
+        "collisionProfile": "blade",
+        "notes": "Requires free blade and first arc completion >= 70%; no instant reversal."
+      },
+      {
+        "id": "longsword.corte-corto-contacto",
+        "name": "Corte corto desde contacto",
+        "category": "Attack",
+        "provenance": "adapted",
+        "startStates": [
+          "CrossedBlades",
+          "CloseBind"
+        ],
+        "durationMilliseconds": 520,
+        "rootMotionX": 0,
+        "rootMotionZ": 0.03,
+        "activeWindows": [
+          {
+            "start": 0.35,
+            "end": 0.58
+          }
+        ],
+        "targetSectors": [
+          "arm",
+          "near-torso"
+        ],
+        "vitalityDamage": 9,
+        "posturePressure": 19,
+        "recoveryMilliseconds": 250,
+        "collisionProfile": "blade",
+        "notes": "Requires prior contact; blade reach from guard <= 0.55 m."
+      },
+      {
+        "id": "longsword.versetzen",
+        "name": "Versetzen",
+        "category": "Defense",
+        "provenance": "adapted",
+        "startStates": [
+          "AnyCompatibleGuard"
+        ],
+        "durationMilliseconds": 460,
+        "rootMotionX": 0.04,
+        "rootMotionZ": 0.02,
+        "activeWindows": [
+          {
+            "start": 0.38,
+            "end": 0.62
+          }
+        ],
+        "targetSectors": [
+          "opponent-weapon"
+        ],
+        "vitalityDamage": 0,
+        "posturePressure": 22,
+        "recoveryMilliseconds": 220,
+        "collisionProfile": "weapon",
+        "notes": "Interception/deflection; outcome depends on strong/weak blade section and angle."
+      },
+      {
+        "id": "longsword.absetzen",
+        "name": "Absetzen",
+        "category": "Defense",
+        "provenance": "adapted",
+        "startStates": [
+          "Pflug",
+          "Ochs"
+        ],
+        "durationMilliseconds": 560,
+        "rootMotionX": 0.1,
+        "rootMotionZ": 0.12,
+        "activeWindows": [
+          {
+            "start": 0.42,
+            "end": 0.66
+          }
+        ],
+        "targetSectors": [
+          "opponent-weapon",
+          "torso"
+        ],
+        "vitalityDamage": 8,
+        "posturePressure": 24,
+        "recoveryMilliseconds": 260,
+        "collisionProfile": "weapon-tip",
+        "notes": "Interception 42-55%; point threat 56-66% only if the corridor is clear."
+      },
+      {
+        "id": "longsword.bloqueo-ordinario",
+        "name": "Bloqueo ordinario",
+        "category": "Defense",
+        "provenance": "original",
+        "startStates": [
+          "AnyRecoverableGuard"
+        ],
+        "durationMilliseconds": 360,
+        "rootMotionX": 0,
+        "rootMotionZ": -0.03,
+        "activeWindows": [
+          {
+            "start": 0.28,
+            "end": 0.55
+          }
+        ],
+        "targetSectors": [
+          "opponent-weapon"
+        ],
+        "vitalityDamage": 0,
+        "posturePressure": 18,
+        "recoveryMilliseconds": 210,
+        "collisionProfile": "weapon",
+        "notes": "65% vitality damage reduction only when the incoming sector is covered."
+      },
+      {
+        "id": "longsword.bloqueo-perfecto",
+        "name": "Bloqueo perfecto",
+        "category": "Defense",
+        "provenance": "original",
+        "startStates": [
+          "AnyRecoverableGuard"
+        ],
+        "durationMilliseconds": 300,
+        "rootMotionX": 0,
+        "rootMotionZ": -0.02,
+        "activeWindows": [
+          {
+            "start": 0.34,
+            "end": 0.48
+          }
+        ],
+        "targetSectors": [
+          "opponent-weapon"
+        ],
+        "vitalityDamage": 0,
+        "posturePressure": 30,
+        "recoveryMilliseconds": 180,
+        "collisionProfile": "weapon",
+        "notes": "Perfect timing centered at 41%, +/-45 ms; invalid geometry degrades to normal block."
+      },
+      {
+        "id": "longsword.winden",
+        "name": "Winden",
+        "category": "Control",
+        "provenance": "adapted",
+        "startStates": [
+          "CrossedBlades"
+        ],
+        "durationMilliseconds": 620,
+        "rootMotionX": 0,
+        "rootMotionZ": 0,
+        "activeWindows": [
+          {
+            "start": 0.48,
+            "end": 0.7
+          }
+        ],
+        "targetSectors": [
+          "opponent-weapon",
+          "body-opening"
+        ],
+        "vitalityDamage": 6,
+        "posturePressure": 24,
+        "recoveryMilliseconds": 280,
+        "collisionProfile": "weapon",
+        "notes": "Persistent contact; hilt rotation limited to +/-35 degrees."
+      },
+      {
+        "id": "longsword.hangen",
+        "name": "Hängen",
+        "category": "Control",
+        "provenance": "adapted",
+        "startStates": [
+          "CrossedBlades",
+          "Contact"
+        ],
+        "durationMilliseconds": 580,
+        "rootMotionX": 0,
+        "rootMotionZ": -0.02,
+        "activeWindows": [
+          {
+            "start": 0.3,
+            "end": 0.68
+          }
+        ],
+        "targetSectors": [
+          "opponent-weapon"
+        ],
+        "vitalityDamage": 0,
+        "posturePressure": 20,
+        "recoveryMilliseconds": 270,
+        "collisionProfile": "weapon",
+        "notes": "Contact ends if blade separation exceeds 0.35 m or opponent changes line."
+      },
+      {
+        "id": "longsword.durchwechseln",
+        "name": "Durchwechseln",
+        "category": "Control",
+        "provenance": "adapted",
+        "startStates": [
+          "CrossedBlades"
+        ],
+        "durationMilliseconds": 640,
+        "rootMotionX": 0.04,
+        "rootMotionZ": 0.08,
+        "activeWindows": [
+          {
+            "start": 0.52,
+            "end": 0.7
+          }
+        ],
+        "targetSectors": [
+          "torso",
+          "arm"
+        ],
+        "vitalityDamage": 12,
+        "posturePressure": 18,
+        "recoveryMilliseconds": 300,
+        "collisionProfile": "blade-tip",
+        "notes": "Change under/around opposition; can be intercepted if opponent tracks the point."
+      },
+      {
+        "id": "longsword.zucken",
+        "name": "Zucken",
+        "category": "Control",
+        "provenance": "adapted",
+        "startStates": [
+          "CrossedBlades"
+        ],
+        "durationMilliseconds": 500,
+        "rootMotionX": -0.04,
+        "rootMotionZ": -0.03,
+        "activeWindows": [
+          {
+            "start": 0.58,
+            "end": 0.74
+          }
+        ],
+        "targetSectors": [
+          "opponent-weapon",
+          "new-line"
+        ],
+        "vitalityDamage": 0,
+        "posturePressure": 16,
+        "recoveryMilliseconds": 240,
+        "collisionProfile": "weapon-tip",
+        "notes": "Leaves line uncovered for about 120 ms; new threat only after clearing blade."
+      },
+      {
+        "id": "longsword.handedrucken",
+        "name": "Händedrücken",
+        "category": "Control",
+        "provenance": "adapted",
+        "startStates": [
+          "CloseBind"
+        ],
+        "durationMilliseconds": 600,
+        "rootMotionX": 0.03,
+        "rootMotionZ": 0.02,
+        "activeWindows": [
+          {
+            "start": 0.4,
+            "end": 0.63
+          }
+        ],
+        "targetSectors": [
+          "forearm",
+          "weapon"
+        ],
+        "vitalityDamage": 4,
+        "posturePressure": 20,
+        "recoveryMilliseconds": 280,
+        "collisionProfile": "guard-blade",
+        "notes": "Requires close contact/range <= 0.65 m."
+      },
+      {
+        "id": "longsword.durchlaufen",
+        "name": "Durchlaufen",
+        "category": "CloseCombat",
+        "provenance": "adapted",
+        "startStates": [
+          "OpponentCommitted",
+          "LineOccupied"
+        ],
+        "durationMilliseconds": 700,
+        "rootMotionX": 0.05,
+        "rootMotionZ": 0.32,
+        "activeWindows": [
+          {
+            "start": 0.35,
+            "end": 0.58
+          }
+        ],
+        "targetSectors": [
+          "none"
+        ],
+        "vitalityDamage": 0,
+        "posturePressure": 16,
+        "recoveryMilliseconds": 340,
+        "collisionProfile": "body-control",
+        "notes": "Enter along the less exposed side; never pass through opponent volume."
+      },
+      {
+        "id": "longsword.golpe-pomo",
+        "name": "Golpe de pomo",
+        "category": "CloseCombat",
+        "provenance": "adapted",
+        "startStates": [
+          "CloseBind"
+        ],
+        "durationMilliseconds": 480,
+        "rootMotionX": 0.02,
+        "rootMotionZ": 0.04,
+        "activeWindows": [
+          {
+            "start": 0.42,
+            "end": 0.6
+          }
+        ],
+        "targetSectors": [
+          "head",
+          "torso",
+          "arm"
+        ],
+        "vitalityDamage": 10,
+        "posturePressure": 28,
+        "recoveryMilliseconds": 240,
+        "collisionProfile": "pommel",
+        "notes": "Pommel reach <= 0.55 m; compact impact."
+      },
+      {
+        "id": "longsword.empuje-desequilibrio",
+        "name": "Empuje/desequilibrio",
+        "category": "CloseCombat",
+        "provenance": "adapted",
+        "startStates": [
+          "CloseBind"
+        ],
+        "durationMilliseconds": 650,
+        "rootMotionX": 0.08,
+        "rootMotionZ": 0.12,
+        "activeWindows": [
+          {
+            "start": 0.32,
+            "end": 0.62
+          }
+        ],
+        "targetSectors": [
+          "body",
+          "center-of-mass"
+        ],
+        "vitalityDamage": 0,
+        "posturePressure": 25,
+        "recoveryMilliseconds": 300,
+        "collisionProfile": "body-control",
+        "notes": "Displaces target 0.15-0.45 m according to mass/stability."
+      },
+      {
+        "id": "longsword.control-arma-brazo",
+        "name": "Control de arma/brazo",
+        "category": "CloseCombat",
+        "provenance": "adapted",
+        "startStates": [
+          "CloseBind",
+          "Contact"
+        ],
+        "durationMilliseconds": 700,
+        "rootMotionX": 0.02,
+        "rootMotionZ": 0.02,
+        "activeWindows": [
+          {
+            "start": 0.25,
+            "end": 0.7
+          }
+        ],
+        "targetSectors": [
+          "weapon",
+          "forearm"
+        ],
+        "vitalityDamage": 0,
+        "posturePressure": 22,
+        "recoveryMilliseconds": 320,
+        "collisionProfile": "weapon-control",
+        "notes": "Control duration max 450 ms; target may resist, turn or break contact."
+      },
+      {
+        "id": "longsword.linea-dominante",
+        "name": "Línea Dominante",
+        "category": "Special",
+        "provenance": "original",
+        "startStates": [
+          "VomTag",
+          "Ochs"
+        ],
+        "durationMilliseconds": 850,
+        "rootMotionX": 0.12,
+        "rootMotionZ": 0.3,
+        "activeWindows": [
+          {
+            "start": 0.42,
+            "end": 0.64
+          }
+        ],
+        "targetSectors": [
+          "weapon",
+          "shoulder",
+          "upper-torso"
+        ],
+        "vitalityDamage": 19,
+        "posturePressure": 29,
+        "recoveryMilliseconds": 380,
+        "collisionProfile": "blade-weapon",
+        "notes": "Compact Zornhau; keeps contact on interception, cuts if line is free; partial coverage."
+      },
+      {
+        "id": "longsword.respuesta-del-trueno",
+        "name": "Respuesta del Trueno",
+        "category": "Special",
+        "provenance": "original",
+        "startStates": [
+          "PerfectBlockConfirmed"
+        ],
+        "durationMilliseconds": 620,
+        "rootMotionX": 0.12,
+        "rootMotionZ": 0.08,
+        "activeWindows": [
+          {
+            "start": 0.35,
+            "end": 0.58
+          }
+        ],
+        "targetSectors": [
+          "head",
+          "shoulder",
+          "weapon"
+        ],
+        "vitalityDamage": 17,
+        "posturePressure": 34,
+        "recoveryMilliseconds": 290,
+        "collisionProfile": "blade",
+        "notes": "Only within 650 ms after perfect block and while opponent remains committed."
+      },
+      {
+        "id": "longsword.cruz-del-horizonte",
+        "name": "Cruz del Horizonte",
+        "category": "Special",
+        "provenance": "original",
+        "startStates": [
+          "FirstZwerchhauCompleted"
+        ],
+        "durationMilliseconds": 1180,
+        "rootMotionX": 0.08,
+        "rootMotionZ": 0.1,
+        "activeWindows": [
+          {
+            "start": 0.3,
+            "end": 0.84
+          }
+        ],
+        "targetSectors": [
+          "head",
+          "shoulder",
+          "torso"
+        ],
+        "vitalityDamage": 12,
+        "posturePressure": 22,
+        "recoveryMilliseconds": 500,
+        "collisionProfile": "blade",
+        "notes": "Two active windows: 0.30-0.46 and 0.70-0.84; second hit requires free blade and target in range."
+      },
+      {
+        "id": "longsword.punta-errante",
+        "name": "Punta Errante",
+        "category": "Special",
+        "provenance": "original",
+        "startStates": [
+          "Pflug",
+          "Ochs",
+          "OpponentDefendsInitialLine"
+        ],
+        "durationMilliseconds": 980,
+        "rootMotionX": 0.12,
+        "rootMotionZ": 0.22,
+        "activeWindows": [
+          {
+            "start": 0.7,
+            "end": 0.84
+          }
+        ],
+        "targetSectors": [
+          "torso",
+          "abdomen",
+          "arm"
+        ],
+        "vitalityDamage": 21,
+        "posturePressure": 24,
+        "recoveryMilliseconds": 430,
+        "collisionProfile": "tip",
+        "notes": "Feint has no hitbox; final thrust only if the corridor is clear."
+      },
+      {
+        "id": "longsword.dominio-del-contacto",
+        "name": "Dominio del Contacto",
+        "category": "Special",
+        "provenance": "original",
+        "startStates": [
+          "CrossedBlades"
+        ],
+        "durationMilliseconds": 900,
+        "rootMotionX": 0.02,
+        "rootMotionZ": 0.04,
+        "activeWindows": [
+          {
+            "start": 0.7,
+            "end": 0.86
+          }
+        ],
+        "targetSectors": [
+          "torso",
+          "arm"
+        ],
+        "vitalityDamage": 15,
+        "posturePressure": 30,
+        "recoveryMilliseconds": 400,
+        "collisionProfile": "blade-tip",
+        "notes": "Evaluates pressure/line for 0-65%; final thrust or short cut only if line is won."
+      },
+      {
+        "id": "longsword.retirada-de-la-hoja",
+        "name": "Retirada de la Hoja",
+        "category": "Special",
+        "provenance": "original",
+        "startStates": [
+          "CrossedBlades",
+          "UnfavorablePressure"
+        ],
+        "durationMilliseconds": 820,
+        "rootMotionX": -0.14,
+        "rootMotionZ": -0.1,
+        "activeWindows": [
+          {
+            "start": 0.72,
+            "end": 0.84
+          }
+        ],
+        "targetSectors": [
+          "weapon",
+          "line"
+        ],
+        "vitalityDamage": 0,
+        "posturePressure": 14,
+        "recoveryMilliseconds": 380,
+        "collisionProfile": "weapon-tip",
+        "notes": "Breaks contact and changes angle; follow-up threat is not automatic."
+      },
+      {
+        "id": "longsword.corte-de-la-apertura",
+        "name": "Corte de la Apertura",
+        "category": "Special",
+        "provenance": "original",
+        "startStates": [
+          "ConfirmedOpening"
+        ],
+        "durationMilliseconds": 620,
+        "rootMotionX": 0.04,
+        "rootMotionZ": 0.22,
+        "activeWindows": [
+          {
+            "start": 0.32,
+            "end": 0.58
+          }
+        ],
+        "targetSectors": [
+          "vulnerable-sector"
+        ],
+        "vitalityDamage": 22,
+        "posturePressure": 26,
+        "recoveryMilliseconds": 280,
+        "collisionProfile": "blade-or-tip",
+        "notes": "Selects short cut or thrust by distance; opening multiplier 1.15."
+      }
+    ],
+    "transitionRules": [
+      "VomTag -> Oberhau,Zornhau,Scheitelhau,Ochs; no direct thrust without lowering/reorienting point.",
+      "Ochs -> EstocadaDirecta,Schielhau,Absetzen,Zwerchhau; no pommel strike from long range.",
+      "Pflug -> EstocadaDirecta,EstocadaBaja,Durchwechseln,Ochs; no horizontal cut without raising blade.",
+      "Alber,Nebenhut -> Unterhau,Scheitelhau,Pflug, VomTag; no Zwerchhau while blade points at ground.",
+      "Langort -> Winden,point-withdrawal,continuation-thrust,Abzug; no broad cut while blade trapped.",
+      "CrossedBlades -> Winden,Hängen,Durchwechseln,Zucken,Absetzen; contact techniques require persistent real intersection.",
+      "CloseBind -> GolpePomo,Empuje,ControlArmaBrazo,CorteCorto,Durchlaufen; separation must be <= 0.65 m.",
+      "PerfectBlock -> RespuestaDelTrueno,Absetzen,contextual-thrust,Abzug; 650 ms response and opponent remains committed.",
+      "EndOfCut -> CorteInverso,Zwerchhau,guard,Abzug; reverse cut requires free blade and >= 70% arc completion.",
+      "All specials require the actual exit pose/state of the preceding action; if pose tolerance is not met, recover rather than forcing a chain.",
+      "No stamina resource is used by any movement."
+    ]
+  }
+}
