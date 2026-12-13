@@ -11,13 +11,17 @@ public sealed record ScheduledCombatImpactRequest
 {
     public ScheduledCombatImpactRequest(
         long actionInstanceId,
-        CombatImpactResolutionRequest impactRequest)
+        CombatImpactResolutionRequest impactRequest,
+        CombatBlockInputIntent? defenderBlockIntent = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(actionInstanceId);
         ImpactRequest = impactRequest ?? throw new ArgumentNullException(nameof(impactRequest));
         ActionInstanceId = actionInstanceId;
+        DefenderBlockIntent = defenderBlockIntent;
     }
 
     public long ActionInstanceId { get; }
     public CombatImpactResolutionRequest ImpactRequest { get; }
+    /// <summary>Per-tick Block input intent for the defender, if the caller supplied one.</summary>
+    public CombatBlockInputIntent? DefenderBlockIntent { get; }
 }
