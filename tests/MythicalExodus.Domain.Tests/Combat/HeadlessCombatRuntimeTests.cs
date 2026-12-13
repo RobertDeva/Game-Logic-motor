@@ -954,6 +954,12 @@ public sealed class HeadlessCombatRuntimeTests
                 runtime.CreateImpactContext(secondPlayer.Id).Value.Resources.Posture.Current;
             Assert.True(secondPostureAfterBlock < initialSecond.Resources.Posture.Current);
 
+            runtime.ActionInputs.SubmitBlockInput(
+                secondPlayer.Id,
+                new CombatBlockInputFrame(PressedThisTick: false, IsHeld: false),
+                perfectWindow: null,
+                blockTimeline: blockTimeline);
+
             var counterTimeline = CreateActionTimeline(
                 "second-player.counterattack", openTick: 2, closeTick: 3);
             var counterAttack = runtime.Actions.Schedule(
