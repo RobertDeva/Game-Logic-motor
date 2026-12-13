@@ -26,7 +26,8 @@ public sealed class CombatantDefinition
         bool hasShield = false,
         decimal equipmentAbsorptionLog = 0m,
         decimal guardAlignmentLog = 0m,
-        StatModifierSet? modifiers = null)
+        StatModifierSet? modifiers = null,
+        CombatBodyCollisionMap? bodyCollisionMap = null)
     {
         if (entityId.IsEmpty)
             throw new ArgumentException("A combatant definition requires a valid entity identifier.", nameof(entityId));
@@ -60,6 +61,7 @@ public sealed class CombatantDefinition
         EquipmentAbsorptionLog = equipmentAbsorptionLog;
         GuardAlignmentLog = guardAlignmentLog;
         Modifiers = modifiers ?? StatModifierSet.Empty;
+        BodyCollisionMap = bodyCollisionMap;
     }
 
     public EntityId EntityId { get; }
@@ -73,6 +75,7 @@ public sealed class CombatantDefinition
     public decimal EquipmentAbsorptionLog { get; }
     public decimal GuardAlignmentLog { get; }
     public StatModifierSet Modifiers { get; }
+    public CombatBodyCollisionMap? BodyCollisionMap { get; }
 
     public static CombatantDefinition ForPlayer(
         PlayerCharacter player,
@@ -81,7 +84,8 @@ public sealed class CombatantDefinition
         bool hasShield = false,
         decimal equipmentAbsorptionLog = 0m,
         decimal guardAlignmentLog = 0m,
-        StatModifierSet? modifiers = null)
+        StatModifierSet? modifiers = null,
+        CombatBodyCollisionMap? bodyCollisionMap = null)
     {
         ArgumentNullException.ThrowIfNull(player);
         if (!player.IsActive)
@@ -96,6 +100,7 @@ public sealed class CombatantDefinition
             hasShield: hasShield,
             equipmentAbsorptionLog: equipmentAbsorptionLog,
             guardAlignmentLog: guardAlignmentLog,
-            modifiers: modifiers);
+            modifiers: modifiers,
+            bodyCollisionMap: bodyCollisionMap);
     }
 }
