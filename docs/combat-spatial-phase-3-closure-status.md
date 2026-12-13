@@ -21,7 +21,7 @@
 | Perfiles corporales por especie | No completos | El motor admite mapas explícitos; faltan datos anatómicos authored para las especies. |
 | Perfilado de producción broad phase | No medido en esta revisión | Hay objetivos de encuentro, pero no resultados reproducibles de benchmarks ejecutados aquí. |
 | Pruebas de integración | Parcialmente cubiertas | Hay pruebas de runtime, geometría, bloqueo normal/perfecto, ledger, rearme y detectores; faltan escenarios integrados de colisiones simultáneas y secuencias completas de defensa/COMBAT-002 con contacto espacial real. |
-| Persistencia JSON | No refactorizada | El almacén compartido concentra estado transaccional; repositorios autónomos tienen contratos distintos. Extraer infraestructura común sin pruebas de fallo/atomicidad no es seguro incidentalmente. |
+| Persistencia JSON | Escritura atómica común extraída | `AtomicJsonFileWriter` centraliza reemplazo mediante temporal en el mismo directorio; conserva `flushToDisk` en el almacén temporal. Modelos, esquemas y límites transaccionales siguen separados. No añade coordinación entre procesos ni transacción por lotes. |
 
 ## Contrato para trayectorias de espada larga
 
@@ -52,3 +52,8 @@ Esta rama puede corregir integración, validación, documentación y pruebas que
 ## Addendum de corrección — 13 de diciembre de 2026
 
 El barrido arma-cuerpo ahora calcula el presupuesto de subdivisiones considerando también el movimiento del defensor. Antes, un arma inmóvil frente a un defensor que cruzara rápidamente su volumen podía evaluarse solo en los extremos del tick y perder el contacto intermedio. La prueba `Weapon_to_body_sweep_samples_fast_defender_motion_against_stationary_weapon` cubre ese caso y confirma que los extremos por separado no intersectan, mientras que el barrido sí detecta el contacto. El cambio conserva la aritmética decimal y el límite explícito de 256 subdivisiones.
+
+
+## Addendum de persistencia — 13 de diciembre de 2026
+
+Se extrajo únicamente la primitiva de escritura/reemplazo atómico a `AtomicJsonFileWriter` y se reutiliza desde los repositorios de personajes, progresión Nemesis y estado temporal compartido. El almacén temporal conserva explícitamente `flushToDisk: true`; los otros dos conservan la semántica anterior de escritura UTF-8 sin BOM y reemplazo atómico sin solicitar flush durable. No se unificaron modelos serializados, versiones de esquema, locks, políticas de concurrencia ni transacciones: sus contratos siguen siendo diferentes.
