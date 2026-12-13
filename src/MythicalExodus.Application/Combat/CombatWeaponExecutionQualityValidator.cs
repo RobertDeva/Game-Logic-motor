@@ -1,0 +1,71 @@
+using MythicalExodus.Domain.Combat;
+
+namespace MythicalExodus.Application.Combat;
+
+public sealed record CombatWeaponExecutionQualityResult(
+    bool IsValid,
+    decimal DamageMultiplier,
+    string? FailureCode);
+
+/// <summary>
+/// Validates measured weapon execution independently of collision detection.
+/// Vectors are supplied by authored movement/pose data; this validator never
+/// guesses a blade edge, cut plane, thrust axis, or trajectory.
+/// </summary>
+public static class CombatWeaponExecutionQualityValidator
+{
+    private const decimal CutCosine = 0.4226182617406994361869784896m; // cos(65 degrees)
+    private const decimal ThrustCosine = 0.9510565162951535721164393334m; // cos(18 degrees)
+
+    public static CombatWeaponExecutionQualityResult ValidateCut(
+        CombatVector3 activeEdgeOrientation,
+        CombatVector3 expectedCutPlaneOrientation,
+        decimal relativeBladeSpeedMetersPerSecond)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(relativeBladeSpeedMetersPerSecond);
+        if (!IsWithinAngularTolerance(activeEdgeOrientation, expectedCutPlaneOrientation, CutCosine))
+            return Invalid("combat.weapon.cut_orientation_out_of_tolerance");
+        if (relativeBladeSpeedMetersPerSecond < 2m)
+            return Invalid("combat.weapon.cut_speed_below_minimum");
+
+        return new CombatWeaponExecutionQualityResult(
+            true,
+            relativeBladeSpeedMetersPerSecond < 3m ? 0.65m : 1m,
+            null);
+    }
+
+    public static CombatWeaponExecutionQualityResult ValidateThrust(
+        CombatVector3 thrustAxis,
+        CombatVector3 intendedThrustAxis,
+        decimal relativeTipSpeedMetersPerSecond)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(relativeTipSpeedMetersPerSecond);
+        if (!IsWithinAngularTolerance(thrustAxis, intendedThrustAxis, ThrustCosine))
+            return Invalid("combat.weapon.thrust_alignment_out_of_tolerance");
+        if (relativeTipSpeedMetersPerSecond < 1.5m)
+            return Invalid("combat.weapon.thrust_speed_below_minimum");
+        return new CombatWeaponExecutionQualityResult(true, 1m, null);
+    }
+
+    private static bool IsWithinAngularTolerance(
+        CombatVector3 actual,
+        CombatVector3 expected,
+        decimal minimumCosine)
+    {
+        var actualLengthSquared = Dot(actual, actual);
+        var expectedLengthSquared = Dot(expected, expected);
+        if (actualLengthSquared == 0m || expectedLengthSquared == 0m)
+            return false;
+        var dot = Dot(actual, expected);
+        if (dot <= 0m)
+            return false;
+        return (dot * dot) >=
+               (minimumCosine * minimumCosine * actualLengthSquared * expectedLengthSquared);
+    }
+
+    private static decimal Dot(CombatVector3 first, CombatVector3 second) =>
+        (first.X * second.X) + (first.Y * second.Y) + (first.Z * second.Z);
+
+    private static CombatWeaponExecutionQualityResult Invalid(string code) =>
+        new(false, 0m, code);
+}
