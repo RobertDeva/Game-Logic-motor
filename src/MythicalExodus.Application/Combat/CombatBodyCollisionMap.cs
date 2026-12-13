@@ -144,14 +144,15 @@ public sealed class CombatSpatialMap
             CombatSphere sphere => (sphere.Center, sphere.Radius),
             CombatCapsule capsule =>
                 ((capsule.Start + capsule.End) * 0.5m,
-                 Distance(capsule.Start, capsule.End) * 0.5m + capsule.Radius),
+                 ConservativeHalfLength(capsule.Start, capsule.End) + capsule.Radius),
             _ => throw new ArgumentException("Unsupported world collision shape.", nameof(shape))
         };
 
-    private static decimal Distance(CombatVector3 a, CombatVector3 b)
+    private static decimal ConservativeHalfLength(CombatVector3 a, CombatVector3 b)
     {
         var d = a - b;
-        return (decimal)Math.Sqrt((double)((d.X * d.X) + (d.Y * d.Y) + (d.Z * d.Z)));
+        // L1 norm is an upper bound on Euclidean length and remains decimal/deterministic.
+        return (Math.Abs(d.X) + Math.Abs(d.Y) + Math.Abs(d.Z)) * 0.5m;
     }
 }
 
