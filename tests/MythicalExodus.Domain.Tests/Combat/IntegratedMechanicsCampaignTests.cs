@@ -236,7 +236,7 @@ public sealed class IntegratedMechanicsCampaignTests
                 maximum));
         return new CombatantResourceState(
             new VitalityTrack(bars),
-            new ResourcePool(new ResourceId("posture"), posture, 100m));
+            new ResourcePool(new ResourceId("posture"), posture, 50m));
     }
 
     private static CombatImpactResolutionRequest CreateImpactRequest(
