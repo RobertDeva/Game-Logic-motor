@@ -711,12 +711,23 @@ public sealed class HeadlessCombatRuntimeTests
                 CombatScheduledActionKind.Offensive,
                 CreateActionTimeline("attacker.attack", openTick: 2, closeTick: 3));
 
+            var firstStep = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(1),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(firstStep.IsSuccess);
+
+            var heldBlock = runtime.ActionInputs.SubmitBlockInput(
+                defender.Id,
+                new CombatBlockInputFrame(PressedThisTick: false, IsHeld: true),
+                perfectWindow: null,
+                blockTimeline: blockTimeline);
+
             var result = runtime.AdvanceAndProcessScheduled(
-                SimulationDuration.FromTicks(2),
+                SimulationDuration.FromTicks(1),
                 [new ScheduledCombatImpactRequest(
                     attack.ActionInstanceId,
                     CreatePlayerImpactRequest(runtime, attacker.Id, defender.Id),
-                    block.Intent)]);
+                    heldBlock.Intent)]);
 
             Assert.True(result.IsSuccess);
             var impact = Assert.Single(result.Value.ImpactBatch);
