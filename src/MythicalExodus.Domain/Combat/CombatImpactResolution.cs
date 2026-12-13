@@ -230,6 +230,8 @@ public sealed class CombatImpactResolutionRequest
     private readonly CombatAttackDamageComponent[] _components;
     private readonly IReadOnlyList<CombatAttackDamageComponent> _readOnlyComponents;
     private readonly IReadOnlyDictionary<DamageTypeId, DamageResistanceProfile> _resistanceProfiles;
+    private readonly CombatImpactContact[] _contacts;
+    private readonly IReadOnlyList<CombatImpactContact> _readOnlyContacts;
 
     public CombatImpactResolutionRequest(
         CombatantImpactContext attacker,
@@ -243,7 +245,8 @@ public sealed class CombatImpactResolutionRequest
         decimal attackSignatureLog,
         ImpactResonanceParameters resonanceParameters,
         Guid? impactId = null,
-        decimal executionQualityMultiplier = 1m)
+        decimal executionQualityMultiplier = 1m,
+        IEnumerable<CombatImpactContact>? contacts = null)
     {
         ArgumentNullException.ThrowIfNull(attacker);
         ArgumentNullException.ThrowIfNull(defender);
@@ -272,6 +275,10 @@ public sealed class CombatImpactResolutionRequest
         _readOnlyComponents = Array.AsReadOnly(_components);
         _resistanceProfiles = new System.Collections.ObjectModel.ReadOnlyDictionary<DamageTypeId, DamageResistanceProfile>(
             new Dictionary<DamageTypeId, DamageResistanceProfile>(resistanceProfiles));
+        _contacts = contacts?.ToArray() ?? [];
+        if (_contacts.Any(contact => contact is null))
+            throw new ArgumentException("Impact contacts cannot contain null entries.", nameof(contacts));
+        _readOnlyContacts = Array.AsReadOnly(_contacts);
 
         Attacker = attacker;
         Defender = defender;
@@ -299,6 +306,7 @@ public sealed class CombatImpactResolutionRequest
     public ImpactResonanceParameters ResonanceParameters { get; }
     /// <summary>Measured cut/thrust execution-quality multiplier applied before defense; defaults to one.</summary>
     public decimal ExecutionQualityMultiplier { get; }
+    public IReadOnlyList<CombatImpactContact> Contacts => _readOnlyContacts;
     /// <summary>Stable identity retained when the same impact is retried.</summary>
     public Guid ImpactId { get; }
 
@@ -318,7 +326,8 @@ public sealed class CombatImpactResolutionRequest
             AttackSignatureLog,
             ResonanceParameters,
             ImpactId,
-            ExecutionQualityMultiplier);
+            ExecutionQualityMultiplier,
+            _contacts);
 
     /// <summary>Creates the same impact with a validated physical execution-quality multiplier.</summary>
     public CombatImpactResolutionRequest WithExecutionQualityMultiplier(decimal multiplier) =>
@@ -334,7 +343,25 @@ public sealed class CombatImpactResolutionRequest
             AttackSignatureLog,
             ResonanceParameters,
             ImpactId,
-            multiplier);
+            multiplier,
+            _contacts);
+
+    /// <summary>Creates the same impact with the actual contacts discovered by spatial detection.</summary>
+    public CombatImpactResolutionRequest WithContacts(IEnumerable<CombatImpactContact> contacts) =>
+        new(
+            Attacker,
+            Defender,
+            ActionCategory,
+            _components,
+            _resistanceProfiles,
+            AttackResponseDefinition,
+            DefenseResponse,
+            WasWithinPerfectWindow,
+            AttackSignatureLog,
+            ResonanceParameters,
+            ImpactId,
+            ExecutionQualityMultiplier,
+            contacts);
 
     /// <summary>Creates the same impact with a defense response resolved from the same-tick input intent.</summary>
     public CombatImpactResolutionRequest WithDefenseResponse(
@@ -352,7 +379,8 @@ public sealed class CombatImpactResolutionRequest
             AttackSignatureLog,
             ResonanceParameters,
             ImpactId,
-            ExecutionQualityMultiplier);
+            ExecutionQualityMultiplier,
+            _contacts);
 }
 
 /// <summary>Complete calculation and resource-application result for one impact.</summary>
