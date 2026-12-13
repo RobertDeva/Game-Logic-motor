@@ -26,6 +26,7 @@ public sealed class HeadlessCombatRuntime
     private readonly CombatEncounterActionScheduler _actionScheduler;
     private readonly CombatActionInputRouter _actionInputs;
     private readonly CombatSpatialSimulation _spatialSimulation;
+    private readonly CombatWeaponImpactLedger _weaponImpactLedger = new();
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly IPlayerCharacterRepository _playerCharacters;
     private readonly ISoulWalletRepository _soulWallets;
@@ -359,12 +360,18 @@ public sealed class HeadlessCombatRuntime
             _actionScheduler.AdvanceTo(tick);
         }
 
+        var activeActionIds = _actionScheduler.GetAllActiveActions()
+            .Select(action => action.ActionInstanceId)
+            .ToHashSet();
+        _weaponImpactLedger.RemoveInactiveActions(activeActionIds);
+
         return _stepCoordinator.ProcessCurrentInstant(() =>
         {
             var resolved = new List<CombatImpactResolutionResult>(requests.Length);
             for (var index = 0; index < requests.Length; index++)
             {
                 var request = requests[index];
+                long? weaponActionInstanceId = null;
                 if (scheduledActionInstanceIds is not null)
                 {
                     if (!_actionScheduler.IsRegistered(request.Attacker.EntityId) ||
@@ -453,6 +460,17 @@ public sealed class HeadlessCombatRuntime
                                     "The weapon request, pose track, and scheduled action must share the same attacker and action identity."));
                         }
 
+                        if (_weaponImpactLedger.HasResolvedImpact(
+                            action.ActionInstanceId, request.Defender.EntityId))
+                        {
+                            return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(
+                                new GameError(
+                                    "combat.runtime.weapon_target_already_hit",
+                                    "A weapon action may resolve only one impact against each target."));
+                        }
+
+                        weaponActionInstanceId = action.ActionInstanceId;
+
                         var previousElapsedTick = action.Execution.ElapsedTicks - 1;
                         if (previousElapsedTick < 0 ||
                             !weaponRequest.PoseTrack.TryGetPose(previousElapsedTick, out var previousWeaponPose) ||
@@ -513,6 +531,9 @@ public sealed class HeadlessCombatRuntime
                 var result = _impactResolver.Resolve(currentRequest);
                 if (result.IsFailure)
                     return Result<IReadOnlyList<CombatImpactResolutionResult>>.Failure(result.Error!);
+
+                if (weaponActionInstanceId is { } resolvedWeaponActionId)
+                    _weaponImpactLedger.RecordImpact(resolvedWeaponActionId, request.Defender.EntityId);
 
                 resolved.Add(result.Value);
             }
