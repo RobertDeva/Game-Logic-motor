@@ -1,0 +1,76 @@
+# Combat spatial contact system v1
+
+## Purpose
+
+The spatial system determines what physically contacted what after a movement has executed. Martial-art definitions describe execution intent and constraints; they do not preselect weapon surfaces or defender body zones.
+
+The authoritative sequence is:
+
+1. Resolve the scheduled action and its active window.
+2. Read exact authored weapon poses and combatant spatial snapshots.
+3. Run conservative broad-phase filtering where available.
+4. Run narrow-phase shape intersection, including the swept interval between exact tick samples.
+5. Resolve named weapon parts and named defender body zones.
+6. Calculate a geometric contact manifold.
+7. Validate the movement's physical execution independently of contact localization.
+8. Pass the contact evidence and validated execution multiplier to central impact resolution.
+
+## Authored body-zone maps
+
+CombatBodyCollisionMap contains stable zone identifiers and local-space sphere/capsule shapes. The map is attached to CombatantDefinition, can be loaded from version-1 combatant JSON, and is transformed using the combatant's authoritative position and facing.
+
+Supported JSON zone forms:
+
+- shape: "sphere" requires radius, centerX, centerY, and centerZ.
+- shape: "capsule" requires radius, startX, startY, startZ, endX, endY, and endZ.
+
+Zone identifiers must be unique within a combatant map. Geometry is content-authored: no anatomical dimensions, default zones, or missing coordinates are inferred. An absent body map preserves the legacy unnamed-profile path; a present map is used by the headless weapon-contact runtime.
+
+## Broad and narrow phase
+
+CombatSpatialMap returns conservative candidate pairs using bounding spheres around authored body zones. Capsule bounds use a decimal L1 upper bound, so the broad phase may return false positives but does not intentionally discard a possible overlap. It never confirms contact.
+
+CombatGeometryQuery remains the narrow-phase authority. CombatNamedBodyContactDetector supports both current-pose and swept-tick contacts. Swept evaluation uses exact authored endpoint poses and the configured deterministic substeps. It does not invent intermediate angular poses.
+
+The current broad-phase map is a simple deterministic pair scan, not a hierarchical grid or spatial hash. It is a correct conservative foundation, not a claim of large-world broad-phase optimization.
+
+## Contact manifold and kinematics
+
+For sphere/capsule pairs, CombatContactManifoldCalculator returns:
+
+- contact point,
+- normal from the first shape toward the second (nullable when coincident centerlines make it geometrically undefined),
+- penetration depth,
+- centerline distance,
+- measured non-overlap surface separation.
+
+CombatContactKinematicsCalculator calculates relative velocity and closing speed from point velocities supplied in metres per second. Those inputs must include translational and rotational motion at the contact point. The current headless named-contact result does not yet derive and attach those point velocities from pose tracks; callers must not substitute actor-center velocity for rotational point velocity.
+
+## Contact rearming
+
+CombatContactRearmTracker is independent of the damage ledger. A continuous overlap is one contact. It rearms only after the measured surface gap reaches the normative 0.08 m threshold. The damage ledger continues to enforce one resolved damage impact per target and action instance; rearming does not silently override that separate invariant.
+
+## Cut and thrust execution quality
+
+CombatWeaponExecutionQualityValidator is independent of collision detection:
+
+- Cut: active-edge orientation within ±65° of the authored cut-plane orientation; relative blade speed at least 2.0 m/s. Valid speeds below 3.0 m/s use multiplier 0.65; at or above 3.0 m/s use 1.0.
+- Thrust: thrust-axis alignment within ±18° of the authored intended axis; relative tip speed at least 1.5 m/s.
+
+Angular comparisons use decimal dot-product bounds, not runtime trigonometry. Missing/zero orientation vectors fail closed. The validated multiplier is carried by CombatImpactResolutionRequest and applied by the central coordinator before affinity and defensive mitigation.
+
+The validator currently consumes explicit orientation vectors and measured relative speeds. The runtime does not yet derive these measurements automatically from all authored pose tracks. The movement catalog also still needs authored per-tick trajectories and active-edge/cut-plane or thrust-axis metadata before every longsword movement can be certified. No fallback vectors or guessed speeds are allowed.
+
+## Contact data in impact results
+
+For named body maps, the headless runtime passes every actual swept contact's weapon-part ID, defender-zone ID, point, normal, and penetration depth into the impact request. The central resolver preserves that evidence in CombatImpactResolutionResult. Zone-specific damage, armor, or vulnerability multipliers are intentionally not invented; those require separately approved combat rules and content.
+
+## Explicit remaining work before phase 3 can be certified complete
+
+1. Derive contact-point linear and angular velocities from exact previous/current weapon and body poses; attach those kinematics to impact contact data.
+2. Author and validate per-tick weapon pose trajectories and active-edge/cut-plane/thrust-axis data for the longsword movement catalog.
+3. Integrate the broad-phase map into multi-combatant candidate generation and profile it against representative encounter sizes; the current implementation is a conservative pair scan.
+4. Add end-to-end tests for persistent contact, separation/rearm, multiple simultaneous body zones, moving/rotating defenders, and the approved defense/COMBAT-002 invariants.
+5. Verify all authored combatant profiles have appropriate body-zone maps; do not fabricate dimensions for unspecified body types.
+
+These are implementation and content-validation requirements, not reasons to weaken the geometric or execution contracts above.
