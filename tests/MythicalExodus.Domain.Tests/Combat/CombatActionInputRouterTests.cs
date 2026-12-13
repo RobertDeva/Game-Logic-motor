@@ -73,7 +73,7 @@ public sealed class CombatActionInputRouterTests
             player,
             new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
             perfectWindow: null,
-            timeline);
+            blockTimeline: timeline);
 
         var released = router.SubmitBlockInput(
             player,
