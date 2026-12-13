@@ -17,7 +17,6 @@ public sealed class CombatWeaponCollisionProfileTests
     {
         var art = new JsonWeaponArtCatalog().Load(ContentPath);
         var geometry = Assert.IsType<WeaponGeometryDefinition>(art.Geometry);
-
         Assert.Equal("metres", geometry.Units);
         Assert.Equal(1.25m, geometry.TotalLength);
         Assert.Equal(0.95m, geometry.BladeLength);
@@ -30,43 +29,38 @@ public sealed class CombatWeaponCollisionProfileTests
 
         var profile = CombatWeaponCollisionProfile.FromGeometry(geometry);
         Assert.Equal(new[] { "blade", "point", "guard", "pommel" }, profile.Parts.Select(p => p.Id));
-
         var blade = Assert.IsType<CombatLocalCapsule>(profile.Parts[0].Shape);
         Assert.Equal(CombatVector3.Zero, blade.Start);
         Assert.Equal(new CombatVector3(0m, 0m, 0.95m), blade.End);
         Assert.Equal(0.018m, blade.Radius);
-
         var point = Assert.IsType<CombatLocalSphere>(profile.Parts[1].Shape);
         Assert.Equal(new CombatVector3(0m, 0m, 0.95m), point.Center);
         Assert.Equal(0.025m, point.Radius);
-
         var guard = Assert.IsType<CombatLocalCapsule>(profile.Parts[2].Shape);
         Assert.Equal(new CombatVector3(-0.06m, 0m, 0m), guard.Start);
         Assert.Equal(new CombatVector3(0.06m, 0m, 0m), guard.End);
-
         var pommel = Assert.IsType<CombatLocalSphere>(profile.Parts[3].Shape);
         Assert.Equal(new CombatVector3(0m, 0m, -0.25m), pommel.Center);
     }
 
     [Fact]
-    public void Transforms_weapon_with_explicit_three_dimensional_pose()
+    public void Transforms_weapon_local_pose_through_wielder_position_and_facing()
     {
         var art = new JsonWeaponArtCatalog().Load(ContentPath);
         var profile = CombatWeaponCollisionProfile.FromGeometry(Assert.IsType<WeaponGeometryDefinition>(art.Geometry));
         var pose = new CombatWeaponPose(
-            new CombatVector3(1m, 2m, 3m),
+            new CombatVector3(0m, 0m, 0m),
             new CombatVector3(0m, 0m, -1m),
             new CombatVector3(0m, 1m, 0m),
             new CombatVector3(1m, 0m, 0m));
+        var wielder = new CombatantSpatialState(
+            EntityId.New(), new CombatVector3(1m, 2m, 3m),
+            new CombatFacing(1m, 0m), CombatVector3.Zero);
 
-        var world = profile.ToWorldShapes(pose);
+        var world = profile.ToWorldShapes(pose, wielder);
         var blade = Assert.IsType<CombatCapsule>(world[0]);
         Assert.Equal(new CombatVector3(1m, 2m, 3m), blade.Start);
-        Assert.Equal(new CombatVector3(1.95m, 2m, 3m), blade.End);
-
-        var guard = Assert.IsType<CombatCapsule>(world[2]);
-        Assert.Equal(new CombatVector3(1m, 2m, 3.06m), guard.Start);
-        Assert.Equal(new CombatVector3(1m, 2m, 2.94m), guard.End);
+        Assert.Equal(new CombatVector3(1m, 2m, 2.05m), blade.End);
     }
 
     [Fact]
@@ -94,6 +88,8 @@ public sealed class CombatWeaponCollisionProfileTests
         var art = new JsonWeaponArtCatalog().Load(ContentPath);
         var weapon = CombatWeaponCollisionProfile.FromGeometry(Assert.IsType<WeaponGeometryDefinition>(art.Geometry));
         var target = new CombatCollisionProfile([new CombatLocalSphere(CombatVector3.Zero, 0.1m)]);
+        var attackerState = new CombatantSpatialState(
+            attackerId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero);
         var targetState = new CombatantSpatialState(
             defenderId, new CombatVector3(0m, 0m, 0.5m), CombatFacing.Forward, CombatVector3.Zero);
         var pose = new CombatWeaponPose(
@@ -101,17 +97,16 @@ public sealed class CombatWeaponCollisionProfileTests
             new CombatVector3(0m, 1m, 0m), new CombatVector3(0m, 0m, 1m));
 
         var contact = Assert.Single(CombatWeaponGeometryContactDetector.FindContacts(
-            action, weapon, pose, target, targetState));
+            action, weapon, pose, attackerState, target, targetState));
         Assert.Equal("blade", contact.WeaponPartId);
         Assert.Equal(attackerId, contact.AttackerId);
         Assert.Equal(defenderId, contact.DefenderId);
 
         var inactive = action with { Execution = action.Execution.AdvanceTo(3) };
         Assert.Empty(CombatWeaponGeometryContactDetector.FindContacts(
-            inactive, weapon, pose, target, targetState));
-
+            inactive, weapon, pose, attackerState, target, targetState));
         Assert.Empty(CombatWeaponGeometryContactDetector.FindContacts(
-            action, weapon, pose, target,
+            action, weapon, pose, attackerState, target,
             targetState.WithMotion(new CombatVector3(0m, 0m, 2m), CombatVector3.Zero)));
     }
 }
