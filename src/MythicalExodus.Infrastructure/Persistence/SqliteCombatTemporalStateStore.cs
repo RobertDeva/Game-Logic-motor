@@ -101,7 +101,18 @@ internal sealed class SqliteGameSaveDocumentStorage : IGameSaveDocumentStorage
         command.Parameters.AddWithValue("$payload", json);
         command.Parameters.AddWithValue("$revision", nextRevision);
         command.Parameters.AddWithValue("$updatedAtUtc", DateTimeOffset.UtcNow.ToString("O"));
-        var affected = command.ExecuteNonQuery();
+        int affected;
+        try
+        {
+            affected = command.ExecuteNonQuery();
+        }
+        catch (SqliteException exception) when (expectedRevision == 0 && exception.SqliteErrorCode == 19)
+        {
+            throw new InvalidOperationException(
+                $"Save slot '{_slotId}' was created by another runtime instance. Reopen the slot before writing again.",
+                exception);
+        }
+
         if (affected != 1)
             throw new InvalidOperationException(
                 $"Save slot '{_slotId}' changed in another runtime instance. Reopen the slot before writing again.");
