@@ -57,6 +57,23 @@ public static class CombatContactManifoldCalculator
         };
     }
 
+
+    public static CombatVector3 GetLocalCenterlinePoint(
+        ICombatLocalCollisionShape shape,
+        decimal segmentParameter)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        if (segmentParameter < 0m || segmentParameter > 1m)
+            throw new ArgumentOutOfRangeException(nameof(segmentParameter));
+        return shape switch
+        {
+            CombatLocalSphere sphere => sphere.Center,
+            CombatLocalCapsule capsule =>
+                capsule.Start + ((capsule.End - capsule.Start) * segmentParameter),
+            _ => throw new ArgumentException("Unsupported local collision shape.", nameof(shape))
+        };
+    }
+
     private static (CombatVector3 Start, CombatVector3 End, decimal Radius) Segment(
         ICombatCollisionShape shape) =>
         shape switch
