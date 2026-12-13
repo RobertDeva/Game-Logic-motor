@@ -49,6 +49,7 @@ public sealed class CombatWeaponToWeaponContactDetectorTests
         Assert.Equal(CombatBladeContactZone.Middle, contact.FirstBladeZone);
         Assert.Equal(CombatBladeContactZone.Middle, contact.SecondBladeZone);
         Assert.Equal(0.2m, contact.Manifold.PenetrationDepth);
+        Assert.Equal(0m, contact.TimeFraction);
     }
 
     [Fact]
