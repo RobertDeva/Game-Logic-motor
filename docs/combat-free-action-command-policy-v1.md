@@ -130,6 +130,15 @@ Por tanto, no existe una excepción a la regla de descarte del ataque pendiente 
 
 No se especifica aquí una prioridad total entre habilidades especiales y todas las demás acciones, ni una política de sustitución entre dos habilidades especiales. La gestión del ataque pendiente al iniciarse una habilidad especial sigue sujeta a la regla de precedencia: la habilidad especial prevalece sobre los ataques; el tratamiento exacto del espacio pendiente deberá respetar esa prioridad y no cancelar una habilidad ya iniciada.
 
+### 6.1 Descarte del ataque pendiente al iniciar una habilidad especial
+
+Cuando una habilidad especial comienza a ejecutarse, el ataque pendiente se descarta y la cola de ataques queda vacía.
+
+- La habilidad especial tiene precedencia sobre los ataques.
+- El ataque pendiente no se conserva para ejecutarse después de la habilidad.
+- La habilidad especial no puede cancelarse una vez iniciada.
+- Esta regla se aplica al inicio de la ejecución de la habilidad especial; no implica que un comando recibido antes de ese momento cancele por sí solo otra acción activa.
+
 ## 7. Acciones e interacciones no combativas
 
 Las interacciones no combativas se gestionan igual que las demás acciones no combativas:
