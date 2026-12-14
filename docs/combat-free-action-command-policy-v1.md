@@ -48,6 +48,18 @@ Solo los ataques fuertes y débiles se almacenan en cola.
 
 La regla de descarte se refiere a la ejecución de la acción defensiva o de desplazamiento, no simplemente a que se haya recibido su comando.
 
+### 3.1.1 Cancelación del ataque activo y vaciado de la cola
+
+Cuando otra acción cancela el ataque que está ejecutándose, el sistema debe descartar también el ataque que estuviera almacenado como pendiente.
+
+- Se cancela el ataque activo.
+- Se elimina el ataque pendiente, si existe.
+- La cola queda vacía y disponible para recibir nuevos comandos de ataque.
+- No se ejecuta automáticamente el ataque que estaba pendiente después de la cancelación.
+- Esta regla no convierte la cancelación en una acción universal: la acción que provoca la cancelación debe estar autorizada para interrumpir el ataque conforme a COMBAT-005 y a las restricciones contextuales aplicables.
+
+La cancelación del ataque activo y el descarte del pendiente forman una única consecuencia de gestión de la secuencia de ataques. Tras ella, el sistema no conserva ninguno de los dos ataques anteriores.
+
 ### 3.2 Resto de acciones: último comando
 
 Las acciones que no son ataques no se acumulan en una cola FIFO. El sistema conserva únicamente el comando más reciente, sujeto a las reglas de disponibilidad, compatibilidad y cancelación de la acción.
