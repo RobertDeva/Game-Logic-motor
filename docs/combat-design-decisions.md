@@ -815,6 +815,17 @@ La regla comprende las acciones defensivas, los desplazamientos discretos, las h
 
 Los ataques son la excepción: pueden ser cancelados por otra acción cuando la transición esté permitida por las reglas aplicables. Al cancelar el ataque activo, también se descarta el ataque pendiente, de acuerdo con COMBAT-010-B. Esta aclaración no concede a cualquier acción la capacidad de cancelar un ataque; la transición debe estar autorizada por las reglas de combate correspondientes.
 
+### Aclaración COMBAT-010-D — Ataque solicitado durante un desplazamiento compatible
+
+Se confirma la distinción entre un ataque pendiente antes del movimiento y un nuevo comando de ataque recibido durante el movimiento:
+
+- Si el ataque está pendiente antes de que comience un desplazamiento distinto de caminar, se descarta cuando ese desplazamiento se ejecuta.
+- No se conserva ese ataque para ejecutarlo automáticamente durante el desplazamiento.
+- El jugador puede atacar mientras camina, corre/esprinta, salta o se desplaza mediante el gancho, pero debe introducir el comando de ataque después de que el movimiento correspondiente ya haya comenzado.
+- Ese nuevo comando se procesa conforme a la cola de un único ataque pendiente y a las reglas generales de ejecución y reemplazo.
+
+Por tanto, la compatibilidad permite emitir un nuevo comando de ataque durante el movimiento; no constituye una excepción al descarte de ataques pendientes al comenzar el desplazamiento. Las restricciones particulares de otros estados de movimiento siguen vigentes.
+
 ### Cuestiones expresamente pendientes
 
 - Qué ocurre con un ataque pendiente cuando se inicia una habilidad especial, más allá de que la habilidad especial tiene precedencia sobre los ataques.
