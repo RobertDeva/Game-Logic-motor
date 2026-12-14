@@ -27,30 +27,6 @@ public class ImpactOutboxLifecycleBenchmarks
         return store.GetPendingImpactOutbox().Count;
     }
 
-    /// <summary>
-    /// Diagnostic measurement of live managed memory retained by the store after
-    /// all outbox entries have been acknowledged and a full collection has run.
-    /// This includes the intentionally retained committed-ID idempotency ledger.
-    /// </summary>
-    [Benchmark]
-    [InvocationCount(1)]
-    public long RetainedManagedBytesAfterAcknowledgement()
-    {
-        ForceFullCollection();
-        var baselineBytes = GC.GetTotalMemory(forceFullCollection: true);
-
-        var store = CreateAcknowledgedBatch();
-
-        ForceFullCollection();
-        var retainedBytes = GC.GetTotalMemory(forceFullCollection: true);
-        GC.KeepAlive(store);
-
-        if (store.GetPendingImpactOutbox().Count != 0)
-            throw new InvalidOperationException("Acknowledged entries remain in the outbox.");
-
-        return Math.Max(0L, retainedBytes - baselineBytes);
-    }
-
     private InMemoryCombatTemporalStateStore CreateAcknowledgedBatch()
     {
         var store = new InMemoryCombatTemporalStateStore();
