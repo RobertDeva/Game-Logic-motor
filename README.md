@@ -10,7 +10,7 @@ Construir en C# un núcleo de reglas de juego independiente de cualquier motor g
 
 El repositorio contiene un núcleo lógico en desarrollo con sistemas de dominio, aplicación, infraestructura de persistencia y un host headless. La base incluye identidad/ciclo de vida del jugador, clases y atributos, 54 estadísticas derivadas, grafo de dependencias y caché selectiva, recursos de combate, perfiles de combatientes, cálculo y resolución central de impactos, Resonancia del Impacto y Deuda, reloj y procesamiento temporal, wallet de Almas, seis pools de energía, progresión transaccional, contratos/validación de acciones y sistema Nemesis.
 
-La persistencia de partidas utiliza **SQLite con múltiples slots, transacciones, control de revisión e importación de JSON heredado**. Los catálogos y assets authored/static permanecen en JSON. Esto no equivale todavía a un guardado integral del personaje o del mundo; el estado espacial runtime no está incluido en el contrato persistente actual.
+La persistencia de partidas utiliza **SQLite con múltiples slots, transacciones, control de revisión e importación de JSON heredado**. Los guardados se confirman únicamente en descansos y al finalizar combates; durante el combate los cambios permanecen en memoria y una interrupción devuelve al último guardado seguro. Los catálogos y assets authored/static permanecen en JSON. Esto no equivale todavía a un guardado integral del personaje o del mundo; el estado espacial runtime no está incluido en el contrato persistente actual.
 
 ### Combate
 
