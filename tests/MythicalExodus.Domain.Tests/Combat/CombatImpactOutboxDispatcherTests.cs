@@ -5,6 +5,7 @@ using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Resources;
 using MythicalExodus.Domain.Statistics;
+using MythicalExodus.Infrastructure.Persistence;
 
 namespace MythicalExodus.Domain.Tests.Combat;
 
@@ -89,6 +90,74 @@ public sealed class CombatImpactOutboxDispatcherTests
         Assert.Equal(impactIds, eventSink.AcknowledgedIdsInOrder);
         Assert.Equal(impactCount + 1, eventSink.PublishCallCount);
         Assert.Equal(0, dispatcher.DispatchPending());
+    }
+
+    [Fact]
+    public void Sqlite_outbox_survives_restart_and_resumes_after_acceptance_before_acknowledgement()
+    {
+        const int impactCount = 128;
+        const int failOnAcceptedPublication = 65;
+
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "MythicalExodus-OutboxStress",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var databasePath = Path.Combine(directory, "save.sqlite3");
+
+        try
+        {
+            var state = CreateState();
+            var resolution = CreateResolution(state.Resources);
+            var impactIds = Enumerable.Range(0, impactCount)
+                .Select(_ => Guid.NewGuid())
+                .ToArray();
+
+            var firstStore = new SqliteCombatTemporalStateStore(databasePath, "phase-1");
+            foreach (var impactId in impactIds)
+                Assert.True(firstStore.CommitImpactBatch(
+                    impactId,
+                    Array.Empty<CombatantImpactStateMutation>(),
+                    resolution));
+
+            var eventSink = new FailOnceAcknowledgingEventSink(failOnAcceptedPublication);
+            var eligibilitySink = new TestEligibilitySink();
+            var firstDispatcher = new CombatImpactOutboxDispatcher(
+                firstStore,
+                eligibilitySink,
+                eventSink);
+
+            Assert.Throws<InvalidOperationException>(() => firstDispatcher.DispatchPending());
+            Assert.Equal(impactCount - (failOnAcceptedPublication - 1),
+                firstStore.GetPendingImpactOutbox().Count);
+            Assert.Equal(failOnAcceptedPublication - 1, eventSink.AcknowledgedIds.Count);
+
+            var restartedStore = new SqliteCombatTemporalStateStore(databasePath, "phase-1");
+            Assert.Equal(impactCount - (failOnAcceptedPublication - 1),
+                restartedStore.GetPendingImpactOutbox().Count);
+
+            var restartedDispatcher = new CombatImpactOutboxDispatcher(
+                restartedStore,
+                eligibilitySink,
+                eventSink);
+            Assert.Equal(
+                impactCount - (failOnAcceptedPublication - 1),
+                restartedDispatcher.DispatchPending());
+
+            Assert.Empty(restartedStore.GetPendingImpactOutbox());
+            Assert.Equal(impactCount, eventSink.PublishedIds.Count);
+            Assert.Equal(impactCount, eventSink.AcknowledgedIds.Count);
+            Assert.Equal(impactIds, eventSink.PublishedIdsInFirstAcceptanceOrder);
+            Assert.Equal(impactIds, eventSink.AcknowledgedIdsInOrder);
+
+            var finalStore = new SqliteCombatTemporalStateStore(databasePath, "phase-1");
+            Assert.Empty(finalStore.GetPendingImpactOutbox());
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
     }
 
     private static CombatTemporalState CreateState()
