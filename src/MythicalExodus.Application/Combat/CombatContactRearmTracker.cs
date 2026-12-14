@@ -31,6 +31,10 @@ public sealed record CombatContactPair
     public string DefenderZoneId { get; }
 }
 
+public sealed record CombatContactRearmEntry(
+    long ActionInstanceId, Guid AttackerId, Guid DefenderId, string WeaponPartId, string DefenderZoneId, bool IsArmed);
+public sealed record CombatContactRearmSnapshot(IReadOnlyList<CombatContactRearmEntry> Entries);
+
 /// <summary>
 /// Tracks contact transitions independently from the damage ledger. A persistent
 /// overlap is one contact; the pair rearms only after the measured geometric gap
@@ -41,6 +45,31 @@ public sealed class CombatContactRearmTracker
     public const decimal RequiredSeparationMeters = 0.08m;
 
     private readonly Dictionary<CombatContactPair, bool> _armed = [];
+
+    public event Action? StateChanged;
+
+    public CombatContactRearmSnapshot CaptureState() => new(_armed
+        .OrderBy(pair => pair.Key.ActionInstanceId)
+        .ThenBy(pair => pair.Key.AttackerId.Value).ThenBy(pair => pair.Key.DefenderId.Value)
+        .ThenBy(pair => pair.Key.WeaponPartId, StringComparer.Ordinal)
+        .ThenBy(pair => pair.Key.DefenderZoneId, StringComparer.Ordinal)
+        .Select(pair => new CombatContactRearmEntry(pair.Key.ActionInstanceId,
+            pair.Key.AttackerId.Value, pair.Key.DefenderId.Value, pair.Key.WeaponPartId,
+            pair.Key.DefenderZoneId, pair.Value)).ToArray());
+
+    public static CombatContactRearmTracker RestoreState(CombatContactRearmSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var tracker = new CombatContactRearmTracker();
+        foreach (var entry in snapshot.Entries)
+        {
+            var pair = new CombatContactPair(entry.ActionInstanceId, new EntityId(entry.AttackerId),
+                new EntityId(entry.DefenderId), entry.WeaponPartId, entry.DefenderZoneId);
+            if (!tracker._armed.TryAdd(pair, entry.IsArmed))
+                throw new InvalidDataException("The persisted contact-rearm state contains duplicate pairs.");
+        }
+        return tracker;
+    }
 
     public bool IsArmed(CombatContactPair pair)
     {
@@ -55,6 +84,7 @@ public sealed class CombatContactRearmTracker
         if (_armed.TryGetValue(pair, out var armed) && !armed)
             return false;
         _armed[pair] = false;
+        StateChanged?.Invoke();
         return true;
     }
 
@@ -66,13 +96,17 @@ public sealed class CombatContactRearmTracker
         if (separationMeters < RequiredSeparationMeters)
             return false;
         _armed[pair] = true;
+        StateChanged?.Invoke();
         return true;
     }
 
     public void RemoveInactiveActions(IReadOnlySet<long> activeActionInstanceIds)
     {
         ArgumentNullException.ThrowIfNull(activeActionInstanceIds);
+        var removed = false;
         foreach (var pair in _armed.Keys.Where(pair => !activeActionInstanceIds.Contains(pair.ActionInstanceId)).ToArray())
-            _armed.Remove(pair);
+            removed |= _armed.Remove(pair);
+        if (removed)
+            StateChanged?.Invoke();
     }
 }

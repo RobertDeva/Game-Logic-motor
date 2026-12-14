@@ -218,6 +218,47 @@ public sealed class JsonCombatTemporalStateStoreTests
     }
 
     [Fact]
+    public void Impact_idempotency_compares_request_fingerprint_not_recomputed_mutable_result()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var attacker = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0.2m);
+            var defender = CreateState(EntityId.New(), SimulationInstant.Zero, 100m, 0.3m);
+            var store = new JsonCombatTemporalStateStore(path);
+            store.Register(attacker);
+            store.Register(defender);
+            var impactId = Guid.NewGuid();
+            const string requestFingerprint = "A1B2C3";
+            var firstMutation = new CombatantImpactStateMutation(
+                defender.EntityId, CombatantRole.Enemy, 0,
+                defender.Resources, 0.2m, 0m, false);
+
+            Assert.True(store.CommitImpactBatch(
+                impactId, [firstMutation], CreateImpactResolution(defender.Resources), requestFingerprint));
+
+            // A replay may recalculate a different resource result after a partial commit.
+            // The stable request fingerprint makes it a no-op rather than applying it twice.
+            var recalculatedMutation = new CombatantImpactStateMutation(
+                defender.EntityId, CombatantRole.Enemy, 1,
+                defender.Resources, 0.9m, 0m, true);
+            Assert.True(store.CommitImpactBatch(
+                impactId, [recalculatedMutation], CreateImpactResolution(attacker.Resources), requestFingerprint));
+
+            Assert.Throws<InvalidOperationException>(() => store.CommitImpactBatch(
+                impactId, [recalculatedMutation], CreateImpactResolution(attacker.Resources), "DIFFERENT"));
+
+            var restored = Assert.Single(store.GetAllCombatants(), state => state.EntityId == defender.EntityId);
+            Assert.Equal(1, restored.Revision);
+            Assert.Equal(0.2m, restored.ImpactDebt);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Impact_batch_commits_all_participants_once_and_survives_restart()
     {
         var path = CreateTemporaryPath();
@@ -244,13 +285,18 @@ public sealed class JsonCombatTemporalStateStoreTests
                     defenderResources.Value, 0.1m, 40m, true)
             };
 
-            Assert.True(store.CommitImpactBatch(impactId, batch, CreateImpactResolution(defender.Resources)));
-            Assert.True(store.CommitImpactBatch(impactId, new[]
-            {
-                new CombatantImpactStateMutation(
-                    attacker.EntityId, CombatantRole.Player, 1,
-                    attacker.Resources, 0.9m, 0m, false)
-            }, CreateImpactResolution(defender.Resources)));
+            var resolution = CreateImpactResolution(defender.Resources);
+            Assert.True(store.CommitImpactBatch(impactId, batch, resolution));
+            Assert.True(store.CommitImpactBatch(impactId, batch, resolution));
+            Assert.Throws<InvalidOperationException>(() => store.CommitImpactBatch(
+                impactId,
+                new[]
+                {
+                    new CombatantImpactStateMutation(
+                        attacker.EntityId, CombatantRole.Player, 1,
+                        attacker.Resources, 0.9m, 0m, false)
+                },
+                resolution));
 
             var reloaded = new JsonCombatTemporalStateStore(path);
             var restoredAttacker = Assert.Single(reloaded.GetAllCombatants(), x => x.EntityId == attacker.EntityId);
@@ -333,7 +379,7 @@ public sealed class JsonCombatTemporalStateStoreTests
             revision: checked(current.Revision + 1));
 
     [Fact]
-    public void Schema_five_documents_migrate_to_schema_eight_with_empty_player_wallet_and_energy_collections()
+    public void Schema_five_documents_migrate_to_schema_nine_with_empty_player_wallet_and_energy_collections()
     {
         var path = CreateTemporaryPath();
         try
@@ -354,7 +400,7 @@ public sealed class JsonCombatTemporalStateStoreTests
             store.SetCurrentInstant(new SimulationInstant(13));
 
             using var migrated = JsonDocument.Parse(File.ReadAllText(path));
-            Assert.Equal(8, migrated.RootElement.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal(9, migrated.RootElement.GetProperty("SchemaVersion").GetInt32());
             Assert.Equal(13, migrated.RootElement.GetProperty("CurrentTick").GetInt64());
             Assert.Equal(0, migrated.RootElement.GetProperty("PlayerCharacters").GetArrayLength());
             Assert.Equal(0, migrated.RootElement.GetProperty("SoulWallets").GetArrayLength());

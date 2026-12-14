@@ -3,6 +3,14 @@ using MythicalExodus.Domain.Primitives;
 
 namespace MythicalExodus.Application.Combat;
 
+public sealed record CombatSpatialEntitySnapshot(
+    Guid CombatantId, decimal X, decimal Y, decimal Z,
+    decimal FacingX, decimal FacingZ, decimal VelocityX, decimal VelocityY, decimal VelocityZ);
+public sealed record CombatSpatialSimulationSnapshot(
+    long CurrentTick,
+    IReadOnlyList<CombatSpatialEntitySnapshot> CurrentStates,
+    IReadOnlyList<CombatSpatialEntitySnapshot> PreviousStates);
+
 /// <summary>
 /// Applies authored root motion to authoritative combatant positions on each logical tick.
 /// Retains the immediately preceding snapshot for deterministic swept-contact queries.
@@ -20,24 +28,84 @@ public sealed class CombatSpatialSimulation
         _currentTick = initialTick;
     }
 
+    public event Action? StateChanged;
+    private Func<bool>? _externalMutationAllowed;
+
+    public void SetExternalMutationGuard(Func<bool> isAllowed) =>
+        _externalMutationAllowed = isAllowed ?? throw new ArgumentNullException(nameof(isAllowed));
+
+    private void EnsureExternalMutationAllowed()
+    {
+        if (_externalMutationAllowed is not null && !_externalMutationAllowed())
+            throw new InvalidOperationException("Spatial state is locked while a durable combat tick is pending.");
+    }
+
     public long CurrentTick => _currentTick;
+
+    public bool IsRegistered(EntityId combatantId) => _states.ContainsKey(combatantId);
+
+    public CombatSpatialSimulationSnapshot CaptureState() => new(
+        _currentTick,
+        _states.Values.OrderBy(state => state.CombatantId.Value).Select(CaptureSpatialState).ToArray(),
+        _previousStates.Values.OrderBy(state => state.CombatantId.Value).Select(CaptureSpatialState).ToArray());
+
+    public static CombatSpatialSimulation RestoreState(CombatSpatialSimulationSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.CurrentTick < 0)
+            throw new InvalidDataException("The persisted spatial simulation tick is invalid.");
+        var simulation = new CombatSpatialSimulation(snapshot.CurrentTick);
+        foreach (var item in snapshot.CurrentStates)
+        {
+            var state = RestoreSpatialState(item);
+            if (!simulation._states.TryAdd(state.CombatantId, state))
+                throw new InvalidDataException("The persisted spatial state contains duplicate combatants.");
+        }
+        foreach (var item in snapshot.PreviousStates)
+        {
+            var state = RestoreSpatialState(item);
+            if (!simulation._previousStates.TryAdd(state.CombatantId, state))
+                throw new InvalidDataException("The persisted previous spatial state contains duplicate combatants.");
+        }
+        if (!simulation._states.Keys.ToHashSet().SetEquals(simulation._previousStates.Keys))
+            throw new InvalidDataException("Current and previous spatial snapshots must contain the same combatants.");
+        return simulation;
+    }
+
+    private static CombatSpatialEntitySnapshot CaptureSpatialState(CombatantSpatialState state) => new(
+        state.CombatantId.Value, state.Position.X, state.Position.Y, state.Position.Z,
+        state.Facing.ForwardX, state.Facing.ForwardZ,
+        state.VelocityPerTick.X, state.VelocityPerTick.Y, state.VelocityPerTick.Z);
+
+    private static CombatantSpatialState RestoreSpatialState(CombatSpatialEntitySnapshot state)
+    {
+        if (state.CombatantId == Guid.Empty)
+            throw new InvalidDataException("The persisted spatial state contains an empty combatant ID.");
+        return new CombatantSpatialState(new EntityId(state.CombatantId),
+            new CombatVector3(state.X, state.Y, state.Z), new CombatFacing(state.FacingX, state.FacingZ),
+            new CombatVector3(state.VelocityX, state.VelocityY, state.VelocityZ));
+    }
 
     public void Register(CombatantSpatialState state)
     {
+        EnsureExternalMutationAllowed();
         ArgumentNullException.ThrowIfNull(state);
         if (!_states.TryAdd(state.CombatantId, state))
             throw new InvalidOperationException($"Spatial state for '{state.CombatantId}' is already registered.");
         _previousStates.Add(state.CombatantId, state);
+        StateChanged?.Invoke();
     }
 
     public void SetState(CombatantSpatialState state)
     {
+        EnsureExternalMutationAllowed();
         ArgumentNullException.ThrowIfNull(state);
         if (!_states.ContainsKey(state.CombatantId))
             throw new KeyNotFoundException($"Spatial state for '{state.CombatantId}' is not registered.");
         _states[state.CombatantId] = state;
         // Explicit external repositioning is a discontinuity, not a swept movement path.
         _previousStates[state.CombatantId] = state;
+        StateChanged?.Invoke();
     }
 
     public CombatantSpatialState GetState(EntityId combatantId) =>
@@ -57,6 +125,7 @@ public sealed class CombatSpatialSimulation
         long tick,
         IReadOnlyList<CombatScheduledActionSnapshot> actionsAtPreviousTick)
     {
+        EnsureExternalMutationAllowed();
         ArgumentNullException.ThrowIfNull(actionsAtPreviousTick);
         if (tick != _currentTick + 1)
             throw new ArgumentOutOfRangeException(nameof(tick), "Spatial simulation must advance exactly one tick at a time.");
@@ -102,5 +171,6 @@ public sealed class CombatSpatialSimulation
         }
 
         _currentTick = tick;
+        StateChanged?.Invoke();
     }
 }

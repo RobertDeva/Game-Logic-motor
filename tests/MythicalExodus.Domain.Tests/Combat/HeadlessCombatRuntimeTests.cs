@@ -54,6 +54,98 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
+    public void Pending_tick_journal_accepts_only_the_same_ordered_impact_intents_after_restart()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
+            runtime.Actions.Schedule(
+                attacker.Id, CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("journal.attack"));
+            var firstRequest = CreatePlayerImpactRequest(runtime, attacker.Id, defender.Id);
+
+            var interrupted = runtime.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(1),
+                [new ScheduledCombatImpactRequest(long.MaxValue, firstRequest)]);
+            Assert.True(interrupted.IsFailure);
+            Assert.Equal(1L, runtime.Now.Tick);
+
+            var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            restored.AttachRestoredCombatant(CombatantDefinition.ForPlayer(attacker, 100m, 2m));
+            restored.AttachRestoredCombatant(CombatantDefinition.ForPlayer(defender, 100m, 2m));
+            var replayRequest = CreatePlayerImpactRequest(restored, attacker.Id, defender.Id);
+
+            var mismatched = restored.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(1),
+                [new ScheduledCombatImpactRequest(
+                    long.MaxValue, replayRequest.WithExecutionQualityMultiplier(0.5m))]);
+            Assert.True(mismatched.IsFailure);
+            Assert.Contains("same logical instant", mismatched.Error!.Message);
+            Assert.Throws<InvalidOperationException>(() => restored.Actions.Schedule(
+                attacker.Id, CombatScheduledActionKind.Offensive,
+                CreateActionTimeline("journal.late-action")));
+
+            var exactReplay = restored.AdvanceAndProcessScheduled(
+                SimulationDuration.FromTicks(1),
+                [new ScheduledCombatImpactRequest(long.MaxValue, replayRequest)]);
+            Assert.True(exactReplay.IsFailure);
+            Assert.Contains("currently executing", exactReplay.Error!.Message);
+            Assert.Equal(1L, restored.Now.Tick);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Restores_active_and_pending_actions_and_both_spatial_snapshots_after_restart()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(), PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+            runtime.Spatial.SetState(new CombatantSpatialState(
+                player.Id, new CombatVector3(10m, 2m, 30m),
+                new CombatFacing(0m, 1m), new CombatVector3(0m, 0m, 0m)));
+
+            var activeReceipt = runtime.Actions.Schedule(
+                player.Id, CombatScheduledActionKind.Offensive, CreateActionTimeline("persist.active"));
+            var pendingReceipt = runtime.Actions.Schedule(
+                player.Id, CombatScheduledActionKind.Offensive, CreateActionTimeline("persist.pending"));
+
+            var step = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(2),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(step.IsSuccess);
+            Assert.Equal(CombatActionScheduleStatus.Started, activeReceipt.Status);
+            Assert.Equal(CombatActionScheduleStatus.Queued, pendingReceipt.Status);
+
+            var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            Assert.Equal(2L, restored.Actions.CurrentTick);
+            var active = Assert.Single(restored.Actions.GetActiveActions(player.Id));
+            Assert.Equal(activeReceipt.ActionInstanceId, active.ActionInstanceId);
+            Assert.Equal(2L, active.Execution.CurrentTick);
+            Assert.Equal(1, restored.Actions.GetPendingActionCount(player.Id));
+
+            var current = restored.Spatial.GetState(player.Id);
+            var previous = restored.Spatial.GetPreviousState(player.Id);
+            Assert.Equal(new CombatVector3(10m, 2m, 30m), current.Position);
+            Assert.Equal(new CombatVector3(10m, 2m, 30m), previous.Position);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Headless_runtime_advances_actions_for_two_real_player_characters_on_one_clock()
     {
         var path = CreateTemporaryPath();
@@ -350,7 +442,7 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(before.Resources.Posture.Current, after.Resources.Posture.Current);
 
             var document = JsonDocument.Parse(File.ReadAllText(path));
-            Assert.Equal(8, document.RootElement.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal(9, document.RootElement.GetProperty("SchemaVersion").GetInt32());
             Assert.Equal(0, document.RootElement.GetProperty("SoulWallets").GetArrayLength());
             Assert.Equal(0, document.RootElement.GetProperty("PlayerEnergyStates").GetArrayLength());
             Assert.Equal(1, document.RootElement.GetProperty("PlayerCharacters").GetArrayLength());

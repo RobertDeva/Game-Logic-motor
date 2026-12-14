@@ -110,6 +110,63 @@ public sealed class CombatSimulationStepCoordinatorTests
         Assert.Equal(78m, Assert.Single(store.GetActiveCombatants()).Resources.Posture.Current);
     }
 
+    [Fact]
+    public void Reentering_the_same_instant_retries_temporal_work_without_replaying_impacts()
+    {
+        var clock = new ManualGameClock();
+        var store = new ConflictOnceStore();
+        var state = CreateState(clock.Now);
+        store.Register(state);
+        var temporal = new CombatTemporalCoordinator(clock, store, new CombatTemporalSettings(60m));
+        var step = new CombatSimulationStepCoordinator(temporal);
+        clock.Advance(SimulationDuration.FromTicks(60));
+        var batchCalls = 0;
+
+        var first = step.ProcessCurrentInstant(() =>
+        {
+            batchCalls++;
+            return Result<string>.Success("impact-batch");
+        });
+
+        Assert.True(first.IsSuccess);
+        Assert.True(step.HasPendingTemporalPhase);
+        Assert.Contains(state.EntityId, first.Value.TemporalProcessing.RevisionConflicts);
+
+        var resumed = step.ProcessCurrentInstant(() =>
+        {
+            batchCalls++;
+            return Result<string>.Failure(new GameError("test.batch_replayed", "The impact batch must not run twice."));
+        });
+
+        Assert.True(resumed.IsSuccess);
+        Assert.Equal("impact-batch", resumed.Value.ImpactBatch);
+        Assert.Equal(1, batchCalls);
+        Assert.False(step.HasPendingTemporalPhase);
+        Assert.Equal(1, resumed.Value.TemporalProcessing.ProcessedCombatants);
+    }
+
+    [Fact]
+    public void Pending_temporal_phase_blocks_processing_a_later_logical_instant()
+    {
+        var clock = new ManualGameClock();
+        var store = new ConflictOnceStore();
+        store.Register(CreateState(clock.Now));
+        var temporal = new CombatTemporalCoordinator(clock, store, new CombatTemporalSettings(60m));
+        var step = new CombatSimulationStepCoordinator(temporal);
+        clock.Advance(SimulationDuration.FromTicks(60));
+
+        var first = step.ProcessCurrentInstant(() => Result<string>.Success("impact-batch"));
+        Assert.True(first.IsSuccess);
+        Assert.True(step.HasPendingTemporalPhase);
+
+        clock.Advance(SimulationDuration.FromTicks(1));
+        var later = step.ProcessCurrentInstant(() => Result<string>.Success("must-not-run"));
+
+        Assert.True(later.IsFailure);
+        Assert.Equal("combat.step.pending_temporal_phase", later.Error!.Code);
+        Assert.True(step.HasPendingTemporalPhase);
+    }
+
     private static CombatTemporalState CreateState(SimulationInstant now)
     {
         var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);

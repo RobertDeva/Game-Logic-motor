@@ -75,7 +75,7 @@ public sealed class JsonPlayerEnergyStateRepositoryTests
     }
 
     [Fact]
-    public void SchemaSeven_MigratesToSchemaEightWithEmptyPlayerEnergyCollection()
+    public void SchemaSeven_MigratesToSchemaNineWithEmptyPlayerEnergyCollection()
     {
         var path = CreatePath();
         try
@@ -96,7 +96,7 @@ public sealed class JsonPlayerEnergyStateRepositoryTests
             Assert.Empty(repository.LoadAllEnergyStates());
             repository.SaveEnergyState(CreateState(EntityId.New()));
             using var migrated = JsonDocument.Parse(File.ReadAllText(path));
-            Assert.Equal(8, migrated.RootElement.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal(9, migrated.RootElement.GetProperty("SchemaVersion").GetInt32());
             Assert.Equal(1, migrated.RootElement.GetProperty("PlayerEnergyStates").GetArrayLength());
         }
         finally { DeletePath(path); }

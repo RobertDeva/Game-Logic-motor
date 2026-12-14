@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MythicalExodus.Application.Calculations;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
@@ -49,6 +50,13 @@ public interface ICombatTemporalStateStore : ICombatantCombatStateSink
         IReadOnlyList<CombatantImpactStateMutation> mutations,
         CombatImpactResolutionResult resolution);
 
+    bool CommitImpactBatch(
+        Guid impactId,
+        IReadOnlyList<CombatantImpactStateMutation> mutations,
+        CombatImpactResolutionResult resolution,
+        string requestFingerprint) =>
+        CommitImpactBatch(impactId, mutations, resolution);
+
     IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox();
 
     bool MarkImpactOutboxDelivered(Guid impactId);
@@ -69,6 +77,7 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
     private readonly Dictionary<EntityId, CombatTemporalState> _states = [];
     private readonly HashSet<EntityId> _activeCombatants = [];
     private readonly HashSet<Guid> _committedImpactIds = [];
+    private readonly Dictionary<Guid, string> _committedImpactFingerprints = [];
     private readonly List<CombatImpactOutboxEntry> _pendingImpactOutbox = [];
     private SimulationInstant _currentInstant = SimulationInstant.Zero;
 
@@ -191,8 +200,17 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
     public bool CommitImpactBatch(
         Guid impactId,
         IReadOnlyList<CombatantImpactStateMutation> mutations,
-        CombatImpactResolutionResult resolution)
+        CombatImpactResolutionResult resolution) =>
+        CommitImpactBatch(impactId, mutations, resolution, ComputeImpactFingerprint(mutations, resolution));
+
+    public bool CommitImpactBatch(
+        Guid impactId,
+        IReadOnlyList<CombatantImpactStateMutation> mutations,
+        CombatImpactResolutionResult resolution,
+        string requestFingerprint)
     {
+        if (string.IsNullOrWhiteSpace(requestFingerprint))
+            throw new ArgumentException("An impact request fingerprint is required.", nameof(requestFingerprint));
         if (impactId == Guid.Empty)
             throw new ArgumentException("An impact transaction requires a stable identifier.", nameof(impactId));
         ArgumentNullException.ThrowIfNull(mutations);
@@ -205,7 +223,12 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
         lock (_gate)
         {
             if (_committedImpactIds.Contains(impactId))
+            {
+                if (!_committedImpactFingerprints.TryGetValue(impactId, out var existingFingerprint) ||
+                    !string.Equals(existingFingerprint, requestFingerprint, StringComparison.Ordinal))
+                    throw new InvalidOperationException("The ImpactId is already committed with different or unverifiable request content.");
                 return true;
+            }
 
             var updates = new List<CombatTemporalState>(mutations.Count);
             foreach (var mutation in mutations)
@@ -227,6 +250,7 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
             foreach (var update in updates)
                 _states[update.EntityId] = update;
             _committedImpactIds.Add(impactId);
+            _committedImpactFingerprints.Add(impactId, requestFingerprint);
             _pendingImpactOutbox.Add(new CombatImpactOutboxEntry(
                 impactId,
                 resolution,
@@ -235,6 +259,18 @@ public sealed class InMemoryCombatTemporalStateStore : ICombatTemporalStateStore
                     mutation.MuertebenditaEligible)).ToArray()));
             return true;
         }
+    }
+
+    private static string ComputeImpactFingerprint(
+        IReadOnlyList<CombatantImpactStateMutation> mutations,
+        CombatImpactResolutionResult resolution)
+    {
+        var canonical = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Mutations = mutations.OrderBy(mutation => mutation.EntityId.Value).ToArray(),
+            Resolution = resolution
+        });
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(canonical));
     }
 
     public IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox()

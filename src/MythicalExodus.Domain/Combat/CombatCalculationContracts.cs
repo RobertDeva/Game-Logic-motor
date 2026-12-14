@@ -96,7 +96,8 @@ public sealed record CombatantImpactStateMutation(
 public sealed record CombatantImpactStateBatchConsumerContract(
     Guid ImpactId,
     IReadOnlyList<CombatantImpactStateMutation> Mutations,
-    CombatImpactResolutionResult Resolution) : ICalculationConsumerContract
+    CombatImpactResolutionResult Resolution,
+    string RequestFingerprint = "") : ICalculationConsumerContract
 {
     public string ContractVersion => CombatCalculationContractVersion.V1;
 }

@@ -79,7 +79,10 @@ public sealed class CombatantImpactStateBatchConsumer
     public void Consume(CombatantImpactStateBatchConsumerContract contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
-        if (!_store.CommitImpactBatch(contract.ImpactId, contract.Mutations, contract.Resolution))
+        var committed = string.IsNullOrWhiteSpace(contract.RequestFingerprint)
+            ? _store.CommitImpactBatch(contract.ImpactId, contract.Mutations, contract.Resolution)
+            : _store.CommitImpactBatch(contract.ImpactId, contract.Mutations, contract.Resolution, contract.RequestFingerprint);
+        if (!committed)
             throw new CombatImpactCommitConflictException(contract.ImpactId);
         _outboxDispatcher.DispatchPending();
     }

@@ -234,6 +234,49 @@ public sealed class CombatEncounterActionSchedulerTests
     }
 
     [Fact]
+    public void Scheduler_state_round_trips_active_and_pending_actions_without_changing_their_order()
+    {
+        var scheduler = CreateScheduler(CombatantRole.Player, out var player);
+        var jump = scheduler.Schedule(
+            player,
+            CombatScheduledActionKind.Jump,
+            NonContactTimeline("player.jump", durationTicks: 5, recoveryTicks: 1));
+        var queued = scheduler.Schedule(
+            player,
+            CombatScheduledActionKind.Offensive,
+            AttackTimeline("player.attack"));
+
+        scheduler.AdvanceTo(2);
+        var serialized = System.Text.Json.JsonSerializer.Serialize(scheduler.CaptureState());
+        var restoredState = System.Text.Json.JsonSerializer.Deserialize<CombatEncounterActionSchedulerState>(serialized)!;
+        var restored = CombatEncounterActionScheduler.RestoreState(restoredState);
+
+        Assert.Equal(scheduler.CurrentTick, restored.CurrentTick);
+        var expectedBefore = Assert.Single(scheduler.GetActiveActions(player));
+        var actualBefore = Assert.Single(restored.GetActiveActions(player));
+        Assert.Equal(expectedBefore.ActionInstanceId, actualBefore.ActionInstanceId);
+        Assert.Equal(expectedBefore.Execution.StartedAtTick, actualBefore.Execution.StartedAtTick);
+        Assert.Equal(expectedBefore.Execution.CurrentTick, actualBefore.Execution.CurrentTick);
+        Assert.Equal(expectedBefore.Execution.Definition.ActionId, actualBefore.Execution.Definition.ActionId);
+        Assert.Equal(scheduler.GetPendingActionCount(player), restored.GetPendingActionCount(player));
+
+        scheduler.AdvanceTo(6);
+        restored.AdvanceTo(6);
+
+        var expected = Assert.Single(scheduler.GetActiveActions(player));
+        var actual = Assert.Single(restored.GetActiveActions(player));
+        Assert.Equal(queued.ActionInstanceId, expected.ActionInstanceId);
+        Assert.Equal(expected.ActionInstanceId, actual.ActionInstanceId);
+        Assert.Equal(expected.CombatantId, actual.CombatantId);
+        Assert.Equal(expected.Kind, actual.Kind);
+        Assert.Equal(expected.Execution.StartedAtTick, actual.Execution.StartedAtTick);
+        Assert.Equal(expected.Execution.CurrentTick, actual.Execution.CurrentTick);
+        Assert.Equal(expected.Execution.Phase, actual.Execution.Phase);
+        Assert.Equal(expected.Execution.Definition.ActionId, actual.Execution.Definition.ActionId);
+        Assert.Equal(1L, jump.ActionInstanceId);
+    }
+
+    [Fact]
     public void Encounter_clock_cannot_move_backwards()
     {
         var scheduler = new CombatEncounterActionScheduler(initialTick: 10);
