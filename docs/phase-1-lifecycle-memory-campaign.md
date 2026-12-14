@@ -49,16 +49,14 @@ El ledger de IDs comprometidos permanece intencionalmente para impedir que un im
 
 La prueba existente `Published_impact_diagnostics_retain_only_the_most_recent_bounded_history` procesa 300 impactos en el runtime headless y verifica que `PublishedImpacts` conserva solo los 256 más recientes. Esta cobertura ya existía y se mantiene como protección contra crecimiento del historial diagnóstico.
 
-## Benchmark de memoria
+## Medición de memoria
 
-`ImpactOutboxLifecycleBenchmarks` utiliza BenchmarkDotNet con lotes de 1.000 y 10.000 impactos:
+La medición de memoria retenida está separada del benchmark de rendimiento para no introducir GC completo forzado en cada invocación cronometrada:
 
-- `CommitAndAcknowledgeBatch` mide asignaciones y coste de completar el lote con `MemoryDiagnoser`.
-- `RetainedManagedBytesAfterAcknowledgement` fuerza GC completo antes y después del lote y estima la memoria administrada viva que retiene el almacén.
-- Ambos caminos comprueban que el outbox termina vacío.
-- La memoria viva incluye el ledger de IDs comprometidos; no representa memoria de entradas pendientes.
-- La medición de memoria retenida es diagnóstica y dependiente del runtime; no se usa como umbral rígido de test.
-- El método de memoria retenida limita cada iteración a una invocación porque fuerza GC completo; así se evita que el harness repita innecesariamente una operación de diagnóstico costosa.
+- `ImpactOutboxLifecycleBenchmarks.CommitAndAcknowledgeBatch` utiliza BenchmarkDotNet y `MemoryDiagnoser` para medir asignaciones y coste del lote, con 1.000 y 10.000 impactos.
+- `CombatImpactOutboxDispatcherTests.Acknowledged_outbox_releases_pending_entries_and_reports_retained_ledger_memory` ejecuta 10.000 ciclos, fuerza GC completo antes y después, verifica que el outbox está vacío y escribe en la salida de xUnit una estimación de memoria administrada retenida.
+- La medición retenida incluye el almacén y el ledger de IDs comprometidos; no representa memoria de entradas pendientes.
+- El valor de memoria retenida es diagnóstico y dependiente del runtime; no se usa como umbral rígido de test.
 
 ## Hallazgo de persistencia y límite explícito
 
