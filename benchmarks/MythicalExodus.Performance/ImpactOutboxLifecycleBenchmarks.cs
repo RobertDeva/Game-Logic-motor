@@ -33,6 +33,8 @@ public class ImpactOutboxLifecycleBenchmarks
     /// This includes the intentionally retained committed-ID idempotency ledger.
     /// </summary>
     [Benchmark]
+    [InvocationCount(1)]
+    [UnrollFactor(1)]
     public long RetainedManagedBytesAfterAcknowledgement()
     {
         ForceFullCollection();
