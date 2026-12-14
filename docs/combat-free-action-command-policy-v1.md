@@ -27,7 +27,7 @@ Para evitar confundir una entrada con una acción que ya está ejecutándose:
 - **Acción concurrente:** acción que puede ejecutarse junto a otra activa cuando ambas reglas lo permiten.
 - **Cancelación/reemplazo:** interrupción válida de una acción activa para comenzar otra, únicamente cuando las reglas de esa acción y sus ventanas lo permiten.
 
-La política de comandos decide qué solicitud permanece disponible. El scheduler decide cuándo puede comenzar y cómo avanza una acción aceptada. No debe interpretarse que recibir un comando nuevo cancela automáticamente cualquier acción activa: la cancelación continúa sujeta a COMBAT-005, a las excepciones aprobadas y a las restricciones del estado actual.
+La política de comandos decide qué solicitud permanece disponible. El scheduler decide cuándo puede comenzar y cómo avanza una acción aceptada. Recibir un comando nuevo no cancela automáticamente una acción activa. Una vez iniciadas, las acciones distintas de los ataques no pueden cancelarse ni sustituirse por otro comando. Los ataques constituyen la excepción: pueden ser cancelados por otra acción cuando la transición esté permitida por las reglas aplicables; al cancelarse, también se descarta el ataque pendiente.
 
 ## 3. Política de almacenamiento de comandos
 
@@ -59,6 +59,16 @@ Cuando otra acción cancela el ataque que está ejecutándose, el sistema debe d
 - Esta regla no convierte la cancelación en una acción universal: la acción que provoca la cancelación debe estar autorizada para interrumpir el ataque conforme a COMBAT-005 y a las restricciones contextuales aplicables.
 
 La cancelación del ataque activo y el descarte del pendiente forman una única consecuencia de gestión de la secuencia de ataques. Tras ella, el sistema no conserva ninguno de los dos ataques anteriores.
+
+### 3.1.2 Inmutabilidad de las demás acciones durante su ejecución
+
+Una vez que una acción distinta de un ataque ha comenzado a ejecutarse, no puede cancelarse ni sustituirse por otro comando. Los comandos posteriores no interrumpen esa ejecución; deberán esperar a que la acción termine y el sistema vuelva a admitir una nueva acción.
+
+Esta regla comprende las acciones defensivas, los desplazamientos discretos, las habilidades especiales y las interacciones no combativas, siempre que hayan comenzado su ejecución. Caminar permanece como comando continuo independiente, no como una acción discreta con una ejecución que deba cancelarse.
+
+Las habilidades especiales conservan además su precedencia sobre los ataques y su condición expresa de no cancelables una vez iniciadas.
+
+La excepción son los ataques: otra acción puede cancelar un ataque cuando las reglas de transición lo permitan. En ese caso se cancela el ataque activo y se vacía también el espacio del ataque pendiente, conforme a COMBAT-010-B.
 
 ### 3.2 Resto de acciones: último comando
 
