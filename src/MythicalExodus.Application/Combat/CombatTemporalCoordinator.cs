@@ -55,6 +55,9 @@ public sealed class CombatTemporalCoordinator
     /// A revision conflict is reported per entity and can be retried without losing
     /// its elapsed interval or pending pressure flag.
     /// </summary>
+    /// <summary>The authoritative logical instant currently owned by the host clock.</summary>
+    public SimulationInstant CurrentInstant => _clock.Now;
+
     public Result<CombatTemporalProcessingSummary> ProcessElapsedTime()
     {
         var now = _clock.Now;

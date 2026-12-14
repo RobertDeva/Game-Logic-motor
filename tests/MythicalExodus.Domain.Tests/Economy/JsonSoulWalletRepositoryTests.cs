@@ -36,7 +36,7 @@ public sealed class JsonSoulWalletRepositoryTests
             var repo=new JsonCombatTemporalStateStore(path); Assert.Empty(repo.LoadAllWallets());
             repo.SaveWallet(SoulWallet.Create(EntityId.New(),42));
             using var doc=JsonDocument.Parse(File.ReadAllText(path));
-            Assert.Equal(8,doc.RootElement.GetProperty("SchemaVersion").GetInt32());
+            Assert.Equal(9,doc.RootElement.GetProperty("SchemaVersion").GetInt32());
             Assert.Equal(0,doc.RootElement.GetProperty("PlayerEnergyStates").GetArrayLength());
             Assert.Equal(1,doc.RootElement.GetProperty("SoulWallets").GetArrayLength());
         } finally { DeletePath(path); }

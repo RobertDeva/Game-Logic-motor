@@ -1,4 +1,6 @@
 using System.Text.Json.Serialization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Statistics;
@@ -289,7 +291,8 @@ public sealed class CombatImpactResolutionRequest
         AttackSignatureLog = attackSignatureLog;
         ResonanceParameters = resonanceParameters;
         ExecutionQualityMultiplier = executionQualityMultiplier;
-        ImpactId = impactId ?? Guid.NewGuid();
+        ContentFingerprint = CreateContentFingerprint();
+        ImpactId = impactId ?? CreateStableRequestId();
         if (ImpactId == Guid.Empty)
             throw new ArgumentException("An impact requires a non-empty stable identifier.", nameof(impactId));
     }
@@ -309,6 +312,68 @@ public sealed class CombatImpactResolutionRequest
     public IReadOnlyList<CombatImpactContact> Contacts => _readOnlyContacts;
     /// <summary>Stable identity retained when the same impact is retried.</summary>
     public Guid ImpactId { get; }
+    /// <summary>Canonical SHA-256 fingerprint of the complete request intent, independent of its ImpactId.</summary>
+    public string ContentFingerprint { get; }
+
+    private string CreateContentFingerprint()
+    {
+        var canonical = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Attacker = new
+            {
+                Id = Attacker.EntityId.Value,
+                Attacker.Role,
+                Attacker.Attributes,
+                Attacker.DefenseStatistics,
+                Attacker.PostureStatistics,
+                Attacker.OffensiveStatistics,
+                Attacker.HasShield,
+                Attacker.EquipmentAbsorptionLog,
+                Attacker.GuardAlignmentLog,
+                Attacker.DebtCapacity,
+                Attacker.DebtDecayTimeSeconds
+            },
+            Defender = new
+            {
+                Id = Defender.EntityId.Value,
+                Defender.Role,
+                Defender.Attributes,
+                Defender.DefenseStatistics,
+                Defender.PostureStatistics,
+                Defender.OffensiveStatistics,
+                Defender.HasShield,
+                Defender.EquipmentAbsorptionLog,
+                Defender.GuardAlignmentLog,
+                Defender.DebtCapacity,
+                Defender.DebtDecayTimeSeconds
+            },
+            ActionCategory,
+            Components = _components,
+            ResistanceProfiles = _resistanceProfiles.OrderBy(pair => pair.Key.Value).ToArray(),
+            AttackResponseDefinition,
+            DefenseResponse,
+            WasWithinPerfectWindow,
+            AttackSignatureLog,
+            ResonanceParameters,
+            ExecutionQualityMultiplier,
+            Contacts = _contacts
+        });
+        return Convert.ToHexString(SHA256.HashData(canonical));
+    }
+
+    private Guid CreateStableRequestId() =>
+        new(Convert.FromHexString(ContentFingerprint).AsSpan(0, 16));
+
+    /// <summary>Replaces the provisional identity with the host's deterministic tick/ordinal identity.</summary>
+    public CombatImpactResolutionRequest WithImpactId(Guid impactId)
+    {
+        if (impactId == Guid.Empty)
+            throw new ArgumentException("An impact requires a non-empty stable identifier.", nameof(impactId));
+        return new CombatImpactResolutionRequest(
+            Attacker, Defender, ActionCategory, _components, _resistanceProfiles,
+            AttackResponseDefinition, DefenseResponse, WasWithinPerfectWindow,
+            AttackSignatureLog, ResonanceParameters, impactId, ExecutionQualityMultiplier, _contacts);
+    }
 
     /// <summary>Creates the same impact request with refreshed participant snapshots and the same ImpactId.</summary>
     public CombatImpactResolutionRequest WithCombatants(

@@ -328,7 +328,8 @@ public sealed class CombatImpactResolutionCoordinator
 
         _coordinator.Publish(
             CombatantStateBatchProducerId,
-            new CombatantImpactStateBatchConsumerContract(request.ImpactId, stateMutations.AsReadOnly(), result));
+            new CombatantImpactStateBatchConsumerContract(
+                request.ImpactId, stateMutations.AsReadOnly(), result, request.ContentFingerprint));
 
         _coordinator.Publish(
             OffensiveProducerId,

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Security.Cryptography;
 using MythicalExodus.Application.Characters;
 using MythicalExodus.Application.Economy;
 using MythicalExodus.Application.Combat;
@@ -19,9 +20,9 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// temporal state. Every mutation writes the complete versioned document through a same-directory
 /// atomic replacement. Separate instances and processes are not coordinated by this adapter.
 /// </summary>
-public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore
+public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore, ICombatRuntimeCheckpointStore
 {
-    private const int CurrentSchemaVersion = 8;
+    private const int CurrentSchemaVersion = 9;
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
     private static JsonSerializerOptions CreateJsonOptions()
     {
@@ -66,12 +67,14 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
     private readonly Dictionary<EntityId, CombatTemporalState> _states;
     private readonly HashSet<EntityId> _activeCombatants;
     private readonly HashSet<Guid> _committedImpactIds;
+    private readonly Dictionary<Guid, string> _committedImpactFingerprints;
     private readonly List<CombatImpactOutboxEntry> _pendingImpactOutbox;
     private readonly Dictionary<EntityId, PlayerCharacter> _playerCharacters;
     private readonly Dictionary<EntityId, SoulWallet> _soulWallets;
     private readonly Dictionary<EntityId, PlayerEnergyState> _playerEnergyStates;
     private SimulationInstant _currentInstant;
     private decimal? _ticksPerSecond;
+    private string? _runtimeCheckpointJson;
 
     public JsonCombatTemporalStateStore(string filePath)
         : this(new JsonFileGameSaveDocumentStorage(filePath))
@@ -90,12 +93,14 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         _states = loaded.States;
         _activeCombatants = loaded.ActiveCombatants;
         _committedImpactIds = loaded.CommittedImpactIds;
+        _committedImpactFingerprints = loaded.CommittedImpactFingerprints;
         _pendingImpactOutbox = loaded.PendingImpactOutbox;
         _playerCharacters = loaded.PlayerCharacters;
         _soulWallets = loaded.SoulWallets;
         _playerEnergyStates = loaded.PlayerEnergyStates;
         _currentInstant = loaded.CurrentInstant;
         _ticksPerSecond = loaded.TicksPerSecond;
+        _runtimeCheckpointJson = loaded.RuntimeCheckpointJson;
     }
 
     public void Save(PlayerCharacter character)
@@ -468,6 +473,35 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         }
     }
 
+    public string? LoadRuntimeCheckpoint()
+    {
+        lock (_gate)
+            return _runtimeCheckpointJson;
+    }
+
+    public void SaveRuntimeCheckpoint(string json)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(json);
+        lock (_gate)
+        {
+            Persist(_states, _activeCombatants, _currentInstant, _ticksPerSecond, runtimeCheckpointJson: json);
+            _runtimeCheckpointJson = json;
+        }
+    }
+
+    public void SaveRuntimeCheckpoint(string json, SimulationInstant completedInstant)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(json);
+        lock (_gate)
+        {
+            if (completedInstant.Tick < _currentInstant.Tick)
+                throw new InvalidOperationException("A completed runtime checkpoint cannot move the logical clock backwards.");
+            Persist(_states, _activeCombatants, completedInstant, _ticksPerSecond, runtimeCheckpointJson: json);
+            _runtimeCheckpointJson = json;
+            _currentInstant = completedInstant;
+        }
+    }
+
     public SimulationInstant CurrentInstant
     {
         get
@@ -648,8 +682,17 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
     public bool CommitImpactBatch(
         Guid impactId,
         IReadOnlyList<CombatantImpactStateMutation> mutations,
-        CombatImpactResolutionResult resolution)
+        CombatImpactResolutionResult resolution) =>
+        CommitImpactBatch(impactId, mutations, resolution, ComputeImpactFingerprint(mutations, resolution));
+
+    public bool CommitImpactBatch(
+        Guid impactId,
+        IReadOnlyList<CombatantImpactStateMutation> mutations,
+        CombatImpactResolutionResult resolution,
+        string requestFingerprint)
     {
+        if (string.IsNullOrWhiteSpace(requestFingerprint))
+            throw new ArgumentException("An impact request fingerprint is required.", nameof(requestFingerprint));
         if (impactId == Guid.Empty)
             throw new ArgumentException("An impact transaction requires a stable identifier.", nameof(impactId));
         ArgumentNullException.ThrowIfNull(mutations);
@@ -659,10 +702,20 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         if (mutations.Select(mutation => mutation.EntityId).Distinct().Count() != mutations.Count)
             throw new ArgumentException("An impact batch can mutate each combatant at most once.", nameof(mutations));
 
+        var fingerprint = requestFingerprint;
         lock (_gate)
         {
             if (_committedImpactIds.Contains(impactId))
+            {
+                if (!_committedImpactFingerprints.TryGetValue(impactId, out var committedFingerprint) ||
+                    string.IsNullOrEmpty(committedFingerprint))
+                    throw new InvalidOperationException(
+                        "This ImpactId was committed by a legacy save without a payload fingerprint; replay cannot be verified safely.");
+                if (!string.Equals(committedFingerprint, fingerprint, StringComparison.Ordinal))
+                    throw new InvalidOperationException(
+                        "The ImpactId is already committed with different impact content.");
                 return true;
+            }
 
             var updatedStates = new Dictionary<EntityId, CombatTemporalState>(_states);
             foreach (var mutation in mutations)
@@ -683,6 +736,10 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
             }
 
             var updatedImpactIds = new HashSet<Guid>(_committedImpactIds) { impactId };
+            var updatedImpactFingerprints = new Dictionary<Guid, string>(_committedImpactFingerprints)
+            {
+                [impactId] = fingerprint
+            };
             var updatedOutbox = new List<CombatImpactOutboxEntry>(_pendingImpactOutbox)
             {
                 new CombatImpactOutboxEntry(
@@ -692,13 +749,14 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
                         mutation.EntityId,
                         mutation.MuertebenditaEligible)).ToArray())
             };
-            Persist(updatedStates, _activeCombatants, _currentInstant, _ticksPerSecond, updatedImpactIds, updatedOutbox);
+            Persist(updatedStates, _activeCombatants, _currentInstant, _ticksPerSecond, updatedImpactIds, updatedOutbox, committedImpactFingerprints: updatedImpactFingerprints);
             foreach (var pair in updatedStates)
             {
                 if (!ReferenceEquals(_states[pair.Key], pair.Value))
                     _states[pair.Key] = pair.Value;
             }
             _committedImpactIds.Add(impactId);
+            _committedImpactFingerprints[impactId] = fingerprint;
             _pendingImpactOutbox.Add(updatedOutbox[^1]);
             return true;
         }
@@ -755,20 +813,22 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         Dictionary<EntityId, CombatTemporalState> States,
         HashSet<EntityId> ActiveCombatants,
         HashSet<Guid> CommittedImpactIds,
+        Dictionary<Guid, string> CommittedImpactFingerprints,
         List<CombatImpactOutboxEntry> PendingImpactOutbox,
         Dictionary<EntityId, PlayerCharacter> PlayerCharacters,
         Dictionary<EntityId, SoulWallet> SoulWallets,
         Dictionary<EntityId, PlayerEnergyState> PlayerEnergyStates,
         SimulationInstant CurrentInstant,
-        decimal? TicksPerSecond) Load(string? json)
+        decimal? TicksPerSecond,
+        string? RuntimeCheckpointJson) Load(string? json)
     {
         if (json is null)
-            return (new Dictionary<EntityId, CombatTemporalState>(), [], [], [], [], [], [], SimulationInstant.Zero, null);
+            return (new Dictionary<EntityId, CombatTemporalState>(), [], [], [], [], [], [], [], SimulationInstant.Zero, null, null);
 
         var document = JsonSerializer.Deserialize<PersistedDocument>(json, JsonOptions)
             ?? throw new InvalidDataException("The combat temporal persistence document is empty or invalid.");
 
-        if (document.SchemaVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or CurrentSchemaVersion))
+        if (document.SchemaVersion is not (1 or 2 or 3 or 4 or 5 or 6 or 7 or 8 or CurrentSchemaVersion))
             throw new InvalidDataException(
                 $"Unsupported combat temporal persistence schema version '{document.SchemaVersion}'.");
         if (document.Combatants is null)
@@ -852,19 +912,25 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
                 throw new InvalidDataException($"Duplicate player energy state for '{energyState.PlayerId}' in persistence document.");
         }
 
-        var restoredTick = document.SchemaVersion == 1
-            ? states.Values.Select(state => state.LastProcessedAt.Tick).DefaultIfEmpty(0L).Max()
-            : document.CurrentTick;
+        var committedImpactFingerprints = document.CommittedImpactFingerprints?.ToDictionary(item => item.ImpactId, item => item.Fingerprint)
+            ?? new Dictionary<Guid, string>();
+        foreach (var committedId in document.CommittedImpactIds ?? [])
+            committedImpactFingerprints.TryAdd(committedId, string.Empty);
+
+        var latestProcessedTick = states.Values.Select(state => state.LastProcessedAt.Tick).DefaultIfEmpty(0L).Max();
+        var restoredTick = Math.Max(document.CurrentTick, latestProcessedTick);
         return (
             states,
             activeCombatants,
             document.CommittedImpactIds?.ToHashSet() ?? [],
+            committedImpactFingerprints,
             document.PendingImpactOutbox?.ToList() ?? [],
             playerCharacters,
             soulWallets,
             playerEnergyStates,
             new SimulationInstant(restoredTick),
-            document.SchemaVersion >= 3 ? document.TicksPerSecond : null);
+            document.SchemaVersion >= 3 ? document.TicksPerSecond : null,
+            document.RuntimeCheckpointJson);
     }
 
     private void Persist(
@@ -876,7 +942,9 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         IReadOnlyCollection<CombatImpactOutboxEntry>? pendingImpactOutbox = null,
         IReadOnlyDictionary<EntityId, PlayerCharacter>? playerCharacters = null,
         IReadOnlyDictionary<EntityId, SoulWallet>? soulWallets = null,
-        IReadOnlyDictionary<EntityId, PlayerEnergyState>? playerEnergyStates = null)
+        IReadOnlyDictionary<EntityId, PlayerEnergyState>? playerEnergyStates = null,
+        IReadOnlyDictionary<Guid, string>? committedImpactFingerprints = null,
+        string? runtimeCheckpointJson = null)
     {
         var document = new PersistedDocument(
             CurrentSchemaVersion,
@@ -899,7 +967,10 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
             (playerEnergyStates ?? _playerEnergyStates).Values
                 .OrderBy(state => state.PlayerId.Value)
                 .Select(ToPersistedPlayerEnergyState)
-                .ToArray());
+                .ToArray(),
+            (committedImpactFingerprints ?? _committedImpactFingerprints).OrderBy(pair => pair.Key)
+                .Select(pair => new PersistedImpactFingerprint(pair.Key, pair.Value)).ToArray(),
+            runtimeCheckpointJson ?? _runtimeCheckpointJson);
 
         _storageRevision = _documentStorage.Write(
             JsonSerializer.Serialize(document, JsonOptions),
@@ -1047,6 +1118,20 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
             new DerivedValue<EnergyUnitsUnit>(statistics.MaximumAbyssalEnergy));
     }
 
+    private static string ComputeImpactFingerprint(
+        IReadOnlyList<CombatantImpactStateMutation> mutations,
+        CombatImpactResolutionResult resolution)
+    {
+        var canonical = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Mutations = mutations.OrderBy(mutation => mutation.EntityId.Value).ToArray(),
+            Resolution = resolution
+        }, JsonOptions);
+        return Convert.ToHexString(SHA256.HashData(canonical));
+    }
+
+    private sealed record PersistedImpactFingerprint(Guid ImpactId, string Fingerprint);
+
     private sealed record PersistedDocument(
         int SchemaVersion,
         long CurrentTick,
@@ -1056,7 +1141,9 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         CombatImpactOutboxEntry[]? PendingImpactOutbox = null,
         PersistedPlayerCharacter[]? PlayerCharacters = null,
         PersistedSoulWallet[]? SoulWallets = null,
-        PersistedPlayerEnergyState[]? PlayerEnergyStates = null);
+        PersistedPlayerEnergyState[]? PlayerEnergyStates = null,
+        PersistedImpactFingerprint[]? CommittedImpactFingerprints = null,
+        string? RuntimeCheckpointJson = null);
 
     private sealed record PersistedCombatant(
         Guid EntityId,

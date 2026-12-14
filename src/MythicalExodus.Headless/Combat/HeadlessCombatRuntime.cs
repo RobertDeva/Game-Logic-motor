@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Security.Cryptography;
 using MythicalExodus.Application.Calculations;
 using MythicalExodus.Application.Characters;
 using MythicalExodus.Application.Economy;
@@ -7,6 +9,7 @@ using MythicalExodus.Application.Combat;
 using MythicalExodus.Application.Time;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
+using System.Text;
 using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Resources;
 using MythicalExodus.Domain.Progression;
@@ -27,10 +30,13 @@ public sealed class HeadlessCombatRuntime
     private readonly ManualGameClock _clock;
     private readonly decimal _ticksPerSecond;
     private readonly CombatEncounterActionScheduler _actionScheduler;
+    private readonly ICombatRuntimeCheckpointStore _runtimeCheckpointStore;
+    private int _checkpointSuppressionDepth;
     private readonly CombatActionInputRouter _actionInputs;
     private readonly CombatSpatialSimulation _spatialSimulation;
-    private readonly CombatWeaponImpactLedger _weaponImpactLedger = new();
-    private readonly CombatContactRearmTracker _contactRearmTracker = new();
+    private readonly CombatWeaponImpactLedger _weaponImpactLedger;
+    private readonly CombatContactRearmTracker _contactRearmTracker;
+    private readonly Dictionary<string, WeaponMotionAssetIdentity> _weaponMotionAssets = new(StringComparer.Ordinal);
     private readonly Dictionary<EntityId, CombatBodyCollisionMap> _bodyCollisionMaps = [];
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly IPlayerCharacterRepository _playerCharacters;
@@ -41,6 +47,9 @@ public sealed class HeadlessCombatRuntime
     private readonly CombatImpactResolutionCoordinator _impactResolver;
     private readonly CombatDefenseResponseResolver _defenseResponseResolver = new();
     private readonly CombatSimulationStepCoordinator _stepCoordinator;
+    private SimulationInstant? _pendingCheckpointInstant;
+    private PendingCombatTickJournal? _pendingTickJournal;
+    private Func<Result<IReadOnlyList<CombatImpactResolutionResult>>>? _pendingImpactRetry;
     private readonly HeadlessMuertebenditaEligibilitySink _eligibilitySink;
     private readonly HeadlessCombatImpactEventSink _eventSink;
 
@@ -70,15 +79,67 @@ public sealed class HeadlessCombatRuntime
         var settings = new CombatTemporalSettings(ticksPerSecond);
         durableStore.ConfigureTickRate(settings.TicksPerSecond);
         _stateStore = durableStore;
+        _runtimeCheckpointStore = durableStore;
         _playerCharacters = durableStore;
         _soulWallets = durableStore;
         _playerEnergies = durableStore;
         _playerEnergyService = new PlayerEnergyStateService(durableStore);
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
-        _actionScheduler = new CombatEncounterActionScheduler(_clock.Now.Tick);
+        var checkpointJson = _runtimeCheckpointStore.LoadRuntimeCheckpoint();
+        if (string.IsNullOrWhiteSpace(checkpointJson))
+        {
+            _actionScheduler = new CombatEncounterActionScheduler(_clock.Now.Tick);
+            _spatialSimulation = new CombatSpatialSimulation(_clock.Now.Tick);
+            _weaponImpactLedger = new CombatWeaponImpactLedger();
+            _contactRearmTracker = new CombatContactRearmTracker();
+        }
+        else
+        {
+            var checkpoint = JsonSerializer.Deserialize<PersistedCombatRuntimeCheckpoint>(checkpointJson)
+                ?? throw new InvalidDataException("The persisted combat runtime checkpoint is empty or invalid.");
+            if (checkpoint.Scheduler.CurrentTick != checkpoint.Spatial.CurrentTick)
+                throw new InvalidDataException("The persisted scheduler and spatial snapshots must share one logical tick.");
+            var spatialIds = checkpoint.Spatial.CurrentStates.Select(state => state.CombatantId).ToHashSet();
+            if (checkpoint.Scheduler.Combatants.Any(combatant => !spatialIds.Contains(combatant.CombatantId)))
+                throw new InvalidDataException("Every scheduler combatant must have a restored spatial state.");
+            if (checkpoint.PendingTickJournal is { } pendingJournal)
+            {
+                if (pendingJournal.Tick <= 0 || pendingJournal.DurationTicks <= 0 ||
+                    pendingJournal.ImpactIds.Count != pendingJournal.RequestFingerprints.Count ||
+                    string.IsNullOrWhiteSpace(pendingJournal.TickInputFingerprint))
+                    throw new InvalidDataException("The persisted pending tick journal is incomplete.");
+                if (pendingJournal.Phase == CombatTickJournalPhase.ImpactPending &&
+                    pendingJournal.Tick != _clock.Now.Tick + pendingJournal.DurationTicks)
+                    throw new InvalidDataException("The pending impact tick does not follow the last durable clock checkpoint.");
+                if (pendingJournal.Phase == CombatTickJournalPhase.TemporalPending &&
+                    (pendingJournal.Tick != _clock.Now.Tick || pendingJournal.Tick != checkpoint.Scheduler.CurrentTick))
+                    throw new InvalidDataException("The pending temporal tick does not match its scheduler and clock checkpoints.");
+            }
+            _actionScheduler = CombatEncounterActionScheduler.RestoreState(checkpoint.Scheduler);
+            _spatialSimulation = CombatSpatialSimulation.RestoreState(checkpoint.Spatial);
+            _weaponImpactLedger = CombatWeaponImpactLedger.RestoreState(checkpoint.WeaponImpactLedger);
+            _contactRearmTracker = CombatContactRearmTracker.RestoreState(checkpoint.ContactRearm);
+            _pendingTickJournal = checkpoint.PendingTickJournal;
+            foreach (var asset in checkpoint.WeaponMotionAssets ?? [])
+            {
+                if (string.IsNullOrWhiteSpace(asset.AssetId) || asset.Version <= 0 ||
+                    string.IsNullOrWhiteSpace(asset.ContentHash) || !_weaponMotionAssets.TryAdd(asset.AssetId, asset))
+                    throw new InvalidDataException("The persisted weapon-motion asset manifest is invalid or duplicated.");
+            }
+            if (_actionScheduler.CurrentTick > _clock.Now.Tick)
+                throw new InvalidDataException("The persisted action scheduler is ahead of the authoritative save clock.");
+            for (var tick = _actionScheduler.CurrentTick + 1; tick <= _clock.Now.Tick; tick++)
+            {
+                _spatialSimulation.AdvanceOneTick(tick, _actionScheduler.GetAllActiveActions());
+                _actionScheduler.AdvanceTo(tick);
+            }
+        }
+        _actionScheduler.SetExternalMutationGuard(() =>
+            _checkpointSuppressionDepth > 0 || _pendingTickJournal is null);
+        _spatialSimulation.SetExternalMutationGuard(() =>
+            _checkpointSuppressionDepth > 0 || _pendingTickJournal is null);
         _actionInputs = new CombatActionInputRouter(_actionScheduler);
-        _spatialSimulation = new CombatSpatialSimulation(_clock.Now.Tick);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: durableStore);
 
         var calculationCoordinator = new CalculationCoordinator();
@@ -95,6 +156,19 @@ public sealed class HeadlessCombatRuntime
         _impactResolver = new CombatImpactResolutionCoordinator(calculationCoordinator);
         var temporalCoordinator = new CombatTemporalCoordinator(_clock, durableStore, settings);
         _stepCoordinator = new CombatSimulationStepCoordinator(temporalCoordinator);
+        if (_pendingTickJournal?.Phase == CombatTickJournalPhase.TemporalPending ||
+            _stateStore.GetActiveCombatants().Any(state => state.LastProcessedAt.Tick < _clock.Now.Tick))
+        {
+            if (_pendingTickJournal is { Phase: CombatTickJournalPhase.TemporalPending } journal && journal.Tick != _clock.Now.Tick)
+                throw new InvalidDataException("The pending temporal tick journal does not match the persisted logical clock.");
+            _stepCoordinator.RestorePendingTemporalPhase(_clock.Now);
+        }
+        _actionScheduler.StateChanged += PersistRuntimeCheckpointIfAllowed;
+        _spatialSimulation.StateChanged += PersistRuntimeCheckpointIfAllowed;
+        _weaponImpactLedger.StateChanged += PersistRuntimeCheckpointIfAllowed;
+        _contactRearmTracker.StateChanged += PersistRuntimeCheckpointIfAllowed;
+        if (!string.IsNullOrWhiteSpace(checkpointJson))
+            PersistRuntimeCheckpointIfAllowed();
     }
 
     /// <summary>
@@ -104,8 +178,175 @@ public sealed class HeadlessCombatRuntime
     /// </summary>
     public IReadOnlyDictionary<string, CombatWeaponPoseTrack> LoadWeaponMotionTracks(
         string motionAssetPath,
-        WeaponArtDefinition weaponArt) =>
-        new JsonWeaponMotionCatalog().Load(motionAssetPath, weaponArt);
+        WeaponArtDefinition weaponArt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(motionAssetPath);
+        ArgumentNullException.ThrowIfNull(weaponArt);
+        var contentHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(motionAssetPath)));
+        var identity = new WeaponMotionAssetIdentity(weaponArt.Id.Value, weaponArt.Version, contentHash);
+        if (_weaponMotionAssets.TryGetValue(identity.AssetId, out var previous) && previous != identity)
+            throw new InvalidDataException(
+                $"Weapon-motion asset '{identity.AssetId}' does not match the version and content hash recorded in this save.");
+        var tracks = new JsonWeaponMotionCatalog().Load(motionAssetPath, weaponArt);
+        _weaponMotionAssets[identity.AssetId] = identity;
+        PersistRuntimeCheckpointIfAllowed();
+        return tracks;
+    }
+
+    private static object DescribeLocalShape(ICombatLocalCollisionShape shape) => shape switch
+    {
+        CombatLocalSphere sphere => new
+        {
+            Type = "sphere",
+            sphere.Center,
+            sphere.Radius
+        },
+        CombatLocalCapsule capsule => new
+        {
+            Type = "capsule",
+            capsule.Start,
+            capsule.End,
+            capsule.Radius
+        },
+        _ => throw new InvalidDataException("A tick intent contains an unsupported local collision shape.")
+    };
+
+    private static string ComputeTickInputFingerprint(
+        IReadOnlyList<CombatImpactResolutionRequest> requests,
+        IReadOnlyList<long>? scheduledActionInstanceIds,
+        IReadOnlyList<CombatBlockInputIntent?>? defenderBlockIntents,
+        IReadOnlyList<ScheduledCombatGeometryImpactRequest>? geometryRequests,
+        IReadOnlyList<ScheduledCombatWeaponImpactRequest>? weaponGeometryRequests)
+    {
+        var canonical = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            RequestFingerprints = requests.Select(request => request.ContentFingerprint).ToArray(),
+            ScheduledActionInstanceIds = scheduledActionInstanceIds,
+            DefenderBlockIntents = defenderBlockIntents,
+            GeometryRequests = geometryRequests?.Select(request => new
+            {
+                request.ActionInstanceId,
+                RequestFingerprint = request.ImpactRequest.ContentFingerprint,
+                AttackerShapes = request.AttackerProfile.Shapes.Select(DescribeLocalShape).ToArray(),
+                DefenderShapes = request.DefenderProfile.Shapes.Select(DescribeLocalShape).ToArray(),
+                request.DefenderBlockIntent
+            }).ToArray(),
+            WeaponGeometryRequests = weaponGeometryRequests?.Select(request => new
+            {
+                request.ActionInstanceId,
+                RequestFingerprint = request.ImpactRequest.ContentFingerprint,
+                WeaponParts = request.WeaponProfile.Parts.Select(part => new
+                {
+                    part.Id,
+                    Shape = DescribeLocalShape(part.Shape)
+                }).ToArray(),
+                request.WeaponProfile.SubstepsPerTick,
+                request.WeaponProfile.SubstepThresholdMeters,
+                PoseActionId = request.PoseTrack.ActionId.Value,
+                PoseKeyframes = request.PoseTrack.Keyframes.Select(keyframe => new
+                {
+                    keyframe.ElapsedTick,
+                    keyframe.Pose.Origin,
+                    keyframe.Pose.Right,
+                    keyframe.Pose.Up,
+                    keyframe.Pose.Forward,
+                    keyframe.EdgeDirection,
+                    keyframe.PointAxis
+                }).ToArray(),
+                DefenderShapes = request.DefenderProfile.Shapes.Select(DescribeLocalShape).ToArray(),
+                DefenderBodyZones = request.DefenderBodyMap?.Zones.Select(zone => new
+                {
+                    zone.Id,
+                    Shape = DescribeLocalShape(zone.Shape)
+                }).ToArray(),
+                request.DefenderBlockIntent,
+                request.ExecutionQuality
+            }).ToArray()
+        });
+        return Convert.ToHexString(SHA256.HashData(canonical));
+    }
+
+    private static Guid CreateDeterministicTickId(long tick, long durationTicks)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"MythicalExodus/CombatTick/v1/{tick}/{durationTicks}"));
+        return new Guid(bytes.AsSpan(0, 16));
+    }
+
+    private static Guid CreateDeterministicImpactId(Guid tickId, int ordinal)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"MythicalExodus/CombatImpact/v1/{tickId:N}/{ordinal}"));
+        return new Guid(bytes.AsSpan(0, 16));
+    }
+
+    private enum CombatTickJournalPhase { ImpactPending = 0, TemporalPending = 1 }
+
+    private sealed record PendingCombatTickJournal(
+        Guid TickId, long Tick, long DurationTicks, CombatTickJournalPhase Phase,
+        IReadOnlyList<Guid> ImpactIds, IReadOnlyList<string> RequestFingerprints,
+        string TickInputFingerprint);
+
+    private sealed record WeaponMotionAssetIdentity(string AssetId, int Version, string ContentHash);
+
+    private sealed record PersistedCombatRuntimeCheckpoint(
+        CombatEncounterActionSchedulerState Scheduler,
+        CombatSpatialSimulationSnapshot Spatial,
+        CombatWeaponImpactLedgerSnapshot WeaponImpactLedger,
+        CombatContactRearmSnapshot ContactRearm,
+        IReadOnlyList<WeaponMotionAssetIdentity>? WeaponMotionAssets = null,
+        PendingCombatTickJournal? PendingTickJournal = null);
+
+    private void EnsureNoPendingTickRosterMutation()
+    {
+        if (_pendingTickJournal is not null)
+            throw new InvalidOperationException("The combatant roster is locked while a durable combat tick is pending.");
+    }
+
+    private IDisposable SuppressRuntimeCheckpointPersistence()
+    {
+        _checkpointSuppressionDepth++;
+        return new CheckpointSuppression(this);
+    }
+
+    private void PersistRuntimeCheckpointIfAllowed()
+    {
+        if (_checkpointSuppressionDepth > 0) return;
+        var checkpoint = new PersistedCombatRuntimeCheckpoint(
+            _actionScheduler.CaptureState(), _spatialSimulation.CaptureState(),
+            _weaponImpactLedger.CaptureState(), _contactRearmTracker.CaptureState(),
+            _weaponMotionAssets.Values.OrderBy(asset => asset.AssetId, StringComparer.Ordinal).ToArray(),
+            _pendingTickJournal);
+        _runtimeCheckpointStore.SaveRuntimeCheckpoint(JsonSerializer.Serialize(checkpoint));
+    }
+
+    private void PersistTemporalPendingCheckpoint(SimulationInstant instant)
+    {
+        if (_pendingTickJournal is { } journal)
+            _pendingTickJournal = journal with { Phase = CombatTickJournalPhase.TemporalPending };
+        PersistRuntimeCheckpoint(instant);
+    }
+
+    private void PersistRuntimeCheckpoint(SimulationInstant completedInstant)
+    {
+        var checkpoint = new PersistedCombatRuntimeCheckpoint(
+            _actionScheduler.CaptureState(), _spatialSimulation.CaptureState(),
+            _weaponImpactLedger.CaptureState(), _contactRearmTracker.CaptureState(),
+            _weaponMotionAssets.Values.OrderBy(asset => asset.AssetId, StringComparer.Ordinal).ToArray(),
+            _pendingTickJournal);
+        _runtimeCheckpointStore.SaveRuntimeCheckpoint(JsonSerializer.Serialize(checkpoint), completedInstant);
+    }
+
+    private sealed class CheckpointSuppression(HeadlessCombatRuntime owner) : IDisposable
+    {
+        private HeadlessCombatRuntime? _owner = owner;
+        public void Dispose()
+        {
+            if (_owner is null) return;
+            _owner._checkpointSuppressionDepth--;
+            _owner = null;
+        }
+    }
 
     public SimulationInstant Now => _clock.Now;
 
@@ -152,6 +393,7 @@ public sealed class HeadlessCombatRuntime
     /// </summary>
     public void RegisterCombatant(CombatTemporalState state)
     {
+        EnsureNoPendingTickRosterMutation();
         ArgumentNullException.ThrowIfNull(state);
         if (state.LastProcessedAt != Now)
         {
@@ -160,9 +402,14 @@ public sealed class HeadlessCombatRuntime
                 nameof(state));
         }
 
-        _stateStore.Register(state);
-        _spatialSimulation.Register(new CombatantSpatialState(
-            state.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+        using (SuppressRuntimeCheckpointPersistence())
+        {
+            _stateStore.Register(state);
+            if (!_spatialSimulation.IsRegistered(state.EntityId))
+                _spatialSimulation.Register(new CombatantSpatialState(
+                    state.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+        }
+        PersistRuntimeCheckpointIfAllowed();
     }
 
     /// <summary>
@@ -172,7 +419,9 @@ public sealed class HeadlessCombatRuntime
     public void RegisterCombatant(CombatTemporalState state, CombatantRole role)
     {
         RegisterCombatant(state);
-        _actionScheduler.RegisterCombatant(state.EntityId, role);
+        if (!_actionScheduler.IsRegistered(state.EntityId))
+            _actionScheduler.RegisterCombatant(state.EntityId, role);
+        PersistRuntimeCheckpointIfAllowed();
     }
 
     /// <summary>
@@ -181,15 +430,22 @@ public sealed class HeadlessCombatRuntime
     /// </summary>
     public void RegisterCombatant(CombatantDefinition definition)
     {
+        EnsureNoPendingTickRosterMutation();
         ArgumentNullException.ThrowIfNull(definition);
         _combatantRegistration.Register(definition);
         if (definition.BodyCollisionMap is { } bodyCollisionMap)
             _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
         else
             _bodyCollisionMaps.Remove(definition.EntityId);
-        _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
-        _spatialSimulation.Register(new CombatantSpatialState(
-            definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+        using (SuppressRuntimeCheckpointPersistence())
+        {
+            if (!_actionScheduler.IsRegistered(definition.EntityId))
+                _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
+            if (!_spatialSimulation.IsRegistered(definition.EntityId))
+                _spatialSimulation.Register(new CombatantSpatialState(
+                    definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+        }
+        PersistRuntimeCheckpointIfAllowed();
     }
 
     /// <summary>
@@ -199,16 +455,29 @@ public sealed class HeadlessCombatRuntime
     public void AttachRestoredCombatant(CombatantDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        if (_pendingTickJournal is not null &&
+            (!_actionScheduler.IsRegistered(definition.EntityId) || !_spatialSimulation.IsRegistered(definition.EntityId)))
+            throw new InvalidOperationException("A pending tick can only reattach combatants already present in its durable runtime snapshot.");
         _combatantRegistration.AttachRestored(definition);
         if (definition.BodyCollisionMap is { } bodyCollisionMap)
             _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
         else
             _bodyCollisionMaps.Remove(definition.EntityId);
-        _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
-        _spatialSimulation.Register(new CombatantSpatialState(
-            definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+        using (SuppressRuntimeCheckpointPersistence())
+        {
+            if (!_actionScheduler.IsRegistered(definition.EntityId))
+                _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
+            if (!_spatialSimulation.IsRegistered(definition.EntityId))
+                _spatialSimulation.Register(new CombatantSpatialState(
+                    definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+        }
+        PersistRuntimeCheckpointIfAllowed();
         if (!_stateStore.GetActiveCombatants().Any(state => state.EntityId == definition.EntityId))
-            _actionScheduler.SetCombatantActive(definition.EntityId, isActive: false);
+        {
+            using (SuppressRuntimeCheckpointPersistence())
+                _actionScheduler.SetCombatantActive(definition.EntityId, isActive: false);
+            PersistRuntimeCheckpointIfAllowed();
+        }
     }
 
     /// <summary>
@@ -217,8 +486,11 @@ public sealed class HeadlessCombatRuntime
     /// </summary>
     public Result<long> UpdateCombatantDefinition(
         CombatantDefinition definition,
-        CombatantResourceState updatedResources) =>
-        _combatantRegistration.UpdateDefinition(definition, updatedResources);
+        CombatantResourceState updatedResources)
+    {
+        EnsureNoPendingTickRosterMutation();
+        return _combatantRegistration.UpdateDefinition(definition, updatedResources);
+    }
 
     /// <summary>
     /// Atomically commits a player's permanent attribute change and matching combat
@@ -229,9 +501,12 @@ public sealed class HeadlessCombatRuntime
         PlayerCharacter updatedPlayer,
         SoulWallet expectedWallet,
         CombatantDefinition updatedDefinition,
-        CombatantResourceState updatedResources) =>
-        _combatantRegistration.PurchaseAttributePoint(
+        CombatantResourceState updatedResources)
+    {
+        EnsureNoPendingTickRosterMutation();
+        return _combatantRegistration.PurchaseAttributePoint(
             expectedPlayer, updatedPlayer, expectedWallet, updatedDefinition, updatedResources);
+    }
 
     /// <summary>Includes explicitly reconfigured player energy pools in the atomic progression commit.</summary>
     public Result<long> PurchaseAttributePoint(
@@ -241,10 +516,13 @@ public sealed class HeadlessCombatRuntime
         CombatantDefinition updatedDefinition,
         CombatantResourceState updatedResources,
         PlayerEnergyState expectedEnergyState,
-        PlayerEnergyState updatedEnergyState) =>
-        _combatantRegistration.PurchaseAttributePoint(
+        PlayerEnergyState updatedEnergyState)
+    {
+        EnsureNoPendingTickRosterMutation();
+        return _combatantRegistration.PurchaseAttributePoint(
             expectedPlayer, updatedPlayer, expectedWallet, updatedDefinition, updatedResources,
             expectedEnergyState, updatedEnergyState);
+    }
 
     /// <summary>
     /// Creates a fresh combat context using the latest persisted resources,
@@ -259,6 +537,7 @@ public sealed class HeadlessCombatRuntime
     /// </summary>
     public void SetCombatantActive(EntityId entityId, bool isActive)
     {
+        EnsureNoPendingTickRosterMutation();
         _combatantRegistration.SetActive(entityId, isActive, Now);
         if (_actionScheduler.IsRegistered(entityId))
             _actionScheduler.SetCombatantActive(entityId, isActive);
@@ -481,6 +760,14 @@ public sealed class HeadlessCombatRuntime
                 new GameError("combat.runtime.invalid_step_duration", "A combat simulation step must advance at least one logical tick."));
         }
 
+        if (_stepCoordinator.HasPendingTemporalPhase)
+        {
+            return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
+                new GameError(
+                    "combat.runtime.temporal_phase_pending",
+                    "Retry the pending temporal phase before advancing the combat clock."));
+        }
+
         ArgumentNullException.ThrowIfNull(impactRequests);
         var activeIds = _stateStore.GetActiveCombatants()
             .Select(state => state.EntityId)
@@ -505,7 +792,45 @@ public sealed class HeadlessCombatRuntime
         }
 
         var nextInstant = _clock.Now.Add(elapsed);
-        _stateStore.SetCurrentInstant(nextInstant);
+        var requestFingerprints = requests.Select(request => request.ContentFingerprint).ToArray();
+        var tickInputFingerprint = ComputeTickInputFingerprint(
+            requests, scheduledActionInstanceIds, defenderBlockIntents, geometryRequests, weaponGeometryRequests);
+        if (_pendingTickJournal is null)
+        {
+            var tickId = CreateDeterministicTickId(nextInstant.Tick, elapsed.Ticks);
+            var impactIds = requests.Select((request, ordinal) =>
+                CreateDeterministicImpactId(tickId, ordinal)).ToArray();
+            _pendingTickJournal = new PendingCombatTickJournal(
+                tickId,
+                nextInstant.Tick,
+                elapsed.Ticks,
+                CombatTickJournalPhase.ImpactPending,
+                impactIds,
+                requestFingerprints,
+                tickInputFingerprint);
+            // Durable intent precedes movement, action advancement and impact application.
+            PersistRuntimeCheckpointIfAllowed();
+        }
+        else if (_pendingTickJournal.Phase != CombatTickJournalPhase.ImpactPending ||
+                 _pendingTickJournal.Tick != nextInstant.Tick ||
+                 _pendingTickJournal.DurationTicks != elapsed.Ticks ||
+                 !_pendingTickJournal.RequestFingerprints.SequenceEqual(requestFingerprints, StringComparer.Ordinal) ||
+                 !string.Equals(_pendingTickJournal.TickInputFingerprint, tickInputFingerprint, StringComparison.Ordinal))
+        {
+            return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
+                new GameError("combat.runtime.pending_tick_intent_mismatch",
+                    "A pending tick must be resumed with the same logical instant, duration and ordered impact intents."));
+        }
+
+        if (_pendingTickJournal.ImpactIds.Count != requests.Length)
+            return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
+                new GameError("combat.runtime.pending_tick_impact_count_mismatch",
+                    "The resumed tick does not contain the same number of impact intents."));
+
+        requests = requests.Select((request, ordinal) =>
+            request.WithImpactId(_pendingTickJournal.ImpactIds[ordinal])).ToArray();
+        _pendingCheckpointInstant = nextInstant;
+        using var checkpointSuppression = SuppressRuntimeCheckpointPersistence();
         var previousTick = _clock.Now.Tick;
         _clock.Advance(elapsed);
         for (var tick = previousTick + 1; tick <= _clock.Now.Tick; tick++)
@@ -520,7 +845,7 @@ public sealed class HeadlessCombatRuntime
         _weaponImpactLedger.RemoveInactiveActions(activeActionIds);
         _contactRearmTracker.RemoveInactiveActions(activeActionIds);
 
-        return _stepCoordinator.ProcessCurrentInstant(() =>
+        Func<Result<IReadOnlyList<CombatImpactResolutionResult>>> resolveImpactBatch = () =>
         {
             var resolved = new List<CombatImpactResolutionResult>(requests.Length);
             for (var index = 0; index < requests.Length; index++)
@@ -838,15 +1163,78 @@ public sealed class HeadlessCombatRuntime
             }
 
             return Result<IReadOnlyList<CombatImpactResolutionResult>>.Success(resolved.AsReadOnly());
-        });
+        };
+
+        var stepResult = _stepCoordinator.ProcessCurrentInstant(
+            resolveImpactBatch,
+            _ => PersistTemporalPendingCheckpoint(nextInstant));
+        if (stepResult.IsSuccess)
+        {
+            _pendingImpactRetry = null;
+            if (stepResult.Value.TemporalProcessing.RevisionConflicts.Count == 0)
+            {
+                _pendingTickJournal = null;
+                PersistRuntimeCheckpoint(nextInstant);
+                _pendingCheckpointInstant = null;
+            }
+        }
+        else if (!_stepCoordinator.HasPendingTemporalPhase)
+        {
+            _pendingImpactRetry = resolveImpactBatch;
+        }
+
+        return stepResult;
     }
 
     /// <summary>
     /// Retries only Posture recovery and Impact Debt decay after a revision conflict.
     /// It never resolves or republishes the previous impact batch.
     /// </summary>
-    public Result<CombatTemporalProcessingSummary> RetryTemporalPhase() =>
-        _stepCoordinator.RetryTemporalPhase();
+    public Result<CombatTemporalProcessingSummary> RetryTemporalPhase()
+    {
+        if (_pendingImpactRetry is not null)
+        {
+            var retriedImpact = RetryPendingImpactPhase();
+            if (retriedImpact.IsFailure)
+                return Result<CombatTemporalProcessingSummary>.Failure(retriedImpact.Error!);
+            return Result<CombatTemporalProcessingSummary>.Success(retriedImpact.Value.TemporalProcessing);
+        }
+
+        var temporal = _stepCoordinator.RetryTemporalPhase();
+        if (temporal.IsSuccess && temporal.Value.RevisionConflicts.Count == 0)
+        {
+            var checkpoint = _pendingCheckpointInstant ?? new SimulationInstant(_pendingTickJournal?.Tick ?? _clock.Now.Tick);
+            _pendingTickJournal = null;
+            PersistRuntimeCheckpoint(checkpoint);
+            _pendingCheckpointInstant = null;
+        }
+        return temporal;
+    }
+
+    /// <summary>Retries the exact failed impact batch at the already-advanced logical instant.</summary>
+    public Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>> RetryPendingImpactPhase()
+    {
+        if (_pendingImpactRetry is null)
+            return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
+                new GameError("combat.runtime.no_pending_impact_phase", "There is no failed impact batch to retry."));
+
+        var retry = _pendingImpactRetry;
+        var result = _stepCoordinator.ProcessCurrentInstant(
+            retry,
+            _ => PersistTemporalPendingCheckpoint(_pendingCheckpointInstant ?? _clock.Now));
+        if (result.IsFailure)
+            return result;
+
+        _pendingImpactRetry = null;
+        if (result.Value.TemporalProcessing.RevisionConflicts.Count == 0)
+        {
+            var checkpoint = _pendingCheckpointInstant ?? _clock.Now;
+            _pendingTickJournal = null;
+            PersistRuntimeCheckpoint(checkpoint);
+            _pendingCheckpointInstant = null;
+        }
+        return result;
+    }
 
     private CombatantImpactContext RefreshContext(CombatantImpactContext context)
     {

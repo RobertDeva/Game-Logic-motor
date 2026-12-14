@@ -10,14 +10,19 @@ La persistencia puede abrirse mediante SQLite con database path y slot ID. El co
 
 ## 2. Checkpoint y restauración
 
-El documento versionado de guardado conserva CurrentTick y TicksPerSecond, recursos temporales de combatientes, impactos comprometidos, outbox y los dominios de personaje, wallet y energía actualmente incorporados.
+El documento versionado de guardado (esquema 9) conserva CurrentTick y TicksPerSecond, recursos temporales, IDs y huellas de solicitudes de impactos comprometidos, outbox, un journal del tick pendiente, estado del scheduler, acciones activas y en cola, snapshots espaciales actual/anterior, ledger de impactos por arma, estado de rearme de contactos y manifiesto de assets de movimiento (ID, versión y SHA-256). También conserva los dominios de personaje, wallet y energía actualmente incorporados.
 
-SQLite almacena el documento versionado completo como payload por slot. El serializer y las migraciones JSON históricas (esquemas 1–8) se reutilizan dentro del payload; el JSON heredado puede importarse a un slot nuevo sin modificar ni eliminar el archivo original. JSON authored/static sigue siendo contenido y no se importa al almacén de partidas.
+SQLite almacena el documento versionado completo como payload por slot. El serializer y las migraciones JSON históricas (esquemas 1–9) se reutilizan dentro del payload; el JSON heredado puede importarse a un slot nuevo sin modificar ni eliminar el archivo original. JSON authored/static sigue siendo contenido y no se importa al almacén de partidas.
 
-- Cada avance actualiza el checkpoint global antes de resolver el lote.
-- Al reiniciar, el reloj comienza en el checkpoint global aunque no haya combatientes activos.
-- El checkpoint es monotónico y la frecuencia queda ligada al documento de guardado.
-- SQLite utiliza transacciones y compare-and-swap por revisión de slot. Una instancia obsoleta recibe conflicto explícito; no sobrescribe silenciosamente el estado más reciente.
+- Antes de avanzar movimiento, scheduler o reloj, el runtime persiste un journal con TickId determinista, instante, duración, fase, IDs ordenados de impactos y huellas SHA-256 de sus intenciones.
+- Los ImpactId se derivan del tick y ordinal. La huella de idempotencia corresponde a la intención de la solicitud, no al resultado mutable recalculado; un reintento tras un commit parcial no vuelve a aplicar el mismo impacto.
+- Cuando el lote de impactos termina, el runtime persiste en una sola transacción el snapshot scheduler/espacial y la fase `TemporalPending` junto al nuevo instante. La recuperación temporal ocurre después de ese checkpoint.
+- Si la fase temporal queda incompleta, el journal bloquea el siguiente tick. `RetryTemporalPhase` procesa únicamente los combatientes que aún no confirmaron el intervalo. Si el proceso cae tras completar la fase pero antes de limpiar el journal, la recuperación vuelve a ejecutar una pasada idempotente y cierra el tick.
+- Si el proceso cae durante la fase `ImpactPending`, el guardado conserva el estado anterior al tick y los IDs/huellas del lote. El host debe volver a suministrar la misma lista ordenada de solicitudes; el runtime valida tick, duración, cantidad y huellas antes de reintentar. El payload completo de cada solicitud todavía no se reconstruye autónomamente desde el journal.
+- El runtime restaura acciones activas/pendientes, sus IDs y progreso, los dos snapshots espaciales, el ledger de impactos y el rearme de contactos. Si el checkpoint de scheduler/espacio quedó un tick detrás de un commit temporal, reproduce el avance desde el último snapshot duradero.
+- Los assets de movimiento no se copian al save: se recargan desde contenido externo y se valida su ID, versión y hash. Una discrepancia falla de forma explícita.
+- Las partidas heredadas sin checkpoint de runtime comienzan con scheduler y estado espacial inactivos/vacíos; no se inventan acciones ni posiciones.
+- El checkpoint es monotónico y la frecuencia queda ligada al documento de guardado. SQLite utiliza transacciones y compare-and-swap por revisión de slot; una instancia obsoleta recibe conflicto explícito y no sobrescribe silenciosamente el estado más reciente.
 
 ## 3. Registro autoritativo de combatientes
 
@@ -41,9 +46,9 @@ Hay dos rutas relevantes:
 
 El runtime avanza scheduler y reloj lógico. La ruta programada no determina por sí sola si hubo contacto geométrico: el candidato debe proceder de la ruta de contacto correspondiente o de un llamador que ya validó el contacto.
 
-El orden temporal conserva el checkpoint lógico antes de la resolución de impactos y la pasada de recuperación/descarga después del procesamiento correcto del lote. El llamador mantiene el orden determinista del lote y aporta los datos autoritativos de atributos, defensa, ofensiva y equipo.
+El tick se journaliza antes de avanzar. Tras confirmar el lote de impactos, el host guarda el snapshot espacial/scheduler y marca `TemporalPending` antes de procesar recuperación y descarga. El siguiente tick queda bloqueado hasta cerrar ese journal. El orden de impactos es el orden explícito de la lista suministrada; el journal conserva y valida sus huellas.
 
-RetryTemporalPhase reintenta exclusivamente la fase temporal; no vuelve a resolver impactos ya comprometidos.
+`RetryTemporalPhase` reintenta exclusivamente la fase temporal cuando el journal ya alcanzó `TemporalPending`. Si el journal sigue en `ImpactPending`, el host debe reenviar exactamente las mismas solicitudes ordenadas para reanudar el lote.
 
 ## 5. Atomicidad de impactos y outbox
 
@@ -57,8 +62,9 @@ La atomicidad es por impacto, no por lote completo. Si un impacto posterior fall
 
 - SQLite mantiene múltiples slots, transacciones, WAL, foreign keys, busy timeout y compare-and-swap por revisión.
 - El payload del slot conserva el documento de guardado versionado; no se han dividido los dominios en tablas autoritativas independientes.
-- El estado espacial runtime todavía no está incluido en el contrato de guardado.
-- El guardado no incluye aún todos los dominios de personaje ni el estado completo del mundo.
+- El checkpoint cubre scheduler, acciones, snapshots espaciales y trackers de contacto del runtime de combate; no constituye todavía un guardado integral del mundo ni de todos sus dominios.
+- El journal conserva IDs y huellas de solicitudes, pero no serializa todavía el payload completo necesario para reconstruir una solicitud sin que el host la vuelva a suministrar.
+- Los mapas corporales y otros contenidos authored se vuelven a adjuntar desde el contenido autoritativo; no se duplican dentro del save.
 - No se implementan listado, copia, eliminación de slots, cloud sync ni resolución de conflictos entre dispositivos.
 - La sincronización entre instancias se limita a detección de escrituras obsoletas por revisión; no existe merge automático de estado autoritativo.
 - Los sinks headless son adaptadores de observación, no un Event Bus de producción.

@@ -21,6 +21,22 @@ public sealed record CombatSimulationStepResult<TImpactBatch>(
 public sealed class CombatSimulationStepCoordinator
 {
     private readonly CombatTemporalCoordinator _temporalCoordinator;
+    private SimulationInstant? _pendingTemporalInstant;
+    private object? _pendingImpactBatch;
+    private Type? _pendingImpactBatchType;
+
+    /// <summary>True while this process still owes temporal work for a committed impact phase.</summary>
+    public bool HasPendingTemporalPhase => _pendingTemporalInstant.HasValue;
+
+    /// <summary>Restores an unfinished temporal phase detected from durable combatant timestamps.</summary>
+    public void RestorePendingTemporalPhase(SimulationInstant instant)
+    {
+        if (_pendingTemporalInstant.HasValue)
+            throw new InvalidOperationException("A temporal phase is already pending.");
+        _pendingTemporalInstant = instant;
+        _pendingImpactBatch = null;
+        _pendingImpactBatchType = null;
+    }
 
     public CombatSimulationStepCoordinator(CombatTemporalCoordinator temporalCoordinator)
     {
@@ -38,15 +54,57 @@ public sealed class CombatSimulationStepCoordinator
     /// construction; the temporal store provides per-combatant revision checks.
     /// </summary>
     public Result<CombatSimulationStepResult<TImpactBatch>> ProcessCurrentInstant<TImpactBatch>(
-        Func<Result<TImpactBatch>> resolveCompleteImpactBatch)
+        Func<Result<TImpactBatch>> resolveCompleteImpactBatch,
+        Action<TImpactBatch>? afterImpactBatchCommitted = null)
     {
         ArgumentNullException.ThrowIfNull(resolveCompleteImpactBatch);
+
+        var now = _temporalCoordinator.CurrentInstant;
+        if (_pendingTemporalInstant is { } pendingInstant)
+        {
+            if (pendingInstant != now)
+            {
+                return Result<CombatSimulationStepResult<TImpactBatch>>.Failure(
+                    new GameError(
+                        "combat.step.pending_temporal_phase",
+                        "The previous logical instant still has uncommitted temporal work; retry that phase before processing another instant."));
+            }
+
+            if (_pendingImpactBatchType is null)
+            {
+                return Result<CombatSimulationStepResult<TImpactBatch>>.Failure(
+                    new GameError("combat.step.restored_temporal_phase", "A recovered temporal phase must be retried before another impact batch is submitted."));
+            }
+
+            if (_pendingImpactBatchType != typeof(TImpactBatch))
+            {
+                return Result<CombatSimulationStepResult<TImpactBatch>>.Failure(
+                    new GameError(
+                        "combat.step.pending_batch_type_mismatch",
+                        "A pending logical instant must be resumed using the same impact batch result type."));
+            }
+
+            var completedImpactBatch = (TImpactBatch)_pendingImpactBatch!;
+            var retry = ProcessTemporalPhaseAndUpdatePendingState();
+            if (retry.IsFailure)
+                return Result<CombatSimulationStepResult<TImpactBatch>>.Failure(retry.Error!);
+
+            return Result<CombatSimulationStepResult<TImpactBatch>>.Success(
+                new CombatSimulationStepResult<TImpactBatch>(
+                    completedImpactBatch,
+                    retry.Value));
+        }
 
         var impactBatch = resolveCompleteImpactBatch();
         if (impactBatch.IsFailure)
             return Result<CombatSimulationStepResult<TImpactBatch>>.Failure(impactBatch.Error!);
 
-        var temporal = _temporalCoordinator.ProcessElapsedTime();
+        _pendingTemporalInstant = now;
+        _pendingImpactBatch = impactBatch.Value;
+        _pendingImpactBatchType = typeof(TImpactBatch);
+        afterImpactBatchCommitted?.Invoke(impactBatch.Value);
+
+        var temporal = ProcessTemporalPhaseAndUpdatePendingState();
         if (temporal.IsFailure)
             return Result<CombatSimulationStepResult<TImpactBatch>>.Failure(temporal.Error!);
 
@@ -55,9 +113,29 @@ public sealed class CombatSimulationStepCoordinator
     }
 
     /// <summary>
-    /// Retries only the temporal phase after a successful impact batch reported
-    /// revision conflicts. This method never replays or republishes impacts.
+    /// Retries only the temporal phase after the impact batch has succeeded.
+    /// The coordinator retains the completed batch identity and never invokes
+    /// the impact callback again for the same logical instant.
     /// </summary>
     public Result<CombatTemporalProcessingSummary> RetryTemporalPhase() =>
-        _temporalCoordinator.ProcessElapsedTime();
+        ProcessTemporalPhaseAndUpdatePendingState();
+
+    private Result<CombatTemporalProcessingSummary> ProcessTemporalPhaseAndUpdatePendingState()
+    {
+        var temporal = _temporalCoordinator.ProcessElapsedTime();
+        if (temporal.IsFailure)
+            return temporal;
+
+        if (temporal.Value.RevisionConflicts.Count == 0)
+            ClearPendingTemporalPhase();
+
+        return temporal;
+    }
+
+    private void ClearPendingTemporalPhase()
+    {
+        _pendingTemporalInstant = null;
+        _pendingImpactBatch = null;
+        _pendingImpactBatchType = null;
+    }
 }
