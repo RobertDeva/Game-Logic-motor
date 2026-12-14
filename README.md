@@ -29,7 +29,7 @@ Estos avances no equivalen todavía a un combate completo de principio a fin ni 
 
 Siguen pendientes, entre otros aspectos, locomoción libre, esquiva/salto espaciales completos, política de mezcla de root motion, integración geométrica amplia para todas las rutas de impacto, binds persistentes y sus continuaciones, contraataques contextuales, efectos de estado, repertorios marciales completos conectados a progresión, guardado espacial, Event Bus de producción y simulación integral del mundo.
 
-La PR #78 propone limitar a 256 resultados el historial diagnóstico del sink headless y liberar IDs de deduplicación tras ACK durable. Permanece abierta; esta mejora no forma parte del baseline de main hasta completar CI, revisión e integración.
+La PR #78 propone limitar a 256 resultados el historial diagnóstico del sink headless y liberar IDs de deduplicación tras ACK durable. La ejecución completa de CI #720 terminó correctamente; la PR permanece abierta y aún no está integrada. Esta mejora no forma parte del baseline de main hasta su merge.
 
 Consulta:
 - [Arquitectura](docs/architecture.md) para capas, responsabilidades y límites.
