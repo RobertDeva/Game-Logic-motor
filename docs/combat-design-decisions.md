@@ -797,6 +797,16 @@ El espacio de cola contiene únicamente el siguiente ataque pendiente, no el ata
 
 Así, el sistema permite un ataque activo y un ataque pendiente como máximo. No permite dos ataques pendientes ni una cadena FIFO de ataques.
 
+### Aclaración COMBAT-010-B — Cancelación del ataque activo
+
+Cuando una acción autorizada cancela el ataque que está ejecutándose, también se descarta el ataque almacenado como pendiente. La secuencia queda completamente vacía:
+
+- El ataque activo se cancela.
+- El ataque pendiente, si existe, se elimina y no se ejecuta después.
+- El espacio de ataque queda libre para recibir nuevos comandos.
+
+La acción que cancela el ataque debe estar autorizada por las reglas de cancelación y compromiso de COMBAT-005 y por las restricciones contextuales aplicables. Esta aclaración define qué ocurre con la secuencia de ataques una vez que la cancelación es válida; no concede capacidad de cancelación a acciones que no la tengan.
+
 ### Cuestiones expresamente pendientes
 
 - La interacción exacta entre el descarte por desplazamiento y la posibilidad de atacar después de que caminar/correr/saltar/gancho ya haya comenzado.
