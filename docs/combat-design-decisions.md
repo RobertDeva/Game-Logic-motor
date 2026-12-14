@@ -760,3 +760,38 @@ COMBAT-009 define la capa compartida de entrada y orquestación; no sustituye ni
 Si la redacción resumida de COMBAT-009 o del documento de runtime difiere de esos detalles, prevalecen las reglas específicas de COMBAT-002, COMBAT-003 y COMBAT-004. Ninguna modalidad puede sustituirse silenciosamente por otra. Los ataques declaran sus compatibilidades concretas; las referencias por familia no sustituyen los datos de cada movimiento individual.
 
 La disciplina aporta los perfiles cinemáticos/movimientos y animaciones, no una lógica defensiva distinta. El dominio lógico es autoritativo y no depende del motor gráfico. COMBAT-005 conserva la autoridad sobre cancelaciones, compromiso, concurrencia y ventanas de respuesta; COMBAT-006 conserva la fórmula del empuje por bloqueo normal durante el salto. El runtime compartido debe integrar ambas decisiones sin redefinirlas. La especificación no implica que el runtime esté implementado.
+
+
+---
+
+## Decisión COMBAT-010 — Política de comandos y acciones libres
+
+**Estado:** Aprobada; especificación funcional en `docs/combat-free-action-command-policy-v1.md`. Integración con el scheduler pendiente.  
+**Fecha:** 2026-12-14
+
+### Reglas aprobadas
+
+1. **Única cola de entrada:** solo los ataques fuertes y débiles se almacenan en cola. La capacidad es de un ataque pendiente como máximo.
+2. **Descarte del ataque pendiente:** se descarta cuando se ejecuta una acción defensiva o un desplazamiento distinto de caminar.
+3. **Último comando:** las demás acciones no se acumulan en FIFO; se conserva únicamente el comando más reciente. Las interacciones no combativas siguen esta misma regla.
+4. **Caminar:** es un comando direccional continuo e independiente. Permanece activo mientras se mantenga la entrada; direcciones opuestas simultáneas sobre un mismo eje se neutralizan.
+5. **Sprint y salto:** son comandos adicionales acoplables al movimiento.
+6. **Habilidades especiales:** tienen precedencia sobre los ataques y no pueden cancelarse una vez iniciadas.
+7. **Compatibilidad temporal de ataques y desplazamiento:** se permite atacar mientras se camina, corre, salta o se utiliza el gancho, siempre que el movimiento correspondiente haya comenzado antes de iniciar el ataque.
+8. **Desplazamientos contextuales:** se mantienen las restricciones aprobadas para escalada, sprint lateral/vertical por paredes, gancho, balanceo y estado aéreo, detalladas en la especificación vinculada.
+
+### Autoridad y separación
+
+COMBAT-010 regula la selección y conservación de comandos de entrada. No sustituye el ciclo temporal, las ventanas de cancelación, el compromiso ni la compatibilidad de acciones definidos en COMBAT-005, ni las decisiones defensivas COMBAT-002 a COMBAT-004 y COMBAT-009.
+
+La cola FIFO genérica descrita en la primera versión del scheduler no es la política aprobada para comandos libres del jugador. Debe alinearse la ruta de entrada para que no acumule acciones no combativas y para que los ataques tengan un único espacio pendiente. Los mecanismos internos de planificación del scheduler solo podrán conservarse cuando no contradigan esta política de entrada.
+
+### Cuestiones expresamente pendientes
+
+- Qué ocurre si llega un segundo ataque cuando ya hay uno pendiente.
+- La interacción exacta entre el descarte por desplazamiento y la posibilidad de atacar después de que caminar/correr/saltar/gancho ya haya comenzado.
+- Qué ocurre con un ataque pendiente cuando se inicia una habilidad especial.
+- La representación técnica del último comando (un selector global o canales internos), siempre que el resultado observable conserve la regla de un único comando más reciente.
+- Parámetros y condiciones espaciales concretas que todavía no se hayan definido para los desplazamientos especiales.
+
+Estas cuestiones no deben resolverse mediante supuestos de implementación.
