@@ -6,11 +6,17 @@ using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Resources;
 using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Infrastructure.Persistence;
+using Xunit.Abstractions;
 
 namespace MythicalExodus.Domain.Tests.Combat;
 
 public sealed class CombatImpactOutboxDispatcherTests
 {
+    private readonly ITestOutputHelper _output;
+
+    public CombatImpactOutboxDispatcherTests(ITestOutputHelper output) =>
+        _output = output;
+
     [Fact]
     public void Failed_delivery_remains_pending_and_retry_does_not_reapply_state_or_duplicate_idempotent_event()
     {
@@ -202,6 +208,44 @@ public sealed class CombatImpactOutboxDispatcherTests
             Array.Empty<CombatantImpactStateMutation>(),
             resolution));
         Assert.Empty(store.GetPendingImpactOutbox());
+    }
+
+    [Fact]
+    public void Acknowledged_outbox_releases_pending_entries_and_reports_retained_ledger_memory()
+    {
+        const int impactCount = 10_000;
+        var state = CreateState();
+        var resolution = CreateResolution(state.Resources);
+
+        ForceFullCollection();
+        var baselineBytes = GC.GetTotalMemory(forceFullCollection: true);
+        var store = new InMemoryCombatTemporalStateStore();
+
+        for (var index = 0; index < impactCount; index++)
+        {
+            var impactId = Guid.NewGuid();
+            Assert.True(store.CommitImpactBatch(
+                impactId,
+                Array.Empty<CombatantImpactStateMutation>(),
+                resolution));
+            Assert.True(store.MarkImpactOutboxDelivered(impactId));
+        }
+
+        ForceFullCollection();
+        var retainedBytes = GC.GetTotalMemory(forceFullCollection: true) - baselineBytes;
+        GC.KeepAlive(store);
+
+        Assert.Empty(store.GetPendingImpactOutbox());
+        _output.WriteLine(
+            $"After {impactCount:N0} acknowledged impacts, retained managed memory " +
+            $"for the in-memory store and committed-ID ledger was approximately {retainedBytes:N0} bytes.");
+    }
+
+    private static void ForceFullCollection()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
     }
 
     private static CombatTemporalState CreateState()
