@@ -1,0 +1,59 @@
+# Fase 1 — campaña de ciclo de vida y memoria
+
+**Estado:** en curso.  
+**Rama de trabajo:** `phase-1/lifecycle-memory-stress`  
+**Objetivo:** verificar que el procesamiento y la publicación de impactos conservan la entrega, la idempotencia y la liberación de datos transitorios bajo cargas repetidas y fallos recuperables.
+
+Esta fase no modifica las reglas de combate ni cambia la semántica del outbox. Añade validación alrededor de los contratos existentes.
+
+## Alcance
+
+1. Procesar lotes de miles de entradas del outbox.
+2. Simular un fallo después de que el consumidor acepte un evento, pero antes de que el dispatcher confirme durablemente la entrada.
+3. Reintentar desde el primer elemento pendiente sin volver a aplicar el estado ya comprometido.
+4. Verificar orden, ausencia de pérdida, ausencia de duplicación y ACK únicamente después de retirar durablemente la entrada.
+5. Validar por separado la retención diagnóstica acotada del sink headless y la liberación de identificadores en vuelo.
+6. Medir memoria retenida y asignaciones en ciclos sostenidos; los tiempos de benchmark no son assertions de corrección.
+
+## Cobertura incorporada en esta entrega
+
+### Lote de 2.000 eventos con fallo intermedio
+
+`CombatImpactOutboxDispatcherTests.Large_outbox_batch_retries_after_mid_stream_failure_without_losing_or_duplicating_events`:
+
+- Prepara 2.000 entradas con identificadores únicos en el almacén de referencia en memoria.
+- El consumidor acepta el evento 513 y simula un fallo antes de que el dispatcher pueda confirmar su entrega.
+- Comprueba que las primeras 512 entradas quedaron confirmadas y que las 1.488 restantes siguen pendientes.
+- Reintenta el dispatcher y verifica que todas las entradas se confirman en el orden original.
+- Verifica que el evento 513 se vuelve a intentar, pero no se acepta dos veces.
+- Comprueba que cada identificador recibe exactamente un ACK y que un despacho adicional no produce entregas.
+
+La prueba usa mutaciones vacías deliberadamente: aísla el ciclo de vida de publicación/ACK del outbox y no pretende demostrar el rendimiento de las transacciones de combate con mutaciones de personajes. La prueba existente de fallo de entrega sigue cubriendo que la revisión del estado del combatiente no vuelve a incrementarse durante el reintento.
+
+## Contratos de aceptación de la fase
+
+- Ningún impacto comprometido desaparece antes de completar la entrega requerida.
+- Una entrega repetida del mismo `ImpactId` no duplica efectos en un consumidor idempotente.
+- El ACK se ejecuta solo después de que el almacén confirme la retirada durable de la entrada.
+- Un fallo intermedio deja pendientes únicamente la entrada fallida y el sufijo aún no procesado.
+- Reintentar no vuelve a aplicar la mutación de estado del impacto.
+- El historial diagnóstico del sink permanece limitado a su capacidad documentada de 256 resultados.
+- Los identificadores de deduplicación transitorios se liberan después del ACK durable.
+- La memoria retenida no crece proporcionalmente al número total de eventos ya confirmados, salvo los registros durables cuya retención sea parte explícita del contrato.
+- Los resultados de benchmark se informan aparte; no se usan umbrales de tiempo ruidosos de CI como assertions funcionales.
+
+## Trabajo pendiente para cerrar la fase
+
+1. Ejecutar la nueva prueba y toda la solución en CI.
+2. Añadir una campaña equivalente sobre SQLite, incluyendo reinicio entre fallo y reintento.
+3. Probar de forma explícita el límite de 256 resultados del sink headless y el ciclo de vida de los IDs pendientes de ACK.
+4. Añadir una ejecución sostenida de varios ciclos de miles de impactos y registrar memoria administrada antes/después de GC, asignaciones y tamaño del outbox pendiente.
+5. Revisar el almacén de producción para distinguir crecimiento durable intencional (ledger de idempotencia) de retención transitoria accidental.
+6. Publicar resultados reproducibles y actualizar la matriz de validación.
+
+## Límites
+
+- La prueba con almacén en memoria no sustituye las pruebas de durabilidad de SQLite.
+- La retención de identificadores comprometidos por el almacén durable puede ser necesaria para idempotencia; no debe eliminarse para reducir memoria sin un contrato de expiración seguro.
+- El sink headless no es un Event Bus de producción.
+- Esta entrega no cierra la Fase 1: solo incorpora el primer escenario de estrés con fallo y reintento.
