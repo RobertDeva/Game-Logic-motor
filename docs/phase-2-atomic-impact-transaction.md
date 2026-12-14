@@ -33,3 +33,7 @@ La entrega externa sigue siendo al menos una vez: el consumidor de eventos debe 
 - No se cambia la semántica de entrega idempotente de la Fase 1.
 - Estas pruebas verifican el contrato de atomicidad de los almacenes y su persistencia. No sustituyen la futura validación integral del host, scheduler, ni todos los perfiles de jugador, enemigos, élites, jefes y colosos.
 - La compactación del ledger y el coste de persistencia completa permanecen como seguimiento separado.
+
+## Validación automatizada
+
+La ejecución de CI de esta etapa debe correr contra el HEAD de esta rama y comprobar build, pruebas y benchmark del repositorio completo antes de declarar la fase validada.
