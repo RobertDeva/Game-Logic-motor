@@ -826,6 +826,12 @@ Se confirma la distinción entre un ataque pendiente antes del movimiento y un n
 
 Por tanto, la compatibilidad permite emitir un nuevo comando de ataque durante el movimiento; no constituye una excepción al descarte de ataques pendientes al comenzar el desplazamiento. Las restricciones particulares de otros estados de movimiento siguen vigentes.
 
+### Aclaración COMBAT-010-E — La habilidad especial vacía la cola de ataques
+
+Cuando una habilidad especial comienza a ejecutarse, se descarta el ataque pendiente y se vacía la cola de ataques. El ataque no queda reservado para ejecutarse después de la habilidad.
+
+La habilidad especial conserva su precedencia sobre los ataques y, una vez iniciada, no puede cancelarse. Esta aclaración define el tratamiento de la cola al comenzar la habilidad; no autoriza a cancelar otras acciones activas.
+
 ### Cuestiones expresamente pendientes
 
 - Qué ocurre con un ataque pendiente cuando se inicia una habilidad especial, más allá de que la habilidad especial tiene precedencia sobre los ataques.
