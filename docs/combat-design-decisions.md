@@ -807,6 +807,14 @@ Cuando una acción autorizada cancela el ataque que está ejecutándose, tambié
 
 La acción que cancela el ataque debe estar autorizada por las reglas de cancelación y compromiso de COMBAT-005 y por las restricciones contextuales aplicables. Esta aclaración define qué ocurre con la secuencia de ataques una vez que la cancelación es válida; no concede capacidad de cancelación a acciones que no la tengan.
 
+### Aclaración COMBAT-010-C — Acciones no cancelables una vez iniciadas
+
+Una vez que una acción distinta de un ataque comienza a ejecutarse, no puede cancelarse ni sustituirse por otro comando. Los comandos posteriores no interrumpen esa acción; el sistema deberá esperar a que termine para admitir otra acción.
+
+La regla comprende las acciones defensivas, los desplazamientos discretos, las habilidades especiales y las interacciones no combativas. Caminar continúa siendo un comando direccional continuo e independiente.
+
+Los ataques son la excepción: pueden ser cancelados por otra acción cuando la transición esté permitida por las reglas aplicables. Al cancelar el ataque activo, también se descarta el ataque pendiente, de acuerdo con COMBAT-010-B. Esta aclaración no concede a cualquier acción la capacidad de cancelar un ataque; la transición debe estar autorizada por las reglas de combate correspondientes.
+
 ### Cuestiones expresamente pendientes
 
 - La interacción exacta entre el descarte por desplazamiento y la posibilidad de atacar después de que caminar/correr/saltar/gancho ya haya comenzado.
