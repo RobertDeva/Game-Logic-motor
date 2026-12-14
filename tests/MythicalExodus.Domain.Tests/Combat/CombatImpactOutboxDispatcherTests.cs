@@ -152,6 +152,14 @@ public sealed class CombatImpactOutboxDispatcherTests
 
             var finalStore = new SqliteCombatTemporalStateStore(databasePath, "phase-1");
             Assert.Empty(finalStore.GetPendingImpactOutbox());
+
+            // The committed-ID ledger must survive restart as well: replaying a
+            // fully acknowledged impact cannot recreate an outbox entry.
+            Assert.True(finalStore.CommitImpactBatch(
+                impactIds[0],
+                Array.Empty<CombatantImpactStateMutation>(),
+                resolution));
+            Assert.Empty(finalStore.GetPendingImpactOutbox());
         }
         finally
         {
