@@ -31,6 +31,7 @@ Se usan mutaciones vacías para aislar el ciclo de publicación/ACK. La prueba p
 - Abre otra instancia del almacén sobre el mismo archivo y verifica la recuperación del sufijo.
 - Reanuda con un consumidor idempotente cuyo registro de aceptación representa el estado durable externo que sobrevive al reinicio.
 - Confirma las 128 entradas sin pérdida ni duplicación y vuelve a abrir SQLite para comprobar que el outbox está vacío.
+- Después del reinicio, vuelve a comprometer un ID ya confirmado y verifica que el ledger durable lo reconoce y no recrea una entrada pendiente.
 
 La prueba cubre la recuperación del outbox; no cubre escritores concurrentes en procesos distintos ni un Event Bus de producción.
 
