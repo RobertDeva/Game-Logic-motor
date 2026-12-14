@@ -1,7 +1,8 @@
 # Fase 1 — campaña de ciclo de vida y memoria
 
-**Estado:** en curso. CI de la revisión anterior completó restore, build, tests, BenchmarkDotNet y publicación de informes; la campaña nueva de 10.000 ciclos aún debe pasar por CI.  
-**Rama de trabajo:** `phase-1/lifecycle-memory-stress`  
+**Estado:** validación final pendiente de CI y revisión de resultados de benchmark.  \
+**Rama de trabajo:** `phase-1/lifecycle-memory-stress`  \
+**PR:** #81 (draft, abierto; no fusionado).  \
 **Objetivo:** verificar que el procesamiento y la publicación de impactos conservan la entrega, la idempotencia y la liberación de datos transitorios bajo cargas repetidas y fallos recuperables.
 
 Esta fase no modifica las reglas de combate ni cambia la semántica del outbox. Añade validación alrededor de los contratos existentes.
@@ -16,7 +17,7 @@ Esta fase no modifica las reglas de combate ni cambia la semántica del outbox. 
 6. Medir memoria retenida y asignaciones en ciclos sostenidos; los tiempos de benchmark no son assertions de corrección.
 7. Distinguir la cola transitoria del outbox del ledger de IDs comprometidos, cuya retención respalda la idempotencia.
 
-## Cobertura incorporada en esta entrega
+## Cobertura incorporada
 
 ### Lote de 2.000 eventos con fallo intermedio
 
@@ -53,9 +54,21 @@ Esta prueba valida la recuperación durable del outbox, no la sincronización de
 - Verifica al final que no queda ninguna entrada pendiente.
 - Reintenta dos IDs ya confirmados (el primero y el último) y comprueba que no se recrean entradas en el outbox.
 
-Esta prueba no pretende medir bytes retenidos ni el rendimiento de persistencia. Comprueba el límite funcional entre dos tipos de retención: las entradas pendientes deben desaparecer tras el ACK; los IDs comprometidos permanecen en el ledger de idempotencia para impedir que un impacto antiguo vuelva a aplicarse.
+Esta prueba no mide bytes retenidos ni el rendimiento de persistencia. Comprueba el límite funcional entre dos tipos de retención: las entradas pendientes deben desaparecer tras el ACK; los IDs comprometidos permanecen en el ledger de idempotencia para impedir que un impacto antiguo vuelva a aplicarse.
 
-## Contratos de aceptación de la fase
+## Benchmark de memoria
+
+`ImpactOutboxLifecycleBenchmarks` ejecuta lotes de 1.000 y 10.000 impactos:
+
+- `CommitAndAcknowledgeBatch` mide asignaciones y coste de la operación completa mediante BenchmarkDotNet `MemoryDiagnoser`.
+- `RetainedManagedBytesAfterAcknowledgement` fuerza una recolección completa antes y después del lote y estima la memoria administrada viva que retiene el almacén tras el ACK.
+- Ambos recorridos comprueban que el outbox termina vacío.
+- La memoria retenida incluye el ledger de IDs comprometidos, que se conserva intencionalmente durante la vida del almacén. La medición no debe interpretarse como memoria del outbox pendiente.
+- La medición de bytes retenidos es diagnóstica y dependiente del runtime; no se usa como umbral rígido de test.
+
+El ledger durable debe analizarse también en SQLite, por separado del almacén en memoria, antes de definir cualquier estrategia de compactación.
+
+## Contratos de aceptación
 
 - Ningún impacto comprometido desaparece antes de completar la entrega requerida.
 - Una entrega repetida del mismo `ImpactId` no duplica efectos en un consumidor idempotente.
@@ -68,18 +81,16 @@ Esta prueba no pretende medir bytes retenidos ni el rendimiento de persistencia.
 - La memoria retenida de estructuras transitorias no debe crecer proporcionalmente al número total de eventos ya confirmados.
 - Los resultados de benchmark se informan aparte; no se usan umbrales de tiempo ruidosos de CI como assertions funcionales.
 
-## Trabajo pendiente para cerrar la fase
+## Criterios pendientes antes de cerrar
 
-1. Repetir CI sobre el commit que incorpora la campaña sostenida de 10.000 ciclos.
-2. Probar explícitamente el límite de 256 resultados del sink headless y la retirada de cualquier estado temporal de entrega.
-3. Ejecutar `ImpactOutboxLifecycleBenchmarks` con lotes de 1.000 y 10.000 impactos. `MemoryDiagnoser` registrará bytes asignados y memoria por operación; el método devuelve el tamaño final del outbox (debe ser cero). El ledger de IDs se conserva durante la vida de cada almacén medido, por lo que los resultados incluyen el coste de esa retención intencional.
-4. Complementar el benchmark con una medición de memoria administrada retenida después de GC para separar memoria viva de asignaciones acumuladas.
-5. Medir por separado el coste de crecimiento del ledger durable de IDs comprometidos y definir si necesita checkpoint/compactación.
-6. Publicar resultados reproducibles y actualizar la matriz de validación.
+1. CI verde para el HEAD final de la rama, incluidos los benchmarks y la carga de artefactos.
+2. Inspección de los informes BenchmarkDotNet para 1.000 y 10.000 impactos.
+3. Prueba explícita del límite de 256 resultados del sink headless y de la retirada de cualquier estado temporal de entrega, si no está ya cubierta por una prueba existente.
+4. Análisis separado del crecimiento del ledger durable de IDs comprometidos en SQLite y decisión documentada sobre checkpoint/compactación. No se eliminarán IDs sin un contrato de expiración seguro.
 
 ## Límites
 
 - La prueba con almacén en memoria no sustituye las pruebas de durabilidad de SQLite.
 - La retención de identificadores comprometidos por el almacén durable puede ser necesaria para idempotencia; no debe eliminarse para reducir memoria sin un contrato de expiración seguro.
 - El sink headless no es un Event Bus de producción.
-- Esta entrega no cierra la Fase 1: incorpora estrés con fallo/reintento, recuperación SQLite y una primera prueba de ciclos sostenidos; todavía falta la medición de memoria y la validación del estado temporal de entrega.
+- Esta fase no altera fórmulas, atributos, recursos, postura, daño, animaciones ni reglas de combate de Mythical Exodus.
