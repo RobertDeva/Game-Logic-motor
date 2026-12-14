@@ -160,6 +160,42 @@ public sealed class CombatImpactOutboxDispatcherTests
         }
     }
 
+    [Fact]
+    public void Sustained_acknowledged_impact_cycles_clear_pending_outbox_and_preserve_idempotency()
+    {
+        var store = new InMemoryCombatTemporalStateStore();
+        var state = CreateState();
+        var resolution = CreateResolution(state.Resources);
+        const int impactCount = 10_000;
+        var impactIds = new Guid[impactCount];
+
+        for (var index = 0; index < impactCount; index++)
+        {
+            var impactId = Guid.NewGuid();
+            impactIds[index] = impactId;
+
+            Assert.True(store.CommitImpactBatch(
+                impactId,
+                Array.Empty<CombatantImpactStateMutation>(),
+                resolution));
+            Assert.True(store.MarkImpactOutboxDelivered(impactId));
+        }
+
+        Assert.Empty(store.GetPendingImpactOutbox());
+
+        // Confirmed IDs remain part of the idempotency ledger after their outbox
+        // entries have been removed. Replaying an old ID must not recreate an entry.
+        Assert.True(store.CommitImpactBatch(
+            impactIds[0],
+            Array.Empty<CombatantImpactStateMutation>(),
+            resolution));
+        Assert.True(store.CommitImpactBatch(
+            impactIds[^1],
+            Array.Empty<CombatantImpactStateMutation>(),
+            resolution));
+        Assert.Empty(store.GetPendingImpactOutbox());
+    }
+
     private static CombatTemporalState CreateState()
     {
         var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
