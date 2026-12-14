@@ -786,11 +786,21 @@ COMBAT-010 regula la selección y conservación de comandos de entrada. No susti
 
 La cola FIFO genérica descrita en la primera versión del scheduler no es la política aprobada para comandos libres del jugador. Debe alinearse la ruta de entrada para que no acumule acciones no combativas y para que los ataques tengan un único espacio pendiente. Los mecanismos internos de planificación del scheduler solo podrán conservarse cuando no contradigan esta política de entrada.
 
+### Aclaración COMBAT-010-A — Reemplazo del ataque pendiente
+
+El espacio de cola contiene únicamente el siguiente ataque pendiente, no el ataque que ya está ejecutándose.
+
+- Cuando el ataque pendiente comienza a ejecutarse, sale de la cola y libera el espacio.
+- Mientras ese ataque continúa ejecutándose, el siguiente comando de ataque puede ocupar el espacio liberado.
+- Si se introducen más comandos de ataque antes de que termine el ataque activo, cada nuevo comando reemplaza al ataque que estuviera pendiente. Se conserva siempre el último comando de ataque recibido.
+- El reemplazo del ataque pendiente no interrumpe ni modifica el ataque que ya está ejecutándose.
+
+Así, el sistema permite un ataque activo y un ataque pendiente como máximo. No permite dos ataques pendientes ni una cadena FIFO de ataques.
+
 ### Cuestiones expresamente pendientes
 
-- Qué ocurre si llega un segundo ataque cuando ya hay uno pendiente.
 - La interacción exacta entre el descarte por desplazamiento y la posibilidad de atacar después de que caminar/correr/saltar/gancho ya haya comenzado.
-- Qué ocurre con un ataque pendiente cuando se inicia una habilidad especial.
+- Qué ocurre con un ataque pendiente cuando se inicia una habilidad especial, más allá de que la habilidad especial tiene precedencia sobre los ataques.
 - La representación técnica del último comando (un selector global o canales internos), siempre que el resultado observable conserve la regla de un único comando más reciente.
 - Parámetros y condiciones espaciales concretas que todavía no se hayan definido para los desplazamientos especiales.
 
