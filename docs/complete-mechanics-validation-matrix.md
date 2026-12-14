@@ -1,101 +1,116 @@
-# Complete implemented-mechanics validation matrix
+# Complete mechanics validation matrix
 
-**Baseline commit:** `0035ad4645cf995c2922a00eb0faf8019399c268`  
-**Purpose:** define the complete validation surface for the mechanics that exist in code today. This document distinguishes isolated tests, runtime integration evidence, stress coverage, and designed-but-not-implemented mechanics.
+**Baseline commit:** `44d100a9840695ea510a236f3830679d1bd5e35e`  
+**Last reconciled:** 13 December 2026  
+**Purpose:** separate production implementation, focused tests, runtime integration evidence, stress evidence and designed-but-not-implemented mechanics. This matrix is a validation contract, not a claim that every proposed scenario has already been executed.
 
 ## Validation rules
 
-1. A mechanic is counted as implemented only when production code exists; a design document alone is not implementation evidence.
-2. A passing unit test proves its tested contract, not that the mechanic works in a complete encounter.
-3. Runtime integration tests must exercise the real orchestration path and assert resulting authoritative state.
-4. Stress tests must assert correctness and bounded lifecycle behavior, not merely complete without throwing.
-5. Presentation animation playback is outside this headless runtime. Authored motion tracks and logical weapon poses can be validated; visual playback cannot.
-6. Do not silently add gameplay rules to make a test pass. If a mechanic has no authoritative contract, record it as a gap.
+1. A mechanic is implemented only when production code exists; a design document or authored asset alone is not runtime implementation.
+2. A unit test proves only its tested contract.
+3. An integration test must use production coordinators/runtime and assert authoritative outcomes.
+4. Distinguish geometric contact from a caller-supplied/scheduled impact candidate.
+5. Distinguish logical weapon-pose tracks from rendered skeletal animation.
+6. Stress tests must assert correctness, determinism and bounded lifecycle behavior, not merely finish without throwing.
+7. Never weaken assertions or invent gameplay rules to make a scenario pass.
+8. A branch or open PR is not part of the baseline until merged.
 
-## Implemented mechanics and current test coverage
+## Implemented mechanics and evidence
 
-| Area | Production implementation | Existing focused tests | Integration evidence / status |
+| Area | Production implementation | Focused tests / evidence | Integration status and boundary |
 |---|---|---|---|
-| Character identity, classes and base attributes | `PlayerCharacter`, class defaults, attributes | `PlayerCharacterTests`, `CharacterAttributesTests` | Player instances participate in shared headless runtime tests. |
-| Actions, timelines and conditions | Action definitions, timelines, validation, conditions | `ActionDefinitionTests`, `CombatActionTimelineTests`, `CombatActionValidatorTests`, `ConditionSetTests` | Scheduler and runtime tests cover scheduled execution and invalid windows. |
-| Input interpretation and defensive intent | Input router and block-input interpreter | `CombatActionInputRouterTests`, `CombatBlockInputInterpreterTests` | Block intent is passed explicitly into scheduled weapon-impact resolution. |
-| Scheduler, commitment, queues and cancellation | Encounter action scheduler | `CombatEncounterActionSchedulerTests`, `CombatActionConcurrencyOrderTests` | Two-player integration validates committed block and queued counterattack. |
-| Offensive damage | Offensive damage calculator and impact resolution | `OffensiveDamageCalculatorTests`, `CombatCalculationModuleTests` | Runtime impact tests validate damage application. |
-| Defensive mitigation | Defensive damage calculator | `DefensiveDamageCalculatorTests` | Runtime impact tests cover the integrated resolution path. |
-| Vitality, posture, pressure and recovery | Resource state, posture pressure/recovery, vitality tracks | `CombatantResourceStateTests`, `PosturePressureAndRecoveryTests`, `DerivedPostureRecoveryCalculatorTests`, `VitalityTrackTests` | Two-player runtime test validates posture pressure and no vitality loss on held block. |
-| Vitality/posture resonance | Impact resonance and conversion | `ImpactResonanceCalculatorTests`, `CombatResourceImpactApplierTests` | Cross-system coverage should assert both tracks after multiple impact classes. |
-| Weapon/body geometry | Body maps, collision geometry and contact detector | `CombatBodyCollisionMapTests`, `CombatGeometryContactDetectorTests`, `CombatGeometryQueryTests`, `CombatContactKinematicsTests`, `CombatContactPointVelocityTests`, `CombatContactRearmTrackerTests` | `HeadlessSpatialRuntimeTests` routes real weapon contact into an impact. |
-| Weapon movement and pose tracks | Weapon movement profiles, pose tracks, adaptive sweep sampling | `CombatWeaponMovementProfileTests`, `CombatWeaponPoseTrackTests`, `AdaptiveWeaponSweepSamplingTests` | Authored longsword motion asset is validated; visual animation playback is not part of this headless runtime. |
-| Weapon-to-weapon contact and clash | Weapon collision profiles, contact detector, clash resolver | `CombatWeaponCollisionProfileTests`, `CombatWeaponToWeaponContactDetectorTests`, `CombatWeaponClashResolverTests` | `HeadlessSpatialRuntimeTests` exercises clash resolution using two active pose tracks. |
-| Weapon execution quality | Cut/execution quality validator | `CombatWeaponExecutionQualityValidatorTests` | Current runtime path coverage should be checked for quality effects on actual impact results. |
-| Impact batching, publication and consumers | Resolution coordinator, outbox and dispatcher | `CombatImpactResolutionCoordinatorTests`, `CombatImpactOutboxDispatcherTests` | Verify atomic multi-participant updates and consumer completion in a single scenario. |
-| Temporal processing and spatial simulation | Temporal coordinator, spatial simulation and simulation step | `CombatTemporalCoordinatorTests`, `CombatSpatialSimulationTests`, `CombatSimulationStepCoordinatorTests` | Spatial stress tests cover 100/1,000/5,000 combatants; benchmarks cover up to 10,000. |
-| Boss phase state | Boss phase state | `BossPhaseStateTests` | Unit coverage exists; complete multi-phase boss encounter orchestration remains a separate integration target. |
-| Muertebendita execution | Execution resolver | `MuertebenditaExecutionResolverTests` | Coordinator tests exist for Nemesis final execution; full encounter chain needs integration coverage. |
-| Player defeat and resurrection | Defeat coordinator and resurrection state | `PlayerDefeatCoordinatorTests`, `PlayerResurrectionStateTests`, `ResurrectionStateTests` | Verify defeat → available resurrection → restored combat state across persistence boundaries. |
-| Nemesis progression and world presence | Progression, world population/presence and final execution coordinators | `NemesisProgressionTests`, `NemesisWorldPopulationCoordinatorTests`, `NemesisWorldPresenceRegistryTests`, `NemesisFinalExecutionCoordinatorTests` | Repository tests cover JSON persistence; end-to-end combat-to-world-memory sequence is a gap to validate. |
-| Energy pools and player energy service | Energy state, resource pools and service | `PlayerEnergyStateTests`, `ResourcePoolTests`, `PlayerEnergyStateServiceTests` | Validate spending/restoration through the owning runtime/service path. |
-| Derived statistics and modifiers | Calculator, dependency graph and projection cache | `DerivedStatisticsCalculatorTests`, `DerivedStatisticsDependencyGraphTests`, `DerivedStatisticsProjectionCacheTests`, `StatModifierSetTests`, `StatModelTests` | Integration should verify a changed authoritative attribute/modifier reaches combat consumers. |
-| Progression cost | Progression cost calculator | `ProgressionCostCalculatorTests` | No claim of a complete player-level-up loop unless separately exercised. |
-| Soul wallet and economy persistence | Soul wallet and repository | `SoulWalletTests`, `JsonSoulWalletRepositoryTests` | Validate rewards/transactions together with save-slot persistence where applicable. |
-| Combatant content catalogs | JSON profile, weapon-art and weapon-motion catalogs | `JsonCombatantProfileCatalogTests`, `JsonWeaponArtCatalogTests`, `JsonWeaponMotionCatalogTests`, `LongswordMotionAssetTests` | Static content validation; not a complete skill-tree runtime. |
-| Character and temporal persistence | JSON legacy repositories and SQLite save stores | `JsonPlayerCharacterRepositoryTests`, `JsonCombatTemporalStateStoreTests`, `SqliteCombatTemporalStateStoreTests` | Runtime restart/resume test exists; multi-slot and migration contracts are covered by persistence tests. |
-| Data ownership and architecture boundaries | Ownership registry/guard and project boundaries | `DataOwnershipRegistryTests`, `CombatantRegistrationOwnershipTests`, `ArchitectureBoundaryTests` | Must remain green for every integration path. |
+| Character identity, classes and base attributes | PlayerCharacter, class defaults, attributes | PlayerCharacterTests, CharacterAttributesTests | Player instances participate in headless runtime tests. |
+| Derived statistics | 54 typed outputs, dependency graph, projection cache | DerivedStatisticsCalculatorTests, DerivedStatisticsDependencyGraphTests, DerivedStatisticsProjectionCacheTests | Runtime consumers still need broader end-to-end invalidation coverage. |
+| Actions, timelines and conditions | Definitions, timelines, validation and conditions | ActionDefinitionTests, CombatActionTimelineTests, CombatActionValidatorTests, ConditionSetTests | Scheduler/runtime covers scheduled execution and invalid windows. |
+| Input interpretation and defensive intent | CombatActionInputRouter, Block interpreter | CombatActionInputRouterTests, CombatBlockInputInterpreterTests | Normalized commands and Block intent connect to scheduled runtime path; no physical device bindings. |
+| Scheduler, commitment, queues and cancellation | Encounter action scheduler | CombatEncounterActionSchedulerTests, CombatActionConcurrencyOrderTests | PR #74 verifies committed Block and queued counterattack in a short exchange. |
+| Offensive and defensive resolution | Offensive/defensive calculators and central impact resolution | OffensiveDamageCalculatorTests, DefensiveDamageCalculatorTests, CombatCalculationModuleTests | Integrated impact paths apply damage/mitigation. |
+| Vitality, posture, pressure and recovery | Resource state, vitality tracks, posture pressure/recovery | CombatantResourceStateTests, PosturePressureAndRecoveryTests, DerivedPostureRecoveryCalculatorTests, VitalityTrackTests | PR #74 verifies held Block prevents Vitality loss and creates Posture pressure. |
+| Vitality/Posture resonance | Impact resonance, conversion and debt | ImpactResonanceCalculatorTests, CombatResourceImpactApplierTests | Broader mixed-impact encounter coverage remains useful. |
+| Weapon/body geometry | Body maps, contact geometry, swept queries and contact kinematics | CombatBodyCollisionMapTests, CombatGeometryContactDetectorTests, CombatGeometryQueryTests, CombatContactKinematicsTests, CombatContactPointVelocityTests, CombatContactRearmTrackerTests | PR #74 verifies a real geometric weapon-to-body first impact. Do not generalize to every scheduled impact path. |
+| Weapon sweep sampling | Adaptive sweep sampling with relative motion | AdaptiveWeaponSweepSamplingTests | Fast contacts are sub-sampled under a configured cap; exceeding the cap fails explicitly. |
+| Weapon movement and pose tracks | Movement profiles, pose tracks, weapon pose tracks | CombatWeaponMovementProfileTests, CombatWeaponPoseTrackTests, JsonWeaponMotionCatalogTests | Longsword asset contains 32 tracks and 1,354 exact keyframes at 60 Hz; not rendered animation. |
+| Weapon-to-weapon contact and clash | Collision profiles, contact detector, deterministic clash resolver | CombatWeaponCollisionProfileTests, CombatWeaponToWeaponContactDetectorTests, CombatWeaponClashResolverTests | PR #73 exercises two active pose tracks through the headless clash path. No actor impulse, Vitality/Posture damage, disarm or persistent bind. |
+| Weapon execution quality | Cut/execution quality validator | CombatWeaponExecutionQualityValidatorTests | Keep runtime-effect coverage distinct from validator unit coverage. |
+| Impact resolution, batching and outbox | Coordinator, outbox and dispatcher | CombatImpactResolutionCoordinatorTests, CombatImpactOutboxDispatcherTests | PR #77 processes 32 impacts as one ordered batch and verifies retry does not duplicate committed effects. |
+| Temporal and spatial simulation | Temporal coordinator, spatial simulation, simulation step | CombatTemporalCoordinatorTests, CombatSpatialSimulationTests, CombatSimulationStepCoordinatorTests | Existing stress tests cover spatial population scales up to 5,000; benchmark workflow measures up to 10,000. These are subsystem benchmarks, not full-world simulation. |
+| Boss phase state | Boss phase state and resource impact application | BossPhaseStateTests, CombatResourceImpactApplierTests | PR #77 drives authored phase transitions to defeat; not full boss encounter orchestration. |
+| Muertebendita execution | Execution resolver and coordinator | MuertebenditaExecutionResolverTests | PR #77 validates repeated execution chain on a resistant enemy. |
+| Player defeat and resurrection | Defeat coordinator and resurrection state | PlayerDefeatCoordinatorTests, PlayerResurrectionStateTests, ResurrectionStateTests | PR #77 validates defeat, voluntary resurrection and later defeat. |
+| Nemesis progression and presence | Progression, world presence and final execution coordinators | NemesisProgressionTests, NemesisWorldPopulationCoordinatorTests, NemesisWorldPresenceRegistryTests, NemesisFinalExecutionCoordinatorTests | PR #77 validates promotion/retirement relationships; full world encounter lifecycle remains open. |
+| Energy pools and service | Energy state, resource pools and player energy service | PlayerEnergyStateTests, ResourcePoolTests, PlayerEnergyStateServiceTests | Full connection from skill execution through energy spending is not yet demonstrated. |
+| Progression cost and wallet | Progression cost, Soul wallet and transaction services | ProgressionCostCalculatorTests, SoulWalletTests | Full level-up/reward loop still requires integrated coverage. |
+| Combatant/weapon content catalogs | JSON profile, weapon-art and weapon-motion catalogs | JsonCombatantProfileCatalogTests, JsonWeaponArtCatalogTests, JsonWeaponMotionCatalogTests, LongswordMotionAssetTests | Authored data validation does not prove full skill-tree runtime. |
+| Save persistence | SQLite save stores, slots, transactions, revision checks and legacy JSON import | SqliteCombatTemporalStateStoreTests and persistence test suite | PR #72 integrates SQLite save slots. Not a complete world save; spatial state remains outside current save contract. |
+| Architecture/data ownership | Ownership registry/guards and project boundaries | DataOwnershipRegistryTests, CombatantRegistrationOwnershipTests, ArchitectureBoundaryTests | Guards protect declared routes, not every mutation in the process. |
+| Headless event memory retention | Main currently retains diagnostic published impacts and published IDs | Existing sink/outbox tests | Bounded 256-result history and in-flight-only ID retention are proposed in open PR #78, not part of this baseline. |
 
-## Explicit exclusions: designed or authored, but not established as implemented gameplay mechanics
+## Integrated scenarios already demonstrated
 
-The following must not be reported as passed gameplay features merely because a design document or data asset exists:
+### PR #73 — weapon clash runtime
+Two active weapon pose tracks enter the headless spatial path and exercise weapon-to-weapon contact and clash resolution. This does not prove persistent binds, actor impulse or automatic counterattacks.
 
-- Full visual animation playback, rendering, rigging and animation blending.
-- Full player progression/level-up loop and all eight-stat growth/reassignment behavior unless an implementation test is added.
-- Full weapon-art skill-tree progression and all authored combat arts as executable runtime behavior.
-- Poison, bleed and freeze application/accumulation runtime unless production code and tests are added.
-- COMBAT-008 fall damage/permanent-death integration: documented, but prior audit identified it as not implemented.
-- Full boss encounter orchestration across all authored phases, bars, transition windows and Muertebendita.
-- Complete world simulation, reputation graph, event bus, territorial memory, quests and NPC dialogue reactions.
-- Complete Nemesis life cycle from defeat through promotion, return encounter and final execution, beyond the implemented coordinators.
-- Full campaign/world streaming, navigation, NPC decision-making and presentation systems.
+### PR #74 — two-player exchange
+The first attack uses a weapon pose track and geometric weapon-to-body contact. The defender maintains Block; the runtime resolves the defensive intent, preserves Vitality, applies Posture pressure and respects the committed Block duration. The counterattack queues until Block completes and then damages the first combatant through the scheduled-impact path. The counterattack is **not** claimed to have used a second geometric sweep. This is a short exchange, not a complete duel.
 
-## Required integrated validation campaign
+### PR #77 — integrated mechanics campaign
+Four scenarios validate:
+1. Authored boss phase transitions driven by Vitality depletion through defeat.
+2. Repeated Muertebendita executions against a resistant enemy and final Nemesis record retirement.
+3. Player defeat, voluntary resurrection and promotion of the same Nemesis record after a later defeat.
+4. Ordered processing/publication of 32 impacts and outbox retry without duplicate application.
 
-The following are the cross-system scenarios that should be added in dedicated test fixtures. Each scenario must use production coordinators/runtime, not hand-apply expected outcomes.
+These four scenarios do not complete the ten-scenario campaign proposed below.
 
-1. **Offense/defense exchange:** attack timeline → geometric contact → held block → perfect-block/deflect contract where implemented → posture pressure → release → queued response → counter-impact.
-2. **Weapon interaction:** simultaneous pose tracks → weapon clash → severity/outcome → verify no unsupported damage, impulse, bind or cancellation side effects.
-3. **Impact transaction:** multi-component damage → mitigation → vitality/posture consequences → outbox publication → consumers → verify no duplicate application.
-4. **Long encounter:** repeated scheduled actions and contacts → posture recovery → defeat condition → Muertebendita eligibility/execution where valid → defeat/resurrection path.
-5. **Boss state:** advance all implemented boss phase transitions with legal and illegal ordering; assert bar/phase state and transition invariants. Do not invent absent encounter orchestration.
-6. **Nemesis chain:** defeat memory/progression → world presence update → final execution coordinator; assert persisted state and restart behavior.
-7. **Energy/statistics:** attribute/modifier changes → derived-stat projection → energy state/service → combat calculation consumers; assert invalidation and authoritative ownership.
-8. **Progression/economy:** progression cost and wallet transaction boundaries; verify no duplicate reward or partial save.
-9. **Persistence recovery:** save multiple combatants and temporal state → close/reopen runtime → continue ticks/actions → compare against uninterrupted deterministic run.
-10. **Lifecycle/memory:** execute and complete many impacts, clashes and actions; verify transient requests, pose samples, contacts, outbox entries and snapshots are no longer retained after their consumers finish. Preserve only authoritative state and explicitly configured diagnostics.
+## Designed, authored or partially implemented — not complete gameplay claims
+
+- Full visual animation playback, rigging, rendering and animation blending.
+- Full player level-up loop, skill-tree progression and all combat arts as executable runtime behavior.
+- Full authored martial-arts repertoires beyond the validated longsword asset/runtime contracts.
+- Runtime application/accumulation/resistance for poison, bleed, freeze and other status effects unless separately implemented and tested.
+- Full dodge/jump spatial behavior, free locomotion and multi-layer root-motion blending.
+- Persistent bind lifecycle, disarms, actor impulses and other clash consequences not implemented by the resolver.
+- Full boss encounter orchestration, all boss behaviors and presentation transitions.
+- Full Nemesis life cycle integrated with actual world encounters and persistent world actors.
+- Complete world simulation, Event Bus production, reputation graph, territorial memory, quests and NPC dialogue reactions.
+- Full save/load of equipment, inventory, skills, effects, companions, quests, reputation, spatial state and world.
+- Cloud synchronization, distributed/multiprocess coordination and networked multiplayer.
+
+## Remaining integrated validation campaign
+
+1. **Long combat encounter:** repeated scheduled actions, geometric contacts, blocks, Posture recovery, defeat and resurrection.
+2. **Multi-weapon exchange:** simultaneous weapon contacts, deterministic ordering, clash outcomes and legal action transitions.
+3. **Martial-arts execution:** different authored repertoires, branch selection, valid transitions and contact/defense outcomes.
+4. **Complete boss encounter:** connect authored phase state to actual attacks, vulnerability windows, transitions and execution eligibility.
+5. **Combat-to-Nemesis world loop:** defeat memory, promotion, world presence, return encounter, final execution and persistence.
+6. **Energy/statistics/skills:** attribute changes, derived projection, skill eligibility, energy spending and impact outcomes.
+7. **Progression/economy:** level-up costs, Soul wallet, rewards and atomic save boundaries.
+8. **Persistence recovery:** restart from SQLite slots and compare deterministic continuation with uninterrupted simulation.
+9. **Lifecycle/memory:** complete large numbers of impacts, clashes and actions; verify transient data releases after its final consumer.
+10. **Long soak and determinism:** repeat identical seeded input streams over long tick runs and compare authoritative snapshots/event ordering.
 
 ## Stress dimensions
 
-Run each applicable integrated scenario at increasing deterministic loads:
-
-- Combatants: 2, 10, 100, 1,000, 5,000 and 10,000 where the subsystem supports population scaling.
-- Tick duration: short exchange, 10,000 ticks, and long soak runs (at least 1,000,000 ticks for bounded-cost temporal paths).
-- Contacts per tick: 1, 8, 32, 256 and 1,024; use larger pair batches only for pure geometry tests.
-- Action queues: 1, 10, 100 and 1,000 pending/active actions, subject to documented scheduler limits.
-- Persistence: repeated commits, restart/recovery, legacy JSON import, and concurrent readers/writers where supported.
-- Determinism: same seed and same input sequence must produce identical authoritative snapshots and event ordering.
+- Combatants: 2, 10, 100, 1,000, 5,000 and 10,000 where the subsystem supports scaling.
+- Tick duration: short exchanges, 10,000 ticks and at least 1,000,000 ticks for bounded-cost temporal paths.
+- Contacts per tick: 1, 8, 32, 256 and 1,024; larger batches only for isolated geometry tests where meaningful.
+- Action queues: 1, 10, 100 and 1,000 subject to scheduler limits.
+- Persistence: repeated SQLite commits, slot switching, restart/recovery and legacy JSON import.
+- Determinism: same initial state and command sequence must produce identical authoritative state and event ordering.
 
 ## Pass/fail criteria
 
-A scenario passes only if all applicable checks hold:
-
-- Correct authoritative state and expected event ordering.
-- No duplicate or lost impact application.
-- No cross-combatant ownership leakage.
+A scenario passes only when:
+- Authoritative state and event ordering match the expected contract.
+- No impact is duplicated or silently lost.
+- Ownership does not leak between combatants.
 - No action starts outside its authored window or bypasses scheduler commitment.
-- No temporal clock regression.
-- No stale transient data after its final consumer completes.
+- Logical time does not regress.
+- No unsupported clash consequence is applied.
 - Restarted state matches uninterrupted state where persistence is specified.
-- No unbounded growth in retained objects across repeated completed operations.
-- Benchmark results are recorded separately from correctness assertions; do not use noisy CI timing as a correctness threshold.
+- Transient data is not retained beyond its documented lifecycle.
+- Benchmarks are reported separately from correctness assertions; noisy CI timing is not a correctness threshold.
 
-## Current baseline and interpretation
+## Current interpretation
 
-The repository's existing suite and current performance workflow provide a strong collection of focused tests plus spatial/geometry/SQLite stress coverage. They do **not** yet constitute one end-to-end test of every mechanic in a complete encounter. The matrix above is the audit contract for closing that gap without overstating current implementation or coverage.
+The repository now has focused unit coverage, spatial/geometry integration, a real two-player short exchange, weapon-clash runtime integration, four cross-system campaign scenarios, SQLite persistence tests and performance benchmarks. This is meaningful integration progress, but it is not one complete end-to-end test of every mechanic in a full game encounter or world simulation.

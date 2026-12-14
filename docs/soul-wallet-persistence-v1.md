@@ -1,10 +1,10 @@
 # Persistencia de la wallet de Almas — v1.0
 
-**Estado:** agregado de dominio inmutable, repositorio y persistencia JSON compartida v8 implementados.
+**Estado:** agregado de dominio inmutable, repositorio, transacciones de progresión y persistencia del documento compartido mediante SQLite implementados.
 
 ## 1. Propiedad
 
-La wallet de Almas pertenece al jugador identificado por EntityId. SoulWallet es el propietario del saldo y de su revisión. El repositorio persiste snapshots y no decide recompensas, costes ni fuentes de ingreso.
+La wallet de Almas pertenece al jugador identificado por EntityId. SoulWallet es propietario del saldo y de su revisión. El repositorio persiste snapshots y no decide recompensas, costes ni fuentes de ingreso.
 
 ## 2. Modelo
 
@@ -12,14 +12,24 @@ SoulWallet conserva PlayerId, Balance y Revision. El saldo y la revisión son va
 
 ## 3. Persistencia
 
-JsonCombatTemporalStateStore implementa ISoulWalletRepository como parte del documento compartido. El esquema pasa de v7 a v8 e incorpora PlayerEnergyStates, conservando SoulWallets, ordenadas de forma determinista por PlayerId.
+El almacén compartido conserva wallets en el documento de guardado versionado. El backend durable de partidas es SQLite: un slot contiene el payload completo, incluyendo personajes, wallet, PlayerEnergyState y estado temporal de combate. Las mutaciones se confirman en transacciones SQLite con compare-and-swap por revisión de slot.
 
-Los esquemas históricos anteriores que no contenían wallets se aceptan mediante las migraciones existentes y restauran la colección correspondiente vacía cuando procede. La versión activa del documento compartido es v8; las escrituras posteriores conservan las colecciones y estados ya soportados por ese esquema.
+La importación de JSON heredado conserva el archivo original y solo crea el slot después de validar el documento. Los catálogos authored/static permanecen JSON y no forman parte del guardado.
 
-La wallet es inmutable; las consultas no exponen una referencia mutable interna. La escritura conserva la atomicidad de reemplazo del documento compartido.
+La wallet es inmutable; las consultas no exponen una referencia mutable interna.
 
-## 4. Límites deliberados
+## 4. Transacciones y límites
 
-Esta entrega no implementa fórmula o tabla de coste de nivel, recompensas por enemigos/jefes/comercio/servicios/exploración  Tampoco define borrado en cascada entre wallet, personaje y estado de combate.
+PurchaseAttributePoint coordina el débito con el incremento de atributos y el estado de combate en un commit durable; cuando PlayerEnergyState ya existe, su snapshot esperado también es obligatorio y se confirma con los demás participantes.
 
-No se modifica ninguna curva de progresión ni se inventa una tasa de ingresos. La transacción `PurchaseAttributePoint` ya coordina el débito con el incremento de atributos y el estado de combate en un único commit durable. El coste lo obtiene de `ProgressionCostCalculator`, cuya política aprobada aplica el 90 % del coste original por nivel.
+La wallet no define por sí sola una tabla completa de recompensas por enemigos, jefes, comercio, servicios o exploración. Tampoco define borrado en cascada entre wallet, personaje y estado de combate. No se modifican las curvas de progresión ni se inventan tasas de ingreso.
+
+La persistencia no equivale a guardado completo del personaje/mundo. Equipo, inventario, habilidades, efectos, compañeros, misiones, reputación, Nemesis y estado espacial siguen fuera del agregado actual.
+
+## 5. Concurrencia
+
+El compare-and-swap utiliza snapshots/revisiones de slot. Una instancia obsoleta recibe conflicto explícito y debe reabrir el slot; no se realiza merge automático de estado autoritativo. No es sincronización cloud ni resolución de conflictos entre dispositivos.
+
+## 6. Pruebas
+
+Las pruebas cubren round-trip, orden determinista, snapshots obsoletos, transacciones de progresión y migración JSON heredada a slots SQLite.
