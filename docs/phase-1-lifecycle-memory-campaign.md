@@ -30,6 +30,19 @@ Esta fase no modifica las reglas de combate ni cambia la semántica del outbox. 
 
 La prueba usa mutaciones vacías deliberadamente: aísla el ciclo de vida de publicación/ACK del outbox y no pretende demostrar el rendimiento de las transacciones de combate con mutaciones de personajes. La prueba existente de fallo de entrega sigue cubriendo que la revisión del estado del combatiente no vuelve a incrementarse durante el reintento.
 
+### Recuperación del outbox SQLite después de reinicio
+
+`CombatImpactOutboxDispatcherTests.Sqlite_outbox_survives_restart_and_resumes_after_acceptance_before_acknowledgement`:
+
+- Persiste 128 entradas en un slot SQLite.
+- Simula el fallo después de que el consumidor acepte la entrada 65 y antes de su ACK durable.
+- Confirma las primeras 64 entradas y deja 64 pendientes.
+- Abre una nueva instancia del almacén desde el mismo slot y verifica que el sufijo pendiente se reconstruye.
+- Reutiliza un consumidor idempotente que conserva su registro de aceptación, simulando un consumidor externo durable que sobrevive al reinicio del runtime.
+- Reanuda la entrega, confirma las 128 entradas exactamente una vez y vuelve a abrir SQLite para verificar que no queda outbox pendiente.
+
+Esta prueba valida la recuperación durable del outbox, no la sincronización de dos runtimes escribiendo simultáneamente ni la durabilidad de un Event Bus de producción.
+
 ## Contratos de aceptación de la fase
 
 - Ningún impacto comprometido desaparece antes de completar la entrega requerida.
