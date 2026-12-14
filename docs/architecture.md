@@ -1,7 +1,6 @@
 # Arquitectura de Mythical Exodus
 
-**Referencia auditada:** rama `main`, commit `44d100a9840695ea510a236f3830679d1bd5e35e` (13 de diciembre de 2026; posterior a PR #77).  
-**Cambio no integrado al baseline:** PR #78, `fix/bound-impact-event-memory-retention`, permanece abierta; sus cambios no se describen como capacidad de `main`.
+**Referencia auditada:** rama `main`, commit `0633c3e990209eefd3692a0ecfcebe92df2fedd0` (PR #79; 13 de diciembre de 2026, hora local). PR #78 ya está integrada en el baseline mediante el merge `7c8db946a9227c001a179a212f59422fb23feb69`.
 
 ## Objetivo arquitectónico
 
@@ -81,7 +80,7 @@ Estas pruebas no equivalen a un combate jugable completo ni a una simulación in
 - Event Bus de producción, reputación territorial, misiones, diálogo reactivo y simulación integral del mundo siguen pendientes.
 
 ### Ciclo de vida y memoria
-- En `main`, el sink headless conserva historial diagnóstico e IDs publicados en memoria. PR #78 propone historial limitado a 256 resultados y deduplicación solo de impactos no confirmados, liberando el ID tras el ACK durable. Hasta que esa PR se integre con CI verde, la retención acotada no debe declararse como capacidad de `main`.
+- El sink headless mantiene un historial diagnóstico limitado a los 256 resultados más recientes. La deduplicación se conserva para impactos aún no confirmados y el ID se libera tras el ACK durable de la outbox. El dispatcher detiene la entrega ante el primer error, permitiendo reintentar la entrada pendiente antes de posteriores. Esta política limita la memoria diagnóstica sin convertir el sink en un Event Bus de producción.
 
 ## Persistencia: contrato actual
 

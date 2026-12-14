@@ -1,6 +1,6 @@
 # Complete mechanics validation matrix
 
-**Baseline commit:** `44d100a9840695ea510a236f3830679d1bd5e35e`  
+**Baseline commit:** `0633c3e990209eefd3692a0ecfcebe92df2fedd0` (PR #78 y #79 integradas)  
 **Last reconciled:** 13 December 2026  
 **Purpose:** separate production implementation, focused tests, runtime integration evidence, stress evidence and designed-but-not-implemented mechanics. This matrix is a validation contract, not a claim that every proposed scenario has already been executed.
 
@@ -43,7 +43,7 @@
 | Combatant/weapon content catalogs | JSON profile, weapon-art and weapon-motion catalogs | JsonCombatantProfileCatalogTests, JsonWeaponArtCatalogTests, JsonWeaponMotionCatalogTests, LongswordMotionAssetTests | Authored data validation does not prove full skill-tree runtime. |
 | Save persistence | SQLite save stores, slots, transactions, revision checks and legacy JSON import | SqliteCombatTemporalStateStoreTests and persistence test suite | PR #72 integrates SQLite save slots. Not a complete world save; spatial state remains outside current save contract. |
 | Architecture/data ownership | Ownership registry/guards and project boundaries | DataOwnershipRegistryTests, CombatantRegistrationOwnershipTests, ArchitectureBoundaryTests | Guards protect declared routes, not every mutation in the process. |
-| Headless event memory retention | Main currently retains diagnostic published impacts and published IDs | Existing sink/outbox tests | Bounded 256-result history and in-flight-only ID retention are proposed in open PR #78, not part of this baseline. |
+| Headless event memory retention | Sink headless uses a 256-result diagnostic queue and tracks only unacknowledged impact IDs | Sink/outbox acknowledgement and bounded-retention tests; PR #78 | Integrated in main. IDs are released after durable ACK; this is not a production Event Bus. Stress/soak coverage at larger impact volumes remains a separate validation task. |
 
 ## Integrated scenarios already demonstrated
 

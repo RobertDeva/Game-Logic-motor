@@ -3,7 +3,7 @@
 **Proyecto:** Mythical Exodus  
 **Repositorio:** `RobertDeva/Game-Logic-motor`  
 **Rama revisada:** `main`  
-**Commit de referencia:** `44d100a9840695ea510a236f3830679d1bd5e35e` (posterior a PR #77)  
+**Commit de referencia:** `0633c3e990209eefd3692a0ecfcebe92df2fedd0` (posterior a PR #79; PR #78 y #79 integradas)  
 **Fecha de revisión:** 13 de diciembre de 2026  
 **Alcance:** revisión dirigida de documentación, arquitectura, persistencia, runtime headless, combate espacial/geométrico, tracks de espada larga, choques entre armas, integración de dos jugadores, campaña integrada y CI. No es una auditoría línea por línea de todo el repositorio.
 
@@ -13,7 +13,7 @@ El núcleo lógico ha avanzado desde scheduler y movimiento raíz hacia una prim
 
 La evidencia más importante es diferenciada: PR #73 valida integración runtime de choque arma-arma; PR #74 valida un intercambio corto de dos jugadores cuyo primer impacto usa contacto geométrico arma-cuerpo y cuyo contraataque posterior utiliza la ruta de impacto programado; PR #77 añade cuatro escenarios integrados para jefes, Muertebendita/Nemesis, derrota/resurrección y procesamiento ordenado de 32 impactos con outbox.
 
-La persistencia de partidas migró a SQLite con slots e importación de JSON legado mediante PR #72. El JSON sigue siendo válido para contenido authored/static. La retención acotada de memoria del sink headless no está integrada en este baseline: PR #78 continúa abierta y debe evaluarse separadamente.
+La persistencia de partidas utiliza SQLite con slots e importación de JSON legado mediante PR #72. El JSON sigue siendo válido para contenido authored/static. PR #78 integra retención diagnóstica acotada del sink headless: historial de 256 resultados y deduplicación de IDs limitada a impactos pendientes de ACK durable.
 
 **Dictamen:** el sistema de combate tiene una base funcional y varias integraciones reales, pero todavía no constituye un ciclo de combate completo de principio a fin ni cubre todos los comportamientos diseñados para Mythical Exodus.
 
@@ -44,7 +44,7 @@ La persistencia de partidas migró a SQLite con slots e importación de JSON leg
 | Procesamiento de impactos y outbox | Implementados; PR #77 valida lote ordenado de 32 impactos y ausencia de duplicación al reintentar outbox |
 | Persistencia de partidas | SQLite con slots, transacciones, control de revisión e importación JSON legado; no es guardado integral del mundo |
 | Contenido authored/static | Catálogos JSON, incluidos perfiles, artes y tracks de movimiento |
-| Retención acotada de historial del sink headless | **No integrada en main**; PR #78 abierta, su validación final y merge pendientes |
+| Retención acotada de historial del sink headless | **Integrada en main** mediante PR #78; historial de 256 resultados y liberación de IDs tras ACK durable |
 | Guardado espacial y del mundo completo | Pendientes |
 | Event Bus de producción | Pendiente; los sinks headless no lo sustituyen |
 | Encuentro integral de combate prolongado | Pendiente de validación |
@@ -81,13 +81,13 @@ Estos escenarios prueban integraciones concretas. No equivalen a los diez escena
 
 ## 5. Ciclo de vida y retención de memoria
 
-En el baseline `main`, el sink headless conserva un historial diagnóstico y un conjunto de IDs publicados cuya retención no está acotada por el cambio pendiente. PR #78 propone:
+En el baseline `main`, el sink headless aplica retención diagnóstica limitada y deduplicación de IDs mientras el impacto permanece pendiente de ACK durable. PR #78 implementa:
 - historial diagnóstico de los 256 resultados más recientes;
 - deduplicación de IDs únicamente mientras los impactos están pendientes de ACK;
 - liberación del ID tras confirmación durable de la outbox;
 - prueba de publicación de 300 impactos.
 
-La PR #78 sigue abierta en este corte. No trasladar sus garantías a la matriz de capacidades de `main` hasta que CI completa, revisión y merge hayan finalizado.
+PR #78 está integrada. La CI de la PR (#720) y la ejecución post-merge de `main` (#723) terminaron con éxito; Restore, Build, Test, benchmarks y publicación de informes completados.
 
 ## 6. Riesgos y límites que deben permanecer visibles
 
@@ -98,12 +98,12 @@ La PR #78 sigue abierta en este corte. No trasladar sus garantías a la matriz d
 - No confundir el estado de fases de jefe con una orquestación completa del encuentro.
 - No presentar los cuatro escenarios de PR #77 como la campaña de diez escenarios completa.
 - No presentar SQLite como guardado integral del mundo.
-- No presentar PR #78 como integrada.
+- No confundir retención diagnóstica acotada con persistencia histórica ilimitada ni con un Event Bus de producción.
 - No presentar sinks headless como Event Bus de producción.
 
 ## 7. Próxima secuencia recomendada
 
-1. Terminar y validar PR #78 sin debilitar assertions; comprobar retención acotada, idempotencia de reintentos y CI completa.
+1. Ampliar pruebas de ciclo de vida y estrés para validar retención, idempotencia y liberación de memoria bajo cargas sostenidas.
 2. Diseñar pruebas de combate prolongado que conecten repetición de acciones, contactos, defensa, recuperación de Postura, derrota y continuidad.
 3. Ampliar la integración de geometría a más rutas y escenarios simultáneos, manteniendo explícita la procedencia geométrica de cada impacto.
 4. Definir contratos de movimiento corporal, locomoción, esquiva/salto y mezcla de root motion.

@@ -1,13 +1,13 @@
-# Auditoría documental — reconciliación con main del 13 de diciembre de 2026
+# Auditoría documental — reconciliación con main del 13 de diciembre de 2026 (actualización posterior a PR #78 y #79)
 
 **Repositorio:** RobertDeva/Game-Logic-motor  
-**Baseline auditado:** main — 44d100a9840695ea510a236f3830679d1bd5e35e  
-**Rama de esta actualización:** docs/reconcile-combat-and-persistence-2026-12-13  
-**Propósito:** reconciliar la documentación de arquitectura, estado de implementación y validación con los cambios integrados hasta PR #77, separando expresamente la PR #78 todavía abierta.
+**Baseline auditado:** main — `0633c3e990209eefd3692a0ecfcebe92df2fedd0`  
+**Rama de esta actualización:** `docs/reconcile-pr78-retention-merge`  
+**Propósito:** actualizar el baseline documental después de integrar PR #78 (retención acotada del sink headless) y PR #79 (reconciliación documental), conservando los límites exactos de las pruebas y de la persistencia.
 
 ## 1. Alcance
 
-Se revisaron README, arquitectura, auditoría arquitectónica, matriz de validación, especificaciones de movimiento espacial, reconstrucción/animación de espada larga y reglas de choque entre armas. Se contrastaron con el historial y estado de las PR #72–#78.
+Se revisaron README, arquitectura, auditoría arquitectónica y matriz de validación contra `main` en `0633c3e`. Se verificaron los merges de PR #78 y #79 y las ejecuciones post-merge #723 y #724. Esta actualización corrige afirmaciones obsoletas heredadas del corte anterior.
 
 La revisión es dirigida y documental. No afirma una auditoría línea por línea de todo el código ni una ejecución local de pruebas. La referencia de implementación es exclusivamente main en el SHA indicado.
 
@@ -20,7 +20,7 @@ La revisión es dirigida y documental. No afirma una auditoría línea por líne
 | docs/architecture-audit.md | Referencia a PR #47 y a una etapa anterior al combate geométrico, SQLite y pruebas integradas | Reauditado contra main posterior a PR #77 |
 | docs/complete-mechanics-validation-matrix.md | Baseline antiguo y ausencia de evidencia de PR #73, #74 y #77 | Reconciliada con la evidencia integrada y límites precisos de cada escenario |
 | README y arquitectura | Persistencia JSON v8 presentada como almacenamiento durable activo | Corregido: SQLite es persistencia de partidas; JSON legado se importa y JSON authored/static sigue siendo contenido |
-| Documentación de ciclo de vida | No separaba el cambio de retención propuesto de la implementación de main | Se documenta PR #78 como abierta, fuera del baseline |
+| Documentación de ciclo de vida | Describía PR #78 como abierta y fuera del baseline después de su merge | Se actualiza la matriz y el contrato para reflejar la retención acotada integrada |
 
 ## 3. Evidencia incorporada
 
@@ -36,11 +36,11 @@ El primer impacto utiliza track de arma y contacto geométrico arma-cuerpo. El b
 ### PR #77 — campaña integrada
 Cuatro escenarios prueban transiciones de fases de jefe, cadena de Muertebendita y retiro de Nemesis, derrota/resurrección/promoción del mismo registro Nemesis, y procesamiento ordenado de 32 impactos con outbox/reintento sin duplicación. No equivalen a los diez escenarios de la matriz.
 
-## 4. Estado de PR #78 — fuera del baseline
+## 4. PR #78 — retención acotada integrada en main
 
-En la fecha de corte, PR #78 (Bound headless combat impact event memory retention) permanece abierta. Su propuesta limita el historial diagnóstico a 256 resultados y mantiene IDs de deduplicación solo mientras los impactos están pendientes de ACK durable. El objetivo es preservar idempotencia de reintentos y evitar retención histórica indefinida.
+PR #78 (`Bound headless combat impact event memory retention`) está fusionada en `main` mediante `7c8db946a9227c001a179a212f59422fb23feb69`. El sink headless usa una cola diagnóstica con capacidad fija de 256 resultados; cuando se llena, descarta el resultado más antiguo. Los IDs de impacto permanecen en el conjunto de deduplicación mientras esperan ACK durable y se liberan cuando el dispatcher confirma la entrega al store. Esto evita retener indefinidamente el historial diagnóstico y conserva la idempotencia de reintentos pendientes.
 
-La ejecución completa de GitHub Actions #720 para el SHA aab96e2 terminó con éxito, incluidos Restore, Build, Test, benchmarks y publicación de informes. La PR permanece abierta y no está integrada; por tanto, la documentación de main describe la retención como pendiente y no atribuye al sink actual un límite de 256.
+La ejecución de PR #78, workflow #720 (`49178180891`), terminó con éxito. La ejecución post-merge de `main` #723 (`49183330310`) también terminó con éxito: Restore, Build, Test, benchmarks y publicación de informes. Por tanto, la retención de 256 resultados y el ACK de IDs forman parte del baseline actual.
 
 ## 5. Estado técnico que debe permanecer explícito
 
@@ -51,7 +51,7 @@ La ejecución completa de GitHub Actions #720 para el SHA aab96e2 terminó con �
 - PR #77 incorpora cuatro escenarios de campaña, no la campaña completa de diez escenarios.
 - SQLite guarda los dominios integrados, no todo el mundo; el estado espacial permanece fuera del guardado actual.
 - Los sinks headless no son un Event Bus de producción.
-- PR #78 no está integrada en el baseline.
+- PR #78 está integrada en el baseline; la política de retención no convierte el sink en un Event Bus de producción.
 
 ## 6. Documentos reconciliados en esta rama
 
@@ -59,7 +59,7 @@ La ejecución completa de GitHub Actions #720 para el SHA aab96e2 terminó con �
 - docs/architecture.md
 - docs/architecture-audit.md
 - docs/complete-mechanics-validation-matrix.md
-- docs/repository-documentation-audit-2026-12-13-current-main.md (este documento)
+- docs/repository-documentation-audit-2026-12-13-current-main.md (este documento, actualizado tras PR #78 y #79)
 
 Las especificaciones detalladas de espada larga, movimiento espacial y choque se conservaron como contratos especializados; esta revisión no cambia sus reglas normativas.
 
@@ -73,6 +73,6 @@ PR #35 sigue siendo un borrador basado en un estado histórico y no debe fusiona
 2. Si cambia el estado de una capacidad, actualizar matriz y auditoría arquitectónica.
 3. Actualizar README cuando cambie el resumen público, la arquitectura o la persistencia.
 4. Distinguir siempre: diseñado, especificado, implementado, integrado y validado.
-5. No atribuir a main cambios que solo existen en ramas/PR abiertas.
+5. No atribuir a main cambios que solo existen en ramas/PR abiertas; al fusionar una capacidad, actualizar de inmediato el baseline y retirar los estados pendientes obsoletos.
 6. Las pruebas deben describirse según la ruta real ejecutada; no generalizar un escenario a rutas que no ejercitó.
 7. Mantener los límites de persistencia, atomicidad, idempotencia y ciclo de vida explícitos.

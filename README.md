@@ -6,7 +6,7 @@ Motor lógico independiente para **Mythical Exodus**, un dungeon crawler / hack 
 
 Construir en C# un núcleo de reglas de juego independiente de cualquier motor gráfico o interfaz. El mismo núcleo debe ejecutarse en pruebas automatizadas y desde un host headless, y posteriormente integrarse con un motor gráfico sin incorporar dependencias de este.
 
-## Estado actual (13 de diciembre de 2026)
+## Estado actual (13 de diciembre de 2026; baseline actualizado tras PR #78 y #79)
 
 El repositorio contiene un núcleo lógico en desarrollo con sistemas de dominio, aplicación, infraestructura de persistencia y un host headless. La base incluye identidad/ciclo de vida del jugador, clases y atributos, 54 estadísticas derivadas, grafo de dependencias y caché selectiva, recursos de combate, perfiles de combatientes, cálculo y resolución central de impactos, Resonancia del Impacto y Deuda, reloj y procesamiento temporal, wallet de Almas, seis pools de energía, progresión transaccional, contratos/validación de acciones y sistema Nemesis.
 
@@ -29,7 +29,7 @@ Estos avances no equivalen todavía a un combate completo de principio a fin ni 
 
 Siguen pendientes, entre otros aspectos, locomoción libre, esquiva/salto espaciales completos, política de mezcla de root motion, integración geométrica amplia para todas las rutas de impacto, binds persistentes y sus continuaciones, contraataques contextuales, efectos de estado, repertorios marciales completos conectados a progresión, guardado espacial, Event Bus de producción y simulación integral del mundo.
 
-La PR #78 propone limitar a 256 resultados el historial diagnóstico del sink headless y liberar IDs de deduplicación tras ACK durable. La ejecución completa de CI #720 terminó correctamente; la PR permanece abierta y aún no está integrada. Esta mejora no forma parte del baseline de main hasta su merge.
+La PR #78 está integrada en `main` (merge `7c8db946a9227c001a179a212f59422fb23feb69`). El sink headless limita su historial diagnóstico a los 256 resultados más recientes y conserva IDs de deduplicación solo mientras los impactos esperan ACK durable; tras confirmar la outbox, libera el ID. La CI de la PR (#720) y la integración posterior en `main` (#723) finalizaron correctamente. Esta retención acotada no convierte el sink headless en un Event Bus de producción.
 
 Consulta:
 - [Arquitectura](docs/architecture.md) para capas, responsabilidades y límites.
