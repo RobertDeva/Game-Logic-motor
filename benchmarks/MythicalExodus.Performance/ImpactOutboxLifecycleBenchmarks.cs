@@ -10,7 +10,7 @@ using MythicalExodus.Domain.Statistics;
 namespace MythicalExodus.Performance;
 
 /// <summary>
-/// Measures allocations for a complete in-memory impact outbox batch.
+/// Measures allocations and post-GC retained memory for an acknowledged in-memory batch.
 /// The committed-ID ledger intentionally remains populated for the lifetime
 /// of each measured store; pending outbox entries must be removed by ACK.
 /// </summary>
@@ -22,6 +22,35 @@ public class ImpactOutboxLifecycleBenchmarks
 
     [Benchmark]
     public int CommitAndAcknowledgeBatch()
+    {
+        var store = CreateAcknowledgedBatch();
+        return store.GetPendingImpactOutbox().Count;
+    }
+
+    /// <summary>
+    /// Diagnostic measurement of live managed memory retained by the store after
+    /// all outbox entries have been acknowledged and a full collection has run.
+    /// This includes the intentionally retained committed-ID idempotency ledger.
+    /// </summary>
+    [Benchmark]
+    public long RetainedManagedBytesAfterAcknowledgement()
+    {
+        ForceFullCollection();
+        var baselineBytes = GC.GetTotalMemory(forceFullCollection: true);
+
+        var store = CreateAcknowledgedBatch();
+
+        ForceFullCollection();
+        var retainedBytes = GC.GetTotalMemory(forceFullCollection: true);
+        GC.KeepAlive(store);
+
+        if (store.GetPendingImpactOutbox().Count != 0)
+            throw new InvalidOperationException("Acknowledged entries remain in the outbox.");
+
+        return Math.Max(0L, retainedBytes - baselineBytes);
+    }
+
+    private InMemoryCombatTemporalStateStore CreateAcknowledgedBatch()
     {
         var store = new InMemoryCombatTemporalStateStore();
         var resolution = CreateResolution();
@@ -42,7 +71,14 @@ public class ImpactOutboxLifecycleBenchmarks
         if (delivered != ImpactCount)
             throw new InvalidOperationException("The outbox did not deliver the complete batch.");
 
-        return store.GetPendingImpactOutbox().Count;
+        return store;
+    }
+
+    private static void ForceFullCollection()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
     }
 
     private static CombatImpactResolutionResult CreateResolution()
