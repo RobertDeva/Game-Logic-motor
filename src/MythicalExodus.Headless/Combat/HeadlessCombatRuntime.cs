@@ -378,6 +378,8 @@ public sealed class HeadlessCombatRuntime
         if (_pendingTickJournal is not null || _pendingImpactRetry is not null ||
             _stepCoordinator.HasPendingTemporalPhase)
             throw new InvalidOperationException("A combat encounter cannot be saved while an impact or temporal phase is pending.");
+        if (_actionScheduler.GetAllActiveActions().Count > 0)
+            throw new InvalidOperationException("A combat encounter cannot be saved while scheduled combat actions remain active.");
 
         _saveLifecycle.CompleteCombat();
     }
