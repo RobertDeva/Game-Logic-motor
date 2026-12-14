@@ -1,0 +1,160 @@
+# Sistema de comandos y acciones libres — Mythical Exodus v1
+
+**Estado:** especificación funcional aprobada; integración con el scheduler pendiente de alineación.  
+**Fecha:** 2026-12-14  
+**Ámbito:** interpretación y gestión de comandos del jugador para acciones libres, movimiento, combate e interacciones.  
+**Autoridad:** decisiones expresas del usuario registradas en esta especificación y en el registro general de combate. No declara por sí sola que el comportamiento esté implementado.
+
+## 1. Objetivo
+
+Definir cómo el sistema recibe, conserva, sustituye, descarta y ejecuta los comandos del jugador. La regla central es que **no todas las acciones utilizan una cola**:
+
+- Los ataques fuertes y débiles son las únicas acciones que se almacenan en una cola de entrada.
+- Las demás acciones no se acumulan en FIFO: se conserva el comando más reciente, con el tratamiento continuo e independiente de caminar.
+- Las habilidades especiales tienen precedencia sobre los ataques y, una vez iniciadas, no pueden cancelarse.
+- Las interacciones no combativas siguen el mismo mecanismo de selección de comando que las demás acciones no combativas.
+
+Esta política de entrada no elimina las reglas temporales de ejecución, cancelación, compromiso y concurrencia definidas en COMBAT-005 ni las compatibilidades concretas de cada movimiento.
+
+## 2. Vocabulario y separación de capas
+
+Para evitar confundir una entrada con una acción que ya está ejecutándose:
+
+- **Comando:** intención recibida del jugador (por ejemplo, atacar, bloquear, interactuar o moverse).
+- **Comando vigente:** último comando conservado por la política de selección para una categoría que no usa cola.
+- **Ataque pendiente:** único ataque fuerte o débil almacenado, si existe.
+- **Acción activa:** ejecución que ya comenzó y avanza según su propia línea temporal.
+- **Acción concurrente:** acción que puede ejecutarse junto a otra activa cuando ambas reglas lo permiten.
+- **Cancelación/reemplazo:** interrupción válida de una acción activa para comenzar otra, únicamente cuando las reglas de esa acción y sus ventanas lo permiten.
+
+La política de comandos decide qué solicitud permanece disponible. El scheduler decide cuándo puede comenzar y cómo avanza una acción aceptada. No debe interpretarse que recibir un comando nuevo cancela automáticamente cualquier acción activa: la cancelación continúa sujeta a COMBAT-005, a las excepciones aprobadas y a las restricciones del estado actual.
+
+## 3. Política de almacenamiento de comandos
+
+### 3.1 Ataques: única cola de entrada
+
+Solo los ataques fuertes y débiles se almacenan en cola.
+
+- La cola tiene capacidad máxima de **un ataque pendiente**.
+- Nunca puede haber dos ataques pendientes simultáneamente.
+- La cola no es FIFO de varias solicitudes: es un único espacio de espera.
+- Si se recibe otro comando de ataque mientras ya existe uno pendiente, no se crea una segunda entrada. La regla exacta para resolver la sustitución entre dos ataques pendientes no ha sido especificada y queda pendiente; no se debe inventar una política de primero-en-entrar o último-en-entrar para ese caso.
+- El ataque pendiente se descarta si se ejecuta una acción defensiva.
+- El ataque pendiente también se descarta si se ejecuta una acción de desplazamiento distinta de caminar.
+
+La regla de descarte se refiere a la ejecución de la acción defensiva o de desplazamiento, no simplemente a que se haya recibido su comando.
+
+### 3.2 Resto de acciones: último comando
+
+Las acciones que no son ataques no se acumulan en una cola FIFO. El sistema conserva únicamente el comando más reciente, sujeto a las reglas de disponibilidad, compatibilidad y cancelación de la acción.
+
+Esto comprende, entre otras, las acciones defensivas, las habilidades especiales y las acciones no combativas. Las interacciones no combativas se detallan en la sección 7.
+
+Caminar constituye una excepción: no sustituye ni se acumula como una acción discreta en el selector de comandos. Es un comando continuo e independiente.
+
+### 3.3 Caminar
+
+- Caminar responde a comandos direccionales.
+- El desplazamiento continúa mientras el comando direccional correspondiente permanezca activo.
+- Se detiene cuando el comando deja de estar activo.
+- Comandos simultáneos en sentidos opuestos sobre el mismo eje se neutralizan entre sí: el resultado sobre ese eje es desplazamiento neto cero.
+- Caminar no ocupa la cola de ataques ni el espacio de último comando de las demás acciones.
+
+## 4. Movimiento y comandos acoplables
+
+### 4.1 Sprint
+
+El sprint es un comando adicional que se acopla al movimiento. No constituye por sí mismo una dirección de desplazamiento.
+
+### 4.2 Salto
+
+El salto también es un comando adicional acoplable al movimiento. Su disponibilidad y comportamiento dependen del estado espacial y de las restricciones particulares del movimiento en curso.
+
+La condición temporal aprobada para atacar mientras se camina, corre o salta es que el movimiento correspondiente ya haya comenzado su animación antes de iniciar el ataque. Esta condición no convierte la animación en autoridad lógica: el núcleo debe representar el inicio del movimiento mediante su estado temporal y el cliente presenta la animación correspondiente.
+
+### 4.3 Desplazamientos especiales
+
+Se conservan las restricciones específicas aprobadas:
+
+- **Gancho:** el desplazamiento con gancho pertenece al conjunto de desplazamientos durante los cuales se permite atacar, sujeto a la condición temporal general de que el movimiento ya haya comenzado.
+- **Escalada:** permite saltar, desplazarse en las dos direcciones disponibles en ambos sentidos y utilizar el gancho si existe una superficie válida dentro de su radio de uso.
+- **Sprint lateral por pared:** durante este movimiento solo se permite bloquear o saltar impulsándose en diagonal hacia delante y utilizando la pared como superficie de impulso.
+- **Sprint vertical por pared:** contempla el salto hacia atrás. Puede mantenerse la escalada mediante saltos entre dos paredes opuestas cuando la separación permita alcanzarlas.
+- **Balanceo en sogas o barras horizontales:** solo permite saltar hacia delante o hacia atrás mientras se está en ese movimiento.
+- **En el aire:** se permite bloquear o atacar, sin eliminar las restricciones más específicas de un movimiento concreto, como las del balanceo.
+
+Las distancias, radios, velocidades, duraciones y umbrales no especificados aquí deben proceder de los datos de contenido o de decisiones posteriores; no se fijan valores implícitos.
+
+## 5. Ataques y concurrencia con movimiento
+
+Los ataques fuertes y débiles son los únicos comandos que utilizan el espacio de ataque pendiente.
+
+El jugador puede atacar mientras camina, corre o salta, siempre que el movimiento correspondiente haya comenzado antes de que se inicie el ataque. El desplazamiento con gancho también pertenece al conjunto de movimientos que permite atacar durante su ejecución, con la misma condición de inicio previo.
+
+La política de descarte del ataque pendiente establece, a la vez, que este se elimina cuando se ejecuta un desplazamiento distinto de caminar. Ambas reglas se conservan literalmente. Su interacción temporal —en particular, cómo se distingue un ataque solicitado antes del inicio de la carrera/salto/gancho de uno solicitado después de que el movimiento ya comenzó— requiere una definición de transición antes de implementar la política. No debe resolverse suponiendo que una de las dos reglas anula a la otra.
+
+## 6. Habilidades especiales y precedencia
+
+- Las habilidades especiales tienen mayor precedencia que los ataques.
+- Una habilidad especial, una vez iniciada, no puede cancelarse.
+- La regla de no cancelación es una propiedad de la ejecución ya iniciada; no debe confundirse con la selección o conservación de comandos todavía no ejecutados.
+- La precedencia significa que, ante una competencia de ejecución con un ataque, la habilidad especial tiene prioridad.
+
+No se especifica aquí una prioridad total entre habilidades especiales y todas las demás acciones, ni una política de sustitución entre dos habilidades especiales. Tampoco se determina si una habilidad especial iniciada consume, elimina o conserva un ataque pendiente: ese detalle debe definirse antes de implementarlo si afecta al flujo de entrada.
+
+## 7. Acciones e interacciones no combativas
+
+Las interacciones no combativas se gestionan igual que las demás acciones no combativas:
+
+- No se almacenan en la cola de ataques.
+- No se acumulan en una cola FIFO propia.
+- Se conserva únicamente el comando más reciente.
+- Su ejecución queda sujeta a que la interacción esté disponible y a las condiciones del contexto.
+- La recepción de una interacción nueva no autoriza por sí sola a cancelar una acción activa: cualquier reemplazo debe respetar las reglas de cancelación y compromiso que correspondan.
+
+Esta política se aplica a las interacciones como categoría de entrada. No define aquí las condiciones particulares de cada objeto, personaje, mecanismo o punto interactivo.
+
+## 8. Acciones defensivas y descarte del ataque pendiente
+
+Cuando se ejecuta una acción defensiva, el ataque pendiente se descarta. La categoría defensiva comprende las acciones defensivas que el sistema permita en el contexto actual; su elegibilidad concreta sigue regida por las decisiones de combate correspondientes.
+
+La regla de descarte no altera las reglas de COMBAT-002, COMBAT-003, COMBAT-004 y COMBAT-005 sobre bloqueo, bloqueo perfecto, esquiva, salto defensivo, contraataques contextuales, ventanas y compromiso.
+
+## 9. Prioridad de las reglas y relación con el scheduler
+
+Esta especificación gobierna la **política de entrada del jugador**. No reemplaza:
+
+- COMBAT-002: elegibilidad y resolución del bloqueo perfecto.
+- COMBAT-003: esquiva física sin invulnerabilidad y sus restricciones.
+- COMBAT-004: respuestas permitidas por ataque y contraataques contextuales.
+- COMBAT-005: cancelación, compromiso, fases y concurrencia.
+- COMBAT-009: interpretación compartida de comandos defensivos.
+
+El documento `combat-encounter-action-scheduler-v1.md` describe actualmente una cola FIFO genérica cuando una acción no puede coexistir ni cancelar otra. Esa conducta no debe aplicarse como política de almacenamiento de comandos libres del jugador sin pasar antes por esta política: las acciones no combativas no deben convertirse en una cola FIFO y los ataques solo disponen de un espacio pendiente. El scheduler puede conservar mecanismos internos de planificación si son necesarios para ejecuciones ya aceptadas, NPC u otros procesos, pero no debe exponerlos como acumulación ilimitada de comandos del jugador.
+
+## 10. Requisitos de integración y pruebas
+
+La integración debe poder demostrar, como mínimo:
+
+1. Nunca existen más de un ataque pendiente.
+2. Ninguna acción distinta de ataque entra en la cola de ataques.
+3. Una nueva acción no combativa sustituye el comando no ejecutado anterior de esa política.
+4. Caminar permanece como entrada continua independiente.
+5. Direcciones opuestas simultáneas sobre un mismo eje producen desplazamiento neto cero en ese eje.
+6. Sprint y salto pueden acoplarse al movimiento sin convertirse en una cola de acciones discretas.
+7. La ejecución de una acción defensiva descarta el ataque pendiente.
+8. La ejecución de un desplazamiento distinto de caminar descarta el ataque pendiente, conservando y probando separadamente la condición de ataque posterior al inicio de caminar/correr/saltar/gancho.
+9. Una habilidad especial tiene precedencia sobre un ataque y no puede cancelarse una vez iniciada.
+10. Las interacciones no combativas usan el mismo selector de último comando que las demás acciones no combativas.
+11. Las restricciones de escalada, pared, gancho, balanceo y estado aéreo se validan según el movimiento contextual.
+12. La recepción de un comando no cancela por sí sola una acción activa; el reemplazo se valida mediante las ventanas y excepciones aplicables.
+
+### Casos que permanecen pendientes de precisión
+
+- Si un ataque nuevo sustituye al ataque ya pendiente o se ignora mientras el espacio está ocupado.
+- Cómo se aplica exactamente el descarte por desplazamiento a los comandos de ataque recibidos antes y después del inicio del movimiento.
+- Cómo interactúa una habilidad especial con un ataque que ya estaba pendiente.
+- Si la regla de “último comando” conserva un único comando global entre todas las acciones no combativas o un último comando por canal/categoría. La formulación aprobada establece un único comando más reciente, pero la separación técnica de canales debe respetar ese resultado observable.
+- Las condiciones específicas y parámetros espaciales de cada desplazamiento especial.
+
+No se deben cerrar estos puntos mediante suposiciones de implementación. Deben resolverse como decisiones de diseño o mantenerse explícitamente configurables sin cambiar el comportamiento aprobado.
