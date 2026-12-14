@@ -37,8 +37,12 @@ Solo los ataques fuertes y débiles se almacenan en cola.
 
 - La cola tiene capacidad máxima de **un ataque pendiente**.
 - Nunca puede haber dos ataques pendientes simultáneamente.
-- La cola no es FIFO de varias solicitudes: es un único espacio de espera.
-- Si se recibe otro comando de ataque mientras ya existe uno pendiente, no se crea una segunda entrada. La regla exacta para resolver la sustitución entre dos ataques pendientes no ha sido especificada y queda pendiente; no se debe inventar una política de primero-en-entrar o último-en-entrar para ese caso.
+- La cola mantiene como máximo un ataque **pendiente**, separado del ataque que ya está ejecutándose.
+- Cuando el ataque pendiente comienza a ejecutarse, sale inmediatamente de la cola y libera su único espacio.
+- Mientras ese ataque se ejecuta, el espacio liberado puede almacenar el siguiente comando de ataque.
+- Si llegan nuevos comandos de ataque mientras el ataque actual sigue ejecutándose y ya existe otro ataque pendiente, el pendiente se sustituye por el comando de ataque más reciente.
+- Por tanto, puede coexistir un ataque en ejecución y un único ataque pendiente; nunca se acumulan varios ataques pendientes.
+- La sustitución afecta únicamente al ataque pendiente. No cancela ni reemplaza el ataque que ya está ejecutándose.
 - El ataque pendiente se descarta si se ejecuta una acción defensiva.
 - El ataque pendiente también se descarta si se ejecuta una acción de desplazamiento distinta de caminar.
 
@@ -87,7 +91,7 @@ Las distancias, radios, velocidades, duraciones y umbrales no especificados aqu�
 
 ## 5. Ataques y concurrencia con movimiento
 
-Los ataques fuertes y débiles son los únicos comandos que utilizan el espacio de ataque pendiente.
+Los ataques fuertes y débiles son los únicos comandos que utilizan el espacio de ataque pendiente. El ataque que comienza a ejecutarse abandona ese espacio; mientras continúa activo, el siguiente ataque puede ocuparlo. Las nuevas entradas posteriores reemplazan el ataque pendiente por la más reciente, sin alterar el ataque en ejecución.
 
 El jugador puede atacar mientras camina, corre o salta, siempre que el movimiento correspondiente haya comenzado antes de que se inicie el ataque. El desplazamiento con gancho también pertenece al conjunto de movimientos que permite atacar durante su ejecución, con la misma condición de inicio previo.
 
@@ -100,7 +104,7 @@ La política de descarte del ataque pendiente establece, a la vez, que este se e
 - La regla de no cancelación es una propiedad de la ejecución ya iniciada; no debe confundirse con la selección o conservación de comandos todavía no ejecutados.
 - La precedencia significa que, ante una competencia de ejecución con un ataque, la habilidad especial tiene prioridad.
 
-No se especifica aquí una prioridad total entre habilidades especiales y todas las demás acciones, ni una política de sustitución entre dos habilidades especiales. Tampoco se determina si una habilidad especial iniciada consume, elimina o conserva un ataque pendiente: ese detalle debe definirse antes de implementarlo si afecta al flujo de entrada.
+No se especifica aquí una prioridad total entre habilidades especiales y todas las demás acciones, ni una política de sustitución entre dos habilidades especiales. La gestión del ataque pendiente al iniciarse una habilidad especial sigue sujeta a la regla de precedencia: la habilidad especial prevalece sobre los ataques; el tratamiento exacto del espacio pendiente deberá respetar esa prioridad y no cancelar una habilidad ya iniciada.
 
 ## 7. Acciones e interacciones no combativas
 
@@ -151,7 +155,6 @@ La integración debe poder demostrar, como mínimo:
 
 ### Casos que permanecen pendientes de precisión
 
-- Si un ataque nuevo sustituye al ataque ya pendiente o se ignora mientras el espacio está ocupado.
 - Cómo se aplica exactamente el descarte por desplazamiento a los comandos de ataque recibidos antes y después del inicio del movimiento.
 - Cómo interactúa una habilidad especial con un ataque que ya estaba pendiente.
 - Si la regla de “último comando” conserva un único comando global entre todas las acciones no combativas o un último comando por canal/categoría. La formulación aprobada establece un único comando más reciente, pero la separación técnica de canales debe respetar ese resultado observable.
