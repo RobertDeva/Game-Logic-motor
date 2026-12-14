@@ -174,6 +174,112 @@ public sealed class CombatImpactOutboxDispatcherTests
         }
     }
 
+
+    [Fact]
+    public void Impact_batch_rejects_stale_second_participant_without_mutating_either_combatant()
+    {
+        var attacker = CreateState();
+        var defender = CreateState();
+        var store = new InMemoryCombatTemporalStateStore();
+        store.Register(attacker);
+        store.Register(defender);
+
+        var attackerResources = attacker.Resources.TrySetPostureValue(30m);
+        var defenderResources = defender.Resources.TrySetPostureValue(45m);
+        Assert.True(attackerResources.IsSuccess);
+        Assert.True(defenderResources.IsSuccess);
+
+        var mutations = new[]
+        {
+            new CombatantImpactStateMutation(
+                attacker.EntityId, CombatantRole.Player, attacker.Revision,
+                attackerResources.Value, 0.20m, 30m, true),
+            new CombatantImpactStateMutation(
+                defender.EntityId, CombatantRole.Enemy, defender.Revision + 1,
+                defenderResources.Value, 0.35m, 45m, false)
+        };
+
+        Assert.False(store.CommitImpactBatch(
+            Guid.NewGuid(), mutations, CreateResolution(defenderResources.Value)));
+
+        Assert.True(store.TryGet(attacker.EntityId, out var storedAttacker));
+        Assert.True(store.TryGet(defender.EntityId, out var storedDefender));
+        Assert.Equal(attacker.Revision, storedAttacker!.Revision);
+        Assert.Equal(defender.Revision, storedDefender!.Revision);
+        Assert.Equal(attacker.Resources, storedAttacker.Resources);
+        Assert.Equal(defender.Resources, storedDefender.Resources);
+        Assert.Empty(store.GetPendingImpactOutbox());
+    }
+
+    [Fact]
+    public void Sqlite_impact_batch_persists_both_participants_and_outbox_as_one_transaction()
+    {
+        var directory = Path.Combine(
+            Path.GetTempPath(),
+            "MythicalExodus-AtomicImpact",
+            Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var databasePath = Path.Combine(directory, "save.sqlite3");
+
+        try
+        {
+            var attacker = CreateState();
+            var defender = CreateState();
+            var store = new SqliteCombatTemporalStateStore(databasePath, "atomic-impact");
+            store.Register(attacker);
+            store.Register(defender);
+
+            var attackerResources = attacker.Resources.TrySetPostureValue(30m);
+            var defenderResources = defender.Resources.TrySetPostureValue(45m);
+            Assert.True(attackerResources.IsSuccess);
+            Assert.True(defenderResources.IsSuccess);
+
+            var impactId = Guid.NewGuid();
+            var resolution = CreateResolution(defenderResources.Value);
+            var staleMutations = new[]
+            {
+                new CombatantImpactStateMutation(
+                    attacker.EntityId, CombatantRole.Player, attacker.Revision,
+                    attackerResources.Value, 0.20m, 30m, true),
+                new CombatantImpactStateMutation(
+                    defender.EntityId, CombatantRole.Enemy, defender.Revision + 1,
+                    defenderResources.Value, 0.35m, 45m, false)
+            };
+
+            Assert.False(store.CommitImpactBatch(impactId, staleMutations, resolution));
+            Assert.True(store.TryGet(attacker.EntityId, out var unchangedAttacker));
+            Assert.True(store.TryGet(defender.EntityId, out var unchangedDefender));
+            Assert.Equal(attacker.Revision, unchangedAttacker!.Revision);
+            Assert.Equal(defender.Revision, unchangedDefender!.Revision);
+            Assert.Empty(store.GetPendingImpactOutbox());
+
+            var validMutations = new[]
+            {
+                staleMutations[0],
+                staleMutations[1] with { ExpectedRevision = defender.Revision }
+            };
+            Assert.True(store.CommitImpactBatch(impactId, validMutations, resolution));
+
+            var reopened = new SqliteCombatTemporalStateStore(databasePath, "atomic-impact");
+            Assert.True(reopened.TryGet(attacker.EntityId, out var persistedAttacker));
+            Assert.True(reopened.TryGet(defender.EntityId, out var persistedDefender));
+            Assert.Equal(1, persistedAttacker!.Revision);
+            Assert.Equal(1, persistedDefender!.Revision);
+            Assert.Equal(30m, persistedAttacker.Resources.Posture.Current);
+            Assert.Equal(45m, persistedDefender.Resources.Posture.Current);
+            var pending = Assert.Single(reopened.GetPendingImpactOutbox());
+            Assert.Equal(impactId, pending.ImpactId);
+            Assert.Equal(
+                new[] { attacker.EntityId, defender.EntityId }.OrderBy(id => id.Value),
+                pending.EligibilityUpdates.Select(update => update.EntityId).OrderBy(id => id.Value));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public void Sustained_acknowledged_impact_cycles_clear_pending_outbox_and_preserve_idempotency()
     {
