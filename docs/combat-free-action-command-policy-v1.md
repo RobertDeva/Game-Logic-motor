@@ -115,9 +115,11 @@ Las distancias, radios, velocidades, duraciones y umbrales no especificados aqu�
 
 Los ataques fuertes y débiles son los únicos comandos que utilizan el espacio de ataque pendiente. El ataque que comienza a ejecutarse abandona ese espacio; mientras continúa activo, el siguiente ataque puede ocuparlo. Las nuevas entradas posteriores reemplazan el ataque pendiente por la más reciente, sin alterar el ataque en ejecución.
 
-El jugador puede atacar mientras camina, corre o salta, siempre que el movimiento correspondiente haya comenzado antes de que se inicie el ataque. El desplazamiento con gancho también pertenece al conjunto de movimientos que permite atacar durante su ejecución, con la misma condición de inicio previo.
+El jugador puede atacar mientras camina, corre o salta, y también durante el desplazamiento con gancho. Para que el ataque se ejecute, el comando de ataque debe recibirse durante la ejecución del movimiento correspondiente, después de que este haya comenzado.
 
-La política de descarte del ataque pendiente establece, a la vez, que este se elimina cuando se ejecuta un desplazamiento distinto de caminar. Ambas reglas se conservan literalmente. Su interacción temporal —en particular, cómo se distingue un ataque solicitado antes del inicio de la carrera/salto/gancho de uno solicitado después de que el movimiento ya comenzó— requiere una definición de transición antes de implementar la política. No debe resolverse suponiendo que una de las dos reglas anula a la otra.
+Si el comando de ataque se introduce antes de que comience uno de esos desplazamientos, el ataque pendiente se descarta cuando el desplazamiento se ejecuta. No se conserva para ejecutarlo automáticamente durante el movimiento. Para atacar, el jugador debe introducir un nuevo comando de ataque mientras el desplazamiento ya está en curso.
+
+Por tanto, no existe una excepción a la regla de descarte del ataque pendiente para correr, saltar o usar el gancho: la compatibilidad consiste en permitir una nueva orden de ataque durante la acción de movimiento, no en conservar una orden anterior. Caminar mantiene su tratamiento independiente y continuo.
 
 ## 6. Habilidades especiales y precedencia
 
@@ -169,7 +171,7 @@ La integración debe poder demostrar, como mínimo:
 5. Direcciones opuestas simultáneas sobre un mismo eje producen desplazamiento neto cero en ese eje.
 6. Sprint y salto pueden acoplarse al movimiento sin convertirse en una cola de acciones discretas.
 7. La ejecución de una acción defensiva descarta el ataque pendiente.
-8. La ejecución de un desplazamiento distinto de caminar descarta el ataque pendiente, conservando y probando separadamente la condición de ataque posterior al inicio de caminar/correr/saltar/gancho.
+8. La ejecución de un desplazamiento distinto de caminar descarta el ataque pendiente; un nuevo comando de ataque recibido después de que caminar/correr/saltar/gancho ya haya comenzado puede ejecutarse durante ese movimiento.
 9. Una habilidad especial tiene precedencia sobre un ataque y no puede cancelarse una vez iniciada.
 10. Las interacciones no combativas usan el mismo selector de último comando que las demás acciones no combativas.
 11. Las restricciones de escalada, pared, gancho, balanceo y estado aéreo se validan según el movimiento contextual.
@@ -177,7 +179,6 @@ La integración debe poder demostrar, como mínimo:
 
 ### Casos que permanecen pendientes de precisión
 
-- Cómo se aplica exactamente el descarte por desplazamiento a los comandos de ataque recibidos antes y después del inicio del movimiento.
 - Cómo interactúa una habilidad especial con un ataque que ya estaba pendiente.
 - Si la regla de “último comando” conserva un único comando global entre todas las acciones no combativas o un último comando por canal/categoría. La formulación aprobada establece un único comando más reciente, pero la separación técnica de canales debe respetar ese resultado observable.
 - Las condiciones específicas y parámetros espaciales de cada desplazamiento especial.
