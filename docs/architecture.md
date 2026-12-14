@@ -93,7 +93,8 @@ La outbox entrega al menos una vez. La idempotencia durable del commit de impact
 
 - [Auditoría arquitectónica](architecture-audit.md): matriz de capacidades y riesgos comprobados.
 - [Matriz completa de validación](complete-mechanics-validation-matrix.md): cobertura unitaria, integración, estrés y escenarios pendientes.
-- [Auditoría documental 2026-12-13](repository-documentation-audit-2026-12-13.md): historial de discrepancias y addenda.
+- [Auditoría documental actual 2026-12-13](repository-documentation-audit-2026-12-13-current-main.md): reconciliación con main posterior a PR #77.
+- [Persistencia SQLite](sqlite-game-save-storage-v1.md): slots, transacciones, CAS e importación JSON heredada.
 - [Integración temporal del combate](combat-temporal-runtime-integration.md): reloj, pasos, impactos, checkpoint y atomicidad.
 - [Scheduler de acciones por encuentro](combat-encounter-action-scheduler-v1.md): ejecución temporal, concurrencia y validación programada.
 - [Movimiento espacial autoritativo](combat-spatial-movement-v1.md): estado espacial, orientación y root motion.
