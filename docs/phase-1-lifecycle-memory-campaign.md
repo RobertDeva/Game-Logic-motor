@@ -72,9 +72,10 @@ Esta prueba no pretende medir bytes retenidos ni el rendimiento de persistencia.
 
 1. Repetir CI sobre el commit que incorpora la campaña sostenida de 10.000 ciclos.
 2. Probar explícitamente el límite de 256 resultados del sink headless y la retirada de cualquier estado temporal de entrega.
-3. Incorporar una medición reproducible de memoria administrada antes/después de GC, asignaciones y tamaño del outbox pendiente en ciclos sostenidos.
-4. Medir por separado el coste de crecimiento del ledger durable de IDs comprometidos y definir si necesita checkpoint/compactación.
-5. Publicar resultados reproducibles y actualizar la matriz de validación.
+3. Ejecutar `ImpactOutboxLifecycleBenchmarks` con lotes de 1.000 y 10.000 impactos. `MemoryDiagnoser` registrará bytes asignados y memoria por operación; el método devuelve el tamaño final del outbox (debe ser cero). El ledger de IDs se conserva durante la vida de cada almacén medido, por lo que los resultados incluyen el coste de esa retención intencional.
+4. Complementar el benchmark con una medición de memoria administrada retenida después de GC para separar memoria viva de asignaciones acumuladas.
+5. Medir por separado el coste de crecimiento del ledger durable de IDs comprometidos y definir si necesita checkpoint/compactación.
+6. Publicar resultados reproducibles y actualizar la matriz de validación.
 
 ## Límites
 
