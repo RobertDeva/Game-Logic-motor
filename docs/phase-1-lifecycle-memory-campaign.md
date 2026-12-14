@@ -58,6 +58,7 @@ La prueba existente `Published_impact_diagnostics_retain_only_the_most_recent_bo
 - Ambos caminos comprueban que el outbox termina vacío.
 - La memoria viva incluye el ledger de IDs comprometidos; no representa memoria de entradas pendientes.
 - La medición de memoria retenida es diagnóstica y dependiente del runtime; no se usa como umbral rígido de test.
+- El método de memoria retenida limita cada iteración a una invocación porque fuerza GC completo; así se evita que el harness repita innecesariamente una operación de diagnóstico costosa.
 
 ## Hallazgo de persistencia y límite explícito
 
