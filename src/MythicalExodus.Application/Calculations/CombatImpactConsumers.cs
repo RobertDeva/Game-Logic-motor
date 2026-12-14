@@ -121,6 +121,15 @@ public interface ICombatImpactEventSink
 }
 
 /// <summary>
+/// Optional acknowledgement port for sinks that keep only in-flight delivery
+/// deduplication state. Called only after the durable outbox entry is acknowledged.
+/// </summary>
+public interface ICombatImpactEventAcknowledgementSink
+{
+    void Acknowledge(Guid impactId);
+}
+
+/// <summary>
 /// Event consumer: forwards the completed, auditable impact to downstream
 /// systems without allowing those systems to recalculate or reapply damage.
 /// </summary>

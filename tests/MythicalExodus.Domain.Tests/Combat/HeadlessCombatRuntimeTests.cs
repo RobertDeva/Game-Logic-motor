@@ -1000,6 +1000,59 @@ public sealed class HeadlessCombatRuntimeTests
         }
     }
 
+    [Fact]
+    public void Published_impact_diagnostics_retain_only_the_most_recent_bounded_history()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var attacker = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            var defender = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(attacker);
+            runtime.PlayerCharacters.Save(defender);
+            runtime.RegisterCombatant(new CombatantDefinition(
+                attacker.Id,
+                CombatantRole.Player,
+                attacker.Attributes,
+                impactDebtCapacity: 100m,
+                impactDebtDecayTimeSeconds: 2m,
+                vitalityBarMaximums: [1_000_000m],
+                maximumPosture: 1_000_000m));
+            runtime.RegisterCombatant(new CombatantDefinition(
+                defender.Id,
+                CombatantRole.Player,
+                defender.Attributes,
+                impactDebtCapacity: 100m,
+                impactDebtDecayTimeSeconds: 2m,
+                vitalityBarMaximums: [1_000_000m],
+                maximumPosture: 1_000_000m));
+
+            for (var index = 0; index < 300; index++)
+            {
+                var request = CreatePlayerImpactRequest(runtime, attacker.Id, defender.Id);
+                var result = runtime.AdvanceAndProcess(
+                    SimulationDuration.FromTicks(1),
+                    [request]);
+
+                Assert.True(result.IsSuccess);
+                Assert.Single(result.Value.ImpactBatch);
+            }
+
+            Assert.Equal(256, runtime.PublishedImpacts.Count);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static CombatActionTimelineDefinition CreateActionTimeline(
         string actionId,
         int openTick = 1,

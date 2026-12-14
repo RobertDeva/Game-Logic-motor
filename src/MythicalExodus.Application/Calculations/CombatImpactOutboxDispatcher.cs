@@ -36,6 +36,9 @@ public sealed class CombatImpactOutboxDispatcher
                 throw new InvalidOperationException(
                     $"Impact outbox entry '{entry.ImpactId}' disappeared before acknowledgement.");
 
+            if (_eventSink is ICombatImpactEventAcknowledgementSink acknowledgementSink)
+                acknowledgementSink.Acknowledge(entry.ImpactId);
+
             delivered++;
         }
 
