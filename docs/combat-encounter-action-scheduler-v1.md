@@ -50,8 +50,10 @@ Las acciones no incluidas en la tabla no se consideran concurrentes por defecto.
 2. La cancelación nunca se acepta durante Recovery.
 3. Una acción de Dodge o Jump no se cancela mediante este scheduler.
 4. Los enemigos no utilizan la cancelación reactiva del jugador: una acción enemiga comprometida conserva su ejecución.
-5. Si no existe una combinación concurrente ni una cancelación válida, la solicitud se conserva en una cola FIFO del combatiente y comienza cuando la acción incompatible termina.
+5. **La cola FIFO genérica de esta versión no define la política de entrada del jugador para acciones libres.** La política aprobada en COMBAT-010 y detallada en `combat-free-action-command-policy-v1.md` permite un único ataque fuerte/débil pendiente y conserva solo el comando más reciente para las demás acciones; caminar es continuo e independiente.
 6. Las solicitudes prohibidas expresamente —por ejemplo, consumible durante salto o esquiva— se rechazan en vez de convertirse en una acción concurrente.
+
+La regla FIFO descrita en versiones anteriores queda como comportamiento heredado del scheduler y **no debe utilizarse para acumular comandos libres del jugador**. La integración debe separar la selección de comandos de entrada de la planificación temporal de acciones ya aceptadas. Cualquier uso de colas internas para NPC u otros procesos debe quedar separado de la política de entrada del jugador.
 
 No se inventan ventanas de cancelación ni duraciones de transición. Si el contenido no declara una ventana, la acción no puede reemplazarse mediante cancelación.
 
