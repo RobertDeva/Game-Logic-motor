@@ -1,58 +1,65 @@
 # Almacén compartido de guardado — v1.0
 
-**Estado:** `JsonCombatTemporalStateStore` implementa el documento de guardado compartido v8, con personaje, wallet, estado runtime de energías y combate. La transacción de progresión incluye PlayerEnergyState cuando existe un estado persistido; valida su revisión y sus máximos derivados. No es todavía un guardado completo del mundo.
+## Decisión
 
-## 1. Composición
+El documento versionado compartido conserva los dominios que deben participar en una misma transacción de partida. El backend durable activo es SQLite con múltiples slots; cada slot contiene el documento versionado completo como payload JSON. El serializer y las migraciones existentes se reutilizan, sin convertir JSON authored/static en datos de guardado.
 
-`HeadlessCombatRuntime` construye una sola instancia de `JsonCombatTemporalStateStore` y la utiliza mediante dos puertos:
+El documento contiene estado de combate temporal, personajes, wallets de Almas, estados de energía, IDs de impactos comprometidos y outbox. No es todavía un guardado integral del mundo.
 
-- `ICombatTemporalStateStore` para recursos, Deuda de Impacto, reloj lógico, revisiones y outbox;
-- `IPlayerCharacterRepository` para identidad, clase, baseline, atributos permanentes y ciclo de vida;
-- `ISoulWalletRepository` para el saldo y la revisión de la wallet de Almas;
-- `IPlayerEnergyStateRepository` para las seis energías, sus cantidades actuales, máximos, desbloqueos y revisión.
+## 1. Puertos y propiedad
 
-El runtime expone los puertos como `PlayerCharacters`, `SoulWallets` y `PlayerEnergies`, y ofrece `PlayerEnergyStateService` como límite de mutación runtime. Cada dominio conserva sus propietarios y contratos; comparten el documento durable, no el modelo de dominio.
+El runtime comparte el mismo agregado durable a través de puertos distintos:
+- ICombatTemporalStateStore para recursos, Deuda de Impacto, reloj lógico, revisiones y outbox;
+- IPlayerCharacterRepository para identidad, clase, baseline, atributos y ciclo de vida;
+- ISoulWalletRepository para saldo y revisión de wallet;
+- IPlayerEnergyStateRepository para seis energías, cantidades, máximos, desbloqueos y revisión.
 
-## 2. Esquema v8
+Cada dominio conserva sus propietarios y contratos. Comparten el documento durable, no el modelo de dominio.
 
-El documento contiene:
+## 2. Payload versionado
 
-- versión del esquema;
+El payload conserva:
+- versión de esquema;
 - tick lógico y tasa de ticks;
-- combatientes y sus recursos/estadísticas temporales;
+- combatientes y recursos/estadísticas temporales;
 - IDs de impactos comprometidos y outbox pendiente;
-- personajes jugadores con identidad, clase, ciclo de vida, baseline y atributos actuales;
-- wallets de Almas por jugador, con saldo Int64 y revisión;
-- PlayerEnergyStates por jugador, con seis pools, cantidades actuales, máximos, flags de desbloqueo y revisión.
+- personajes jugadores con identidad, clase, ciclo de vida, baseline y atributos;
+- wallets de Almas por jugador;
+- PlayerEnergyStates con seis pools, cantidades, máximos, desbloqueos y revisión.
 
-Las colecciones se serializan en orden determinista. Los personajes se clonan al guardar y al cargar, por lo que el repositorio no expone una referencia mutable interna.
+Las colecciones se serializan en orden determinista. Los snapshots de personaje se separan de las instancias internas para evitar exponer referencias mutables.
 
-## 3. Migración
+## 3. SQLite y slots
 
-El cargador acepta los esquemas v1 a v7 existentes. Los documentos v1–v5 se interpretan sin personajes, wallets ni estado de energías; los documentos v6 conservan personajes; los documentos v7 conservan personajes y wallets. Los documentos anteriores a v8 se interpretan con una colección de PlayerEnergyStates vacía. La primera mutación posterior los escribe con el esquema v8.
+La infraestructura crea GameSaveSlots con:
+- SlotId: identificador estable y clave primaria;
+- PayloadJson: documento de guardado versionado completo;
+- Revision: revisión monotónica del slot;
+- UpdatedAtUtc: instante UTC de la última escritura.
 
-No se descartan los campos anteriores de reloj, estado, IDs comprometidos, outbox ni personajes. Las migraciones existentes de v1–v6 se conservan.
+Cada mutación serializa el documento completo y lo confirma en una transacción SQLite. Las escrituras usan compare-and-swap por revisión. Si otra instancia modificó el slot desde que se abrió, el escritor obsoleto recibe conflicto explícito y debe reabrir el slot; no se intenta fusionar estado autoritativo.
 
-## 4. Atomicidad y concurrencia
+Se habilitan WAL, foreign keys y busy timeout acotado. Se conserva el límite de agregado/serialización existente, en lugar de dividir el estado autoritativo en tablas independientes.
 
-Cada mutación escribe el documento completo a un archivo temporal del mismo directorio, fuerza el contenido al disco y reemplaza atómicamente el destino. Por tanto, una escritura de personaje no deja el archivo con el estado de combate truncado, y una escritura de combate conserva los personajes ya guardados.
+## 4. Importación JSON heredada
 
-La sincronización y compare-and-swap se limitan a una instancia del repositorio dentro de un proceso. Dos procesos o dos instancias independientes no comparten un bloqueo. La operación `IGameSaveTransactionStore.TryCommitPlayerProgression` compromete personaje, débito de wallet y estado temporal de combate; si existe PlayerEnergyState, exige y confirma también su snapshot actualizado en la misma escritura.
+Cuando el slot SQLite seleccionado todavía no existe y se proporciona una ruta JSON heredada:
+1. el archivo original se lee sin modificarlo;
+2. el loader versionado valida/restaura esquemas soportados 1–8;
+3. solo después de validar se inserta el payload en una transacción SQLite;
+4. el archivo original se conserva como respaldo;
+5. las escrituras posteriores se dirigen a SQLite.
+
+Un slot ya existente nunca se sobrescribe desde un JSON legado. Un documento inválido no crea un slot parcialmente importado.
+
+El constructor JSON de HeadlessCombatRuntime permanece disponible por compatibilidad y pruebas heredadas. SQLite se selecciona explícitamente mediante database path y slot ID.
 
 ## 5. Límites
 
-El documento compartido ya incluye personaje, saldo y revisión de Almas, seis pools de energía y estado temporal de combate. Todavía no incluye equipo, inventario, habilidades, heridas, efectos, compañeros, misiones, reputación, Nemesis ni mundo. La transacción de progresión confirma en una operación el punto de atributo comprado, el débito de Almas, los recursos de combate y, cuando existe, los seis pools de energía y sus desbloqueos.
+No incluye todavía equipo, inventario, habilidades, heridas, efectos, compañeros, misiones, reputación, Nemesis ni mundo completo. El estado espacial runtime tampoco está incluido en el payload actual.
 
-El adaptador `JsonPlayerCharacterRepository` sigue disponible para contextos que quieran persistencia independiente por personaje. El host headless usa el almacén compartido.
+La primera versión no implementa listado, borrado, duplicación de slots, cloud sync, sincronización entre dispositivos ni resolución automática de conflictos. El compare-and-swap detecta escritores obsoletos; no hace merge.
 
 ## 6. Validación
 
-- Personaje, wallet y combatiente sobreviven juntos a una reconstrucción del runtime.
-- La rehidratación de combate no reinicializa recursos ni revisión.
-- Las lecturas de personaje devuelven snapshots separados de la instancia interna.
-- La migración v5 → v7 conserva reloj y estado y añade colecciones vacías de personajes/wallets;
-- La migración v6 → v7 conserva los personajes existentes y añade una colección vacía de wallets;
-- Las wallets sobreviven a la reconstrucción del runtime y se cargan en orden determinista;
-- Una compra de atributo calcula el coste desde el nivel general objetivo y persiste el débito de Almas junto con personaje y combate;
-- Cuando existe PlayerEnergyState, la compra exige su snapshot esperado, conserva las cantidades actuales explícitas, valida los nuevos máximos derivados y confirma el estado de energía junto con los demás participantes; las mutaciones ordinarias usan `TryUpdateEnergyState` con compare-and-swap y el guardado inicial no puede sobrescribir un estado existente;
-- PlayerEnergyState sobrevive a la reconstrucción del runtime sin reinicializar cantidades ni desbloqueos.
+Las pruebas de persistencia cubren reconstrucción de runtime, slots, transacciones, control de revisión y migración desde JSON legado. Esto no demuestra guardado integral del mundo ni sincronización distribuida.
