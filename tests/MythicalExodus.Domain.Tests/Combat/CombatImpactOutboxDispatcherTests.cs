@@ -47,6 +47,50 @@ public sealed class CombatImpactOutboxDispatcherTests
         Assert.Contains(impactId, eventSink.PublishedIds);
     }
 
+    [Fact]
+    public void Large_outbox_batch_retries_after_mid_stream_failure_without_losing_or_duplicating_events()
+    {
+        const int impactCount = 2_000;
+        const int failOnAcceptedPublication = 513;
+
+        var state = CreateState();
+        var store = new InMemoryCombatTemporalStateStore();
+        store.Register(state);
+        var resolution = CreateResolution(state.Resources);
+        var impactIds = Enumerable.Range(0, impactCount)
+            .Select(_ => Guid.NewGuid())
+            .ToArray();
+
+        foreach (var impactId in impactIds)
+            Assert.True(store.CommitImpactBatch(
+                impactId,
+                Array.Empty<CombatantImpactStateMutation>(),
+                resolution));
+
+        var eventSink = new FailOnceAcknowledgingEventSink(failOnAcceptedPublication);
+        var dispatcher = new CombatImpactOutboxDispatcher(
+            store,
+            new TestEligibilitySink(),
+            eventSink);
+
+        Assert.Throws<InvalidOperationException>(() => dispatcher.DispatchPending());
+
+        Assert.Equal(impactCount - (failOnAcceptedPublication - 1), store.GetPendingImpactOutbox().Count);
+        Assert.Equal(failOnAcceptedPublication - 1, eventSink.AcknowledgedIds.Count);
+
+        Assert.Equal(
+            impactCount - (failOnAcceptedPublication - 1),
+            dispatcher.DispatchPending());
+
+        Assert.Empty(store.GetPendingImpactOutbox());
+        Assert.Equal(impactCount, eventSink.PublishedIds.Count);
+        Assert.Equal(impactCount, eventSink.AcknowledgedIds.Count);
+        Assert.Equal(impactIds, eventSink.PublishedIdsInFirstAcceptanceOrder);
+        Assert.Equal(impactIds, eventSink.AcknowledgedIdsInOrder);
+        Assert.Equal(impactCount + 1, eventSink.PublishCallCount);
+        Assert.Equal(0, dispatcher.DispatchPending());
+    }
+
     private static CombatTemporalState CreateState()
     {
         var attributes = new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99);
@@ -100,6 +144,37 @@ public sealed class CombatImpactOutboxDispatcherTests
         {
             DeliveryCount++;
             Values[entityId] = isEligible;
+        }
+    }
+
+    private sealed class FailOnceAcknowledgingEventSink(int failOnAcceptedPublication) :
+        ICombatImpactEventSink,
+        ICombatImpactEventAcknowledgementSink
+    {
+        private readonly HashSet<Guid> _published = [];
+        private readonly HashSet<Guid> _acknowledged = [];
+
+        public int PublishCallCount { get; private set; }
+        public List<Guid> PublishedIdsInFirstAcceptanceOrder { get; } = [];
+        public List<Guid> AcknowledgedIdsInOrder { get; } = [];
+        public IReadOnlySet<Guid> PublishedIds => _published;
+        public IReadOnlySet<Guid> AcknowledgedIds => _acknowledged;
+
+        public void Publish(Guid impactId, CombatImpactResolutionResult impact)
+        {
+            PublishCallCount++;
+            if (!_published.Add(impactId))
+                return;
+
+            PublishedIdsInFirstAcceptanceOrder.Add(impactId);
+            if (_published.Count == failOnAcceptedPublication)
+                throw new InvalidOperationException("Simulated process failure after consumer acceptance.");
+        }
+
+        public void Acknowledge(Guid impactId)
+        {
+            if (_acknowledged.Add(impactId))
+                AcknowledgedIdsInOrder.Add(impactId);
         }
     }
 
