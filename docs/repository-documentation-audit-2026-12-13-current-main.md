@@ -40,7 +40,7 @@ Cuatro escenarios prueban transiciones de fases de jefe, cadena de Muertebendita
 
 En la fecha de corte, PR #78 (Bound headless combat impact event memory retention) permanece abierta. Su propuesta limita el historial diagnóstico a 256 resultados y mantiene IDs de deduplicación solo mientras los impactos están pendientes de ACK durable. El objetivo es preservar idempotencia de reintentos y evitar retención histórica indefinida.
 
-Aunque su rama haya superado etapas de Restore/Build/Test en una ejecución anterior, no debe considerarse integrada ni validada completamente mientras falten los pasos restantes de CI, revisión y merge. La documentación de main describe la retención como pendiente y no atribuye al sink actual un límite de 256.
+La ejecución completa de GitHub Actions #720 para el SHA aab96e2 terminó con éxito, incluidos Restore, Build, Test, benchmarks y publicación de informes. La PR permanece abierta y no está integrada; por tanto, la documentación de main describe la retención como pendiente y no atribuye al sink actual un límite de 256.
 
 ## 5. Estado técnico que debe permanecer explícito
 
