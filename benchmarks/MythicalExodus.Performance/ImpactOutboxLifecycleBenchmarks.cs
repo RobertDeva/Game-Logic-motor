@@ -34,7 +34,6 @@ public class ImpactOutboxLifecycleBenchmarks
     /// </summary>
     [Benchmark]
     [InvocationCount(1)]
-    [UnrollFactor(1)]
     public long RetainedManagedBytesAfterAcknowledgement()
     {
         ForceFullCollection();
