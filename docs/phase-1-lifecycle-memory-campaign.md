@@ -1,96 +1,93 @@
 # Fase 1 — campaña de ciclo de vida y memoria
 
-**Estado:** validación final pendiente de CI y revisión de resultados de benchmark.  \
-**Rama de trabajo:** `phase-1/lifecycle-memory-stress`  \
-**PR:** #81 (draft, abierto; no fusionado).  \
-**Objetivo:** verificar que el procesamiento y la publicación de impactos conservan la entrega, la idempotencia y la liberación de datos transitorios bajo cargas repetidas y fallos recuperables.
+**Estado:** pendiente de la validación final del HEAD en CI y de inspeccionar los informes de benchmark.  
+**Rama:** `phase-1/lifecycle-memory-stress`  
+**PR:** [#81](https://github.com/RobertDeva/Game-Logic-motor/pull/81), abierto y en draft; no fusionado.  
+**Objetivo:** comprobar entrega, idempotencia y liberación de datos transitorios del outbox bajo carga sostenida y fallos recuperables.
 
-Esta fase no modifica las reglas de combate ni cambia la semántica del outbox. Añade validación alrededor de los contratos existentes.
+No se modifican reglas de combate ni semántica de producción; esta fase añade pruebas, mediciones y documentación.
 
-## Alcance
+## Cobertura
 
-1. Procesar lotes de miles de entradas del outbox.
-2. Simular un fallo después de que el consumidor acepte un evento, pero antes de que el dispatcher confirme durablemente la entrada.
-3. Reintentar desde el primer elemento pendiente sin volver a aplicar el estado ya comprometido.
-4. Verificar orden, ausencia de pérdida, ausencia de duplicación y ACK únicamente después de retirar durablemente la entrada.
-5. Validar por separado la retención diagnóstica acotada del sink headless y la retirada de entradas pendientes.
-6. Medir memoria retenida y asignaciones en ciclos sostenidos; los tiempos de benchmark no son assertions de corrección.
-7. Distinguir la cola transitoria del outbox del ledger de IDs comprometidos, cuya retención respalda la idempotencia.
-
-## Cobertura incorporada
-
-### Lote de 2.000 eventos con fallo intermedio
+### Lote de 2.000 impactos con fallo intermedio
 
 `CombatImpactOutboxDispatcherTests.Large_outbox_batch_retries_after_mid_stream_failure_without_losing_or_duplicating_events`:
 
-- Prepara 2.000 entradas con identificadores únicos en el almacén de referencia en memoria.
-- El consumidor acepta el evento 513 y simula un fallo antes de que el dispatcher pueda confirmar su entrega.
-- Comprueba que las primeras 512 entradas quedaron confirmadas y que las 1.488 restantes siguen pendientes.
-- Reintenta el dispatcher y verifica que todas las entradas se confirman en el orden original.
-- Verifica que el evento 513 se vuelve a intentar, pero no se acepta dos veces.
-- Comprueba que cada identificador recibe exactamente un ACK y que un despacho adicional no produce entregas.
+- Prepara 2.000 entradas únicas en el almacén en memoria.
+- El consumidor acepta el impacto 513 y simula un fallo antes de que el dispatcher pueda completar el ACK durable.
+- Verifica que los primeros 512 quedan confirmados y que 1.488 permanecen pendientes.
+- El reintento procesa el sufijo en orden; el impacto 513 se vuelve a intentar, pero el consumidor idempotente no lo acepta dos veces.
+- Cada ID recibe exactamente un ACK y un despacho posterior no produce entregas.
 
-La prueba usa mutaciones vacías deliberadamente: aísla el ciclo de vida de publicación/ACK del outbox y no pretende demostrar el rendimiento de las transacciones de combate con mutaciones de personajes. La prueba existente de fallo de entrega sigue cubriendo que la revisión del estado del combatiente no vuelve a incrementarse durante el reintento.
+Se usan mutaciones vacías para aislar el ciclo de publicación/ACK. La prueba previa de entrega fallida sigue verificando que la revisión del combatiente no se aplica dos veces.
 
-### Recuperación del outbox SQLite después de reinicio
+### Recuperación SQLite tras reinicio
 
 `CombatImpactOutboxDispatcherTests.Sqlite_outbox_survives_restart_and_resumes_after_acceptance_before_acknowledgement`:
 
-- Persiste 128 entradas en un slot SQLite.
-- Simula el fallo después de que el consumidor acepte la entrada 65 y antes de su ACK durable.
-- Confirma las primeras 64 entradas y deja 64 pendientes.
-- Abre una nueva instancia del almacén desde el mismo slot y verifica que el sufijo pendiente se reconstruye.
-- Reutiliza un consumidor idempotente que conserva su registro de aceptación, simulando un consumidor externo durable que sobrevive al reinicio del runtime.
-- Reanuda la entrega, confirma las 128 entradas exactamente una vez y vuelve a abrir SQLite para verificar que no queda outbox pendiente.
+- Persiste 128 entradas.
+- Simula aceptación por el consumidor del impacto 65 antes del ACK durable.
+- Deja las primeras 64 confirmadas y 64 pendientes.
+- Abre otra instancia del almacén sobre el mismo archivo y verifica la recuperación del sufijo.
+- Reanuda con un consumidor idempotente cuyo registro de aceptación representa el estado durable externo que sobrevive al reinicio.
+- Confirma las 128 entradas sin pérdida ni duplicación y vuelve a abrir SQLite para comprobar que el outbox está vacío.
 
-Esta prueba valida la recuperación durable del outbox, no la sincronización de dos runtimes escribiendo simultáneamente ni la durabilidad de un Event Bus de producción.
+La prueba cubre la recuperación del outbox; no cubre escritores concurrentes en procesos distintos ni un Event Bus de producción.
 
-### 10.000 ciclos de compromiso y ACK
+### 10.000 ciclos sostenidos
 
 `CombatImpactOutboxDispatcherTests.Sustained_acknowledged_impact_cycles_clear_pending_outbox_and_preserve_idempotency`:
 
-- Ejecuta 10.000 compromisos de impacto con IDs únicos en el almacén en memoria.
-- Confirma el ACK y la retirada de cada entrada del outbox antes de continuar.
-- Verifica al final que no queda ninguna entrada pendiente.
-- Reintenta dos IDs ya confirmados (el primero y el último) y comprueba que no se recrean entradas en el outbox.
+- Compromete y confirma 10.000 impactos únicos.
+- Verifica que no queda ninguna entrada pendiente.
+- Reintenta los IDs primero y último y confirma que no se recrean entradas.
 
-Esta prueba no mide bytes retenidos ni el rendimiento de persistencia. Comprueba el límite funcional entre dos tipos de retención: las entradas pendientes deben desaparecer tras el ACK; los IDs comprometidos permanecen en el ledger de idempotencia para impedir que un impacto antiguo vuelva a aplicarse.
+El ledger de IDs comprometidos permanece intencionalmente para impedir que un impacto antiguo se aplique de nuevo. No se debe podar sin una política segura de expiración/compactación.
+
+### Historial diagnóstico limitado
+
+La prueba existente `Published_impact_diagnostics_retain_only_the_most_recent_bounded_history` procesa 300 impactos en el runtime headless y verifica que `PublishedImpacts` conserva solo los 256 más recientes. Esta cobertura ya existía y se mantiene como protección contra crecimiento del historial diagnóstico.
 
 ## Benchmark de memoria
 
-`ImpactOutboxLifecycleBenchmarks` ejecuta lotes de 1.000 y 10.000 impactos:
+`ImpactOutboxLifecycleBenchmarks` utiliza BenchmarkDotNet con lotes de 1.000 y 10.000 impactos:
 
-- `CommitAndAcknowledgeBatch` mide asignaciones y coste de la operación completa mediante BenchmarkDotNet `MemoryDiagnoser`.
-- `RetainedManagedBytesAfterAcknowledgement` fuerza una recolección completa antes y después del lote y estima la memoria administrada viva que retiene el almacén tras el ACK.
-- Ambos recorridos comprueban que el outbox termina vacío.
-- La memoria retenida incluye el ledger de IDs comprometidos, que se conserva intencionalmente durante la vida del almacén. La medición no debe interpretarse como memoria del outbox pendiente.
-- La medición de bytes retenidos es diagnóstica y dependiente del runtime; no se usa como umbral rígido de test.
+- `CommitAndAcknowledgeBatch` mide asignaciones y coste de completar el lote con `MemoryDiagnoser`.
+- `RetainedManagedBytesAfterAcknowledgement` fuerza GC completo antes y después del lote y estima la memoria administrada viva que retiene el almacén.
+- Ambos caminos comprueban que el outbox termina vacío.
+- La memoria viva incluye el ledger de IDs comprometidos; no representa memoria de entradas pendientes.
+- La medición de memoria retenida es diagnóstica y dependiente del runtime; no se usa como umbral rígido de test.
 
-El ledger durable debe analizarse también en SQLite, por separado del almacén en memoria, antes de definir cualquier estrategia de compactación.
+## Hallazgo de persistencia y límite explícito
 
-## Contratos de aceptación
+La inspección de `JsonCombatTemporalStateStore.Persist` confirma que cada persistencia construye el documento completo, ordena y serializa todos los IDs comprometidos y todas las entradas pendientes, y escribe el documento completo. Además, `CommitImpactBatch` construye una copia del conjunto de IDs antes de persistirlo. Por tanto, el ledger crece con el historial y el coste de persistencia puede crecer con ese historial.
 
-- Ningún impacto comprometido desaparece antes de completar la entrega requerida.
-- Una entrega repetida del mismo `ImpactId` no duplica efectos en un consumidor idempotente.
-- El ACK se ejecuta solo después de que el almacén confirme la retirada durable de la entrada.
-- Un fallo intermedio deja pendientes únicamente la entrada fallida y el sufijo aún no procesado.
-- Reintentar no vuelve a aplicar la mutación de estado del impacto.
-- El historial diagnóstico del sink permanece limitado a su capacidad documentada de 256 resultados.
-- Las entradas transitorias del outbox desaparecen después del ACK durable.
-- El ledger de IDs comprometidos puede crecer con el historial de impactos; es retención intencional de idempotencia y requiere una política de compactación/expiración segura antes de poder acotarse.
-- La memoria retenida de estructuras transitorias no debe crecer proporcionalmente al número total de eventos ya confirmados.
-- Los resultados de benchmark se informan aparte; no se usan umbrales de tiempo ruidosos de CI como assertions funcionales.
+Esto no se cambia en esta fase: eliminar IDs podría romper idempotencia, y reemplazar el formato/estrategia de persistencia sería un cambio arquitectónico distinto. Se registra como seguimiento obligatorio antes de cargas de producción largas: medir el coste durable con SQLite/JSON y diseñar una política de checkpoint o compactación que preserve la deduplicación tras reinicios. El benchmark actual mide el almacén en memoria; no se debe presentar como medición del coste durable.
 
-## Criterios pendientes antes de cerrar
+## Criterios de aceptación
 
-1. CI verde para el HEAD final de la rama, incluidos los benchmarks y la carga de artefactos.
-2. Inspección de los informes BenchmarkDotNet para 1.000 y 10.000 impactos.
-3. Prueba explícita del límite de 256 resultados del sink headless y de la retirada de cualquier estado temporal de entrega, si no está ya cubierta por una prueba existente.
-4. Análisis separado del crecimiento del ledger durable de IDs comprometidos en SQLite y decisión documentada sobre checkpoint/compactación. No se eliminarán IDs sin un contrato de expiración seguro.
+- Ningún impacto comprometido se pierde antes de completar la entrega requerida.
+- La repetición del mismo `ImpactId` no duplica efectos en un consumidor idempotente.
+- El ACK ocurre después de que el almacén confirme la retirada de la entrada.
+- Un fallo intermedio deja pendiente solo la entrada fallida y el sufijo no procesado.
+- Reintentar no vuelve a aplicar la mutación de estado.
+- El historial diagnóstico headless queda limitado a 256 resultados.
+- Las entradas del outbox desaparecen después del ACK durable.
+- La memoria transitoria del outbox no retiene todas las entradas históricas confirmadas.
+- La retención del ledger de idempotencia queda explícita y no se elimina sin una política segura.
+- Las cifras de benchmark se publican como mediciones, no como umbrales funcionales frágiles.
+
+## Puertas finales
+
+1. CI verde para el HEAD actual, incluidos tests, BenchmarkDotNet y carga de artefactos.
+2. Inspección y registro de los resultados de los benchmarks de 1.000 y 10.000 impactos.
+3. Verificar que los artefactos publicados corresponden al HEAD que contiene ambos métodos de benchmark.
+
+El análisis/optimización de persistencia durable y una política de compactación del ledger son seguimiento arquitectónico separado, no una modificación improvisada dentro de esta fase.
 
 ## Límites
 
-- La prueba con almacén en memoria no sustituye las pruebas de durabilidad de SQLite.
-- La retención de identificadores comprometidos por el almacén durable puede ser necesaria para idempotencia; no debe eliminarse para reducir memoria sin un contrato de expiración seguro.
+- La prueba en memoria no sustituye pruebas de durabilidad SQLite.
+- El ledger comprometido puede crecer indefinidamente; no se ha implementado compactación.
 - El sink headless no es un Event Bus de producción.
 - Esta fase no altera fórmulas, atributos, recursos, postura, daño, animaciones ni reglas de combate de Mythical Exodus.
