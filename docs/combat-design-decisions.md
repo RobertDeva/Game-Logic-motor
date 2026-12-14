@@ -777,7 +777,7 @@ La disciplina aporta los perfiles cinemáticos/movimientos y animaciones, no una
 4. **Caminar:** es un comando direccional continuo e independiente. Permanece activo mientras se mantenga la entrada; direcciones opuestas simultáneas sobre un mismo eje se neutralizan.
 5. **Sprint y salto:** son comandos adicionales acoplables al movimiento.
 6. **Habilidades especiales:** tienen precedencia sobre los ataques y no pueden cancelarse una vez iniciadas.
-7. **Compatibilidad temporal de ataques y desplazamiento:** se permite atacar mientras se camina, corre, salta o se utiliza el gancho, siempre que el movimiento correspondiente haya comenzado antes de iniciar el ataque.
+7. **Compatibilidad temporal de ataques y desplazamiento:** se permite atacar mientras se camina, corre, salta o se utiliza el gancho, pero el comando de ataque debe introducirse después de que el movimiento correspondiente haya comenzado. Si el ataque estaba pendiente antes de que comience correr/saltar/usar el gancho, se descarta al ejecutarse ese desplazamiento; no se conserva para ejecutarlo durante el movimiento. Para atacar durante él, debe recibirse un nuevo comando de ataque mientras ya está en curso.
 8. **Desplazamientos contextuales:** se mantienen las restricciones aprobadas para escalada, sprint lateral/vertical por paredes, gancho, balanceo y estado aéreo, detalladas en la especificación vinculada.
 
 ### Autoridad y separación
@@ -817,7 +817,6 @@ Los ataques son la excepción: pueden ser cancelados por otra acción cuando la 
 
 ### Cuestiones expresamente pendientes
 
-- La interacción exacta entre el descarte por desplazamiento y la posibilidad de atacar después de que caminar/correr/saltar/gancho ya haya comenzado.
 - Qué ocurre con un ataque pendiente cuando se inicia una habilidad especial, más allá de que la habilidad especial tiene precedencia sobre los ataques.
 - La representación técnica del último comando (un selector global o canales internos), siempre que el resultado observable conserve la regla de un único comando más reciente.
 - Parámetros y condiciones espaciales concretas que todavía no se hayan definido para los desplazamientos especiales.
