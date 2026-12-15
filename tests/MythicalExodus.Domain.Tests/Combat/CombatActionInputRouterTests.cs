@@ -28,7 +28,7 @@ public sealed class CombatActionInputRouterTests
     {
         var (scheduler, router, player) = CreateRouter();
         var committed = NonContactTimeline("player.committed-ability");
-        scheduler.Schedule(player, CombatScheduledActionKind.Ability, committed);
+        scheduler.TryScheduleImmediately(player, CombatScheduledActionKind.Ability, committed);
 
         var attack = ContactTimeline("player.attack");
         var receipt = router.Submit(
@@ -80,7 +80,7 @@ public sealed class CombatActionInputRouterTests
             activeWindows: [new CombatActionTickWindow(2, 8)],
             cancellationWindows: [new CombatActionTickWindow(0, 0)],
             activePhaseStartsAtTick: 2);
-        scheduler.Schedule(player, CombatScheduledActionKind.Offensive, attackTimeline);
+        scheduler.TryScheduleImmediately(player, CombatScheduledActionKind.Offensive, attackTimeline);
 
         var blockTimeline = NonContactTimeline("player.block");
         var receipt = router.SubmitImmediately(
@@ -99,7 +99,7 @@ public sealed class CombatActionInputRouterTests
     public void Deferred_immediate_submission_is_not_added_to_the_scheduler_fifo()
     {
         var (scheduler, router, player) = CreateRouter();
-        scheduler.Schedule(
+        scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Ability,
             NonContactTimeline("player.committed-ability"));
@@ -126,7 +126,7 @@ public sealed class CombatActionInputRouterTests
             activeWindows: [],
             cancellationWindows: [new CombatActionTickWindow(0, 0)],
             activePhaseStartsAtTick: 1);
-        scheduler.Schedule(player, CombatScheduledActionKind.Ability, committedAbility);
+        scheduler.TryScheduleImmediately(player, CombatScheduledActionKind.Ability, committedAbility);
 
         var blockTimeline = NonContactTimeline("player.block");
         var receipt = router.SubmitImmediately(
@@ -197,7 +197,7 @@ public sealed class CombatActionInputRouterTests
     public void Air_compatible_block_input_can_be_scheduled_during_jump()
     {
         var (scheduler, router, player) = CreateRouter();
-        scheduler.Schedule(player, CombatScheduledActionKind.Jump, NonContactTimeline("player.jump"));
+        scheduler.TryScheduleImmediately(player, CombatScheduledActionKind.Jump, NonContactTimeline("player.jump"));
 
         var block = router.SubmitBlockInput(
             player,
