@@ -1,132 +1,133 @@
-# Neutralización de la admisión del scheduler — plan de refactorización v1
+# Separación de admisión, ejecución y persistencia del combate
 
-**Estado:** auditoría completada; primera etapa de aislamiento por combatiente y admisión inmediata del router implementada parcialmente. La retirada total de FIFO y la migración de persistencia siguen pendientes.
+**Estado:** implementación realizada en la rama; validación CI de la última revisión pendiente.  
+**Rama:** `refactor/combat-scheduler-neutral-admission-v1`  
 **Base:** `feature/combat-player-input-admission-v1` en `030217e1ed38abfd9f3bc6df04f82babc0fe33b0`.
-**Alcance:** retirar del scheduler la política implícita de espera FIFO y dejar la selección/admisión de comandos en políticas explícitas.
 
-## 1. Decisión arquitectónica
+## 1. Responsabilidades definitivas
 
-El scheduler no debe imponer FIFO al jugador, NPC ni enemigos. Tampoco debe seleccionar automáticamente «el siguiente comando» por el mero orden de llegada.
+La arquitectura separa cuatro responsabilidades:
 
-Responsabilidades:
+1. **Entrada:** normaliza y valida la intención recibida.
+2. **Política de admisión por actor:** decide aceptar, reemplazar, descartar, conservar o volver a intentar una intención.
+3. **Scheduler del encuentro:** comparte el reloj lógico, inicia las acciones admitidas, aplica compatibilidad/cancelación y avanza únicamente ejecuciones activas.
+4. **Persistencia del runtime:** guarda en un mismo checkpoint el scheduler y los estados pendientes de las políticas que los poseen.
 
-- **Entrada:** recibe una intención normalizada.
-- **Política de admisión:** decide aceptar, reemplazar, descartar, conservar para reintento o rechazar la intención.
-- **Scheduler:** intenta iniciar una acción admitida, valida compatibilidad temporal y cancelación, y avanza las ejecuciones activas.
-- **Persistencia:** cada política persiste su propio estado pendiente; el scheduler persiste únicamente su reloj, combatientes y acciones activas.
+El scheduler no es una cola de comandos ni decide qué debe hacer un jugador, NPC o enemigo cuando una acción no puede comenzar.
 
-No se define en este documento una política para NPC o enemigos. Cada comportamiento futuro deberá elegir una política explícita según su diseño.
+## 2. Scheduler de ejecución
 
-## 2. Hallazgos verificados en la implementación actual
+`CombatEncounterActionScheduler` conserva por combatiente:
 
-En la rama auditada:
+- Rol y estado activo/inactivo.
+- Ejecuciones de acciones actualmente activas.
 
-1. `CombatEncounterActionScheduler` contiene `Dictionary<EntityId, Queue<PendingAction>>`.
-2. `Schedule()` encola automáticamente una solicitud cuando ya hay una solicitud pendiente o cuando `TryStart()` no puede comenzar la acción.
-3. `AdvanceTo()` llama a `ProcessAllPending()`; las solicitudes se reintentan y comienzan en orden FIFO.
-4. `CaptureState()` serializa las solicitudes como `PendingActions`; `RestoreState()` las reintroduce en las colas.
-5. `SetCombatantActive(false)` limpia tanto acciones activas como pendientes.
-6. `CombatActionInputRouter.Submit()` llama a `Schedule()`, mientras `SubmitImmediately()` evita la cola.
-7. Las pruebas de `CombatEncounterActionSchedulerTests` verifican explícitamente el inicio automático de acciones encoladas para jugadores y enemigos.
-8. `docs/combat-encounter-action-scheduler-v1.md` documenta esa cola como comportamiento heredado y reconoce que no debe representar la política de entrada libre del jugador.
-9. `docs/combat-free-action-command-policy-v1.md` establece que solo ataques fuertes/débiles tienen una plaza pendiente y que las demás acciones no deben acumularse en FIFO.
+El scheduler mantiene un único reloj para el encuentro. No crea un reloj ni scheduler independiente por actor.
 
-La implementación actual, por tanto, contradice la separación de responsabilidades ya descrita en la documentación funcional.
+### API y comportamiento
 
-## 2.1 Cambios implementados en esta rama
+- `TryScheduleImmediately` intenta admitir una acción y devuelve `Started`, `StartedConcurrently`, `Replaced`, `Deferred` o `Rejected`.
+- `Deferred` significa que el scheduler no retuvo la intención.
+- `AdvanceTo` solo avanza las ejecuciones activas y elimina las completadas/canceladas. Nunca inicia una solicitud anterior.
+- `TryStartRetainedAction` permite que una política externa reintente una intención que ella misma conserva, manteniendo el ID reservado por el scheduler.
+- `Schedule` queda como alias obsoleto de admisión inmediata para compatibilidad de código fuente; ya no encola.
+- Los accesos heredados `GetPendingActionCount` y `HasActiveOrPendingAction` no exponen una cola real; el primero devuelve cero y ambos quedan obsoletos.
 
-1. El estado mutable de cada combatiente quedó encapsulado en `CombatantActionState`, que agrupa rol, actividad, ejecuciones activas y solicitudes heredadas en transición. El scheduler mantiene un único reloj compartido; no se crea un scheduler por actor.
-2. `CombatActionInputRouter.Submit()` utiliza admisión inmediata. Una solicitud diferida del jugador no se almacena en la FIFO del scheduler.
-3. Se añadió una prueba que comprueba que el router del jugador devuelve `Deferred` sin retener el comando cuando existe una acción comprometida.
-4. Las pruebas previas ya cubren dos combatientes avanzando ejecuciones independientes sobre el mismo reloj de encuentro.
+El DTO `CombatEncounterActionSchedulerState` conserva el campo serializado `PendingActions` únicamente como campo de compatibilidad con checkpoints anteriores. Las capturas nuevas lo escriben vacío. `RestoreState` rechaza un snapshot que todavía incluya pendientes: el host debe migrarlos primero a una política explícita.
 
-**Límite actual:** `Schedule()` y el procesamiento FIFO heredado todavía existen para consumidores antiguos. `CombatEncounterActionSchedulerState` conserva `PendingActions`; no se ha eliminado ni migrado ese formato. Por tanto, esta rama todavía no cumple el criterio final de scheduler neutral.
+## 3. Políticas externas implementadas
 
-## 3. API objetivo del scheduler
+### 3.1 Jugador — COMBAT-010
 
-El scheduler debe ofrecer una operación de intento inmediato, sin almacenamiento de comandos diferidos:
+`PlayerCombatActionAdmissionPolicy` es independiente del scheduler y mantiene estado separado por combatiente jugador:
 
-- Validar identidad, tipo, registro y actividad del combatiente.
-- Evaluar compatibilidad con las acciones activas.
-- Aplicar las reglas de cancelación autorizadas.
-- Iniciar la acción si es admisible.
-- Devolver un resultado explícito si se inicia, inicia concurrentemente, reemplaza otra acción, se difiere o se rechaza.
-- No conservar internamente la solicitud diferida.
+- Un único ataque pendiente; un nuevo ataque sustituye al pendiente anterior.
+- Un único comando no ofensivo pendiente, global por actor; el comando no ofensivo más reciente sustituye al anterior.
+- Los comandos no ofensivos pendientes tienen prioridad sobre el ataque pendiente.
+- Al comenzar una habilidad especial/arte de combate, se descarta el ataque pendiente.
+- Al comenzar una acción defensiva o un desplazamiento discreto, se descarta el ataque pendiente.
+- Un ataque recibido antes de que comience el desplazamiento no se ejecuta automáticamente durante ese movimiento.
+- Una nueva entrada de ataque recibida después de que el movimiento compatible ya comenzó puede admitirse concurrentemente según el perfil de compatibilidad.
+- Si una defensa llega cuando el ataque activo ya salió de su ventana válida de cancelación, la defensa queda como siguiente comando prioritario y el ataque pendiente se descarta (COMBAT-010-F).
+- Si una acción cancela válidamente el ataque activo, también se descarta el ataque pendiente.
+- Una acción no ofensiva ya iniciada no se cancela ni reemplaza.
 
-Un resultado `Deferred` significa que el scheduler no ha aceptado ni almacenado la intención. La política que hizo la solicitud decide qué hacer después.
+La política se expone desde `HeadlessCombatRuntime.PlayerActions`. `ActionInputs` sigue siendo el router de bajo nivel, no el selector de comandos del jugador. Los adaptadores de jugador deben enviar sus comandos discretos por `PlayerActions`.
 
-`AdvanceTo()` solo avanza y elimina ejecuciones activas. No procesa comandos pendientes.
+La política persiste `PendingAttack` y `PendingCommand` por combatiente. El scheduler y la política publican un único cambio de checkpoint después de cada transición conjunta; así no se guarda una acción iniciada junto con una copia obsoleta del mismo comando pendiente.
 
-No debe existir una API ambigua `Schedule()` que parezca una admisión simple pero que, como efecto lateral, almacene solicitudes en una cola universal.
+Caminar continúa fuera de este mecanismo: es entrada direccional continua y no ocupa ninguna plaza de comandos discretos.
 
-## 4. Políticas externas
+### 3.2 Checkpoints heredados — compatibilidad de migración
 
-Una política externa podrá mantener el estado que realmente necesite. Ejemplos posibles, no decisiones de diseño de NPC:
+`LegacyQueuedCombatActionCompatibilityPolicy` no es una política general para nuevos actores ni para nuevas entradas. Solo recibe comandos que ya estaban guardados en FIFO por versiones anteriores del scheduler.
 
-- Último comando recibido.
-- Una plaza para un ataque pendiente.
-- Prioridad por categoría.
-- Cola limitada.
-- FIFO explícito.
-- Descarte inmediato.
-- Reintento condicionado.
+- Conserva el orden antiguo por combatiente.
+- Conserva los IDs de instancia ya reservados.
+- Reintenta las solicitudes desde el host después de avanzar el scheduler.
+- Mantiene pendientes los intentos que siguen diferidos.
+- Elimina una solicitud cuando se admite o se rechaza conforme al comportamiento anterior.
+- Al desactivar un combatiente, elimina sus pendientes heredados, igual que hacía el scheduler antiguo.
 
-No se implementarán todas por anticipado. Solo se crearán las que tengan un consumidor real y reglas aprobadas.
+No se envían comandos nuevos a esta política. No se define aquí una política de IA para NPC o enemigos.
 
-La política de Mythical Exodus del jugador deberá implementar COMBAT-010 sin trasladar al scheduler el almacenamiento del ataque pendiente ni el selector de último comando.
+## 4. Persistencia y migración de checkpoints
 
-## 5. Persistencia y migración
+El documento general de guardado continúa en esquema 9. El checkpoint interno del runtime ahora tiene su propia versión, independiente del esquema del documento.
 
-El estado actual del scheduler incluye `PendingActions`. Eliminar la cola sin tratar este campo provocaría una ruptura de restauración.
+### Esquema 1 — formato anterior
 
-Antes de retirar el campo se debe:
+Los checkpoints anteriores no tenían `SchemaVersion` y podían incluir:
 
-1. Identificar la versión/formato real de los checkpoints y cómo se versionan actualmente.
-2. Definir cómo se leen checkpoints antiguos que contienen acciones pendientes.
-3. Evitar descartar silenciosamente acciones guardadas.
-4. Mover a una política externa únicamente los estados pendientes cuyo significado esté definido.
-5. Asegurar que la captura/restauración del scheduler y de las políticas forme una unidad coherente.
-6. Mantener las guardias de mutación y la escritura atómica del checkpoint.
-7. Probar restauración con acciones activas, políticas con estado pendiente, combatientes inactivos y ticks pendientes.
+`Scheduler.PendingActions`
 
-No se introducirá una FIFO de compatibilidad como comportamiento por defecto. Cualquier tratamiento transitorio de saves antiguos debe quedar identificado como migración y no convertirse en política para nuevas partidas.
+Al abrirlos, `HeadlessCombatRuntime`:
 
-## 6. Plan de implementación incremental
+1. Los interpreta como checkpoint interno versión 1.
+2. Valida IDs, secuencia, identidad del combatiente y ausencia de colisiones con acciones activas.
+3. Extrae las acciones pendientes del snapshot del scheduler.
+4. Las restaura en `LegacyQueuedCombatActionCompatibilityPolicy`.
+5. Restaura el scheduler con `PendingActions` vacío.
+6. Continúa la ejecución heredada mediante la política externa.
 
-### Incremento A — aislar la admisión
-- Renombrar o sustituir la API de planificación ambigua por un intento de admisión inmediato.
-- Hacer que un conflicto no cancelable produzca `Deferred` sin almacenamiento.
-- Eliminar el procesamiento automático de pendientes de `AdvanceTo()`.
-- Mantener intactas las reglas de compatibilidad y ventanas de cancelación.
+No se descartan silenciosamente acciones guardadas ni se cambia su ID.
 
-### Incremento B — adaptar consumidores
-- Revisar todas las llamadas a `Schedule()`.
-- Sustituirlas por la política explícita que corresponda.
-- No asignar FIFO a NPC/enemigos sin una decisión de comportamiento.
-- Mantener el router de jugador separado de las políticas de IA.
+### Esquema 2 — formato actual
 
-### Incremento C — persistencia
-- Separar el snapshot de ejecución del snapshot de cada política.
-- Migrar checkpoints antiguos de forma explícita.
-- Validar guardado/restauración en el runtime headless.
+Los checkpoints nuevos guardan:
 
-### Incremento D — pruebas y CI
-- Demostrar que un comando diferido no queda almacenado en el scheduler.
-- Demostrar que `AdvanceTo()` nunca inicia por su cuenta una solicitud previa.
-- Demostrar que dos actores pueden utilizar políticas distintas.
-- Demostrar que la política FIFO, si se crea como implementación explícita de prueba, solo ordena cuando se inyecta expresamente.
-- Mantener las pruebas de COMBAT-010 y de cancelación/compatibilidad.
-- Ejecutar la suite completa y benchmarks mediante CI.
+- `SchemaVersion = 2`.
+- Snapshot del scheduler con reloj, combatientes y acciones activas; `Scheduler.PendingActions` siempre vacío.
+- `LegacyQueuedActions`: estado de migración heredada, normalmente vacío después de drenar una partida antigua.
+- `PlayerActionAdmission`: ataques y comandos no ofensivos pendientes de COMBAT-010.
+- Snapshots espaciales, ledger de impactos, rearme de contactos, manifiesto de assets y journal del tick.
 
-## 7. Restricciones de seguridad del cambio
+El scheduler y las políticas se capturan en el mismo documento y transacción. Las transiciones de una política se agrupan con los cambios del scheduler para impedir checkpoints intermedios incoherentes.
 
-- No modificar fórmulas de combate, daño, postura, recursos ni balance.
-- No cambiar ventanas temporales ni reglas aprobadas de cancelación.
-- No cambiar COMBAT-010-A..F.
-- No interpretar `Deferred` como «se ejecutará luego»; significa que el scheduler no retiene la solicitud.
-- No eliminar estado persistido sin migración.
-- No fusionar PR sin autorización expresa.
+Un checkpoint de versión futura desconocida falla de forma explícita. Un checkpoint versión 2 que intente volver a guardar pendientes dentro del scheduler también falla de forma explícita.
 
-## 8. Criterio de finalización
+## 5. Pruebas de regresión añadidas/actualizadas
 
-La refactorización estará completa cuando el scheduler solo gestione ejecuciones activas, no exista ninguna cola de admisión implícita, cada consumidor tenga una política identificable y persistible cuando sea necesario, los checkpoints antiguos estén tratados sin pérdida silenciosa y CI valide los escenarios principales.
+- `AdvanceTo` no inicia acciones diferidas.
+- El estado capturado del scheduler no contiene pendientes.
+- Las acciones activas se restauran sin política de cola interna.
+- La política de jugador conserva un solo ataque pendiente y aplica sustitución por el más reciente.
+- El estado de COMBAT-010 sobrevive a captura/restauración de la política.
+- COMBAT-010-F descarta el ataque pendiente cuando llega una defensa fuera de la ventana de cancelación.
+- Una habilidad especial pendiente tiene prioridad y descarta el ataque al comenzar.
+- Los pendientes de jugador sobreviven a un reinicio real de `HeadlessCombatRuntime`.
+- Los checkpoints heredados con `Scheduler.PendingActions` migran a la política de compatibilidad y conservan IDs/orden.
+- El checkpoint migrado se vuelve a guardar en esquema 2, con las dos colecciones de pendientes del scheduler vacías.
+- Las reglas de cancelación, concurrencia, geometría y tiempo no se rebalancean.
+
+## 6. Límites explícitos
+
+- No se crea una política de IA para NPC/enemigos sin una decisión de comportamiento aprobada.
+- La FIFO heredada solo existe como puente de migración para partidas antiguas.
+- `Schedule` y los métodos de consulta de pendientes permanecen obsoletos temporalmente para evitar una ruptura de API innecesaria; no poseen estado ni comportamiento FIFO.
+- Esta refactorización no declara completo el combate jugable ni añade locomoción libre, navegación o nuevas reglas de movimiento.
+- No se modifica COMBAT-010-A..F.
+
+## 7. Validación
+
+La validación final de esta revisión depende de CI sobre el último commit de la rama. No se debe declarar compilación, pruebas o benchmarks correctos hasta que el run correspondiente termine con conclusión satisfactoria.
