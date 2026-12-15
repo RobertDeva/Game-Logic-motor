@@ -51,6 +51,32 @@ public sealed class CombatActionInputRouterTests
     }
 
     [Fact]
+    public void Immediate_player_input_can_replace_an_attack_inside_its_authored_cancel_window()
+    {
+        var (scheduler, router, player) = CreateRouter();
+        var attackTimeline = new CombatActionTimelineDefinition(
+            new ActionId("player.attack"),
+            durationTicks: 10,
+            recoveryTicks: 2,
+            activeWindows: [new CombatActionTickWindow(2, 8)],
+            cancellationWindows: [new CombatActionTickWindow(0, 0)],
+            activePhaseStartsAtTick: 2);
+        scheduler.Schedule(player, CombatScheduledActionKind.Offensive, attackTimeline);
+
+        var blockTimeline = NonContactTimeline("player.block");
+        var receipt = router.SubmitImmediately(
+            new CombatActionRequest(blockTimeline.ActionId, player),
+            CombatScheduledActionKind.Block,
+            blockTimeline);
+
+        Assert.Equal(CombatActionScheduleStatus.Replaced, receipt.Status);
+        var active = Assert.Single(scheduler.GetActiveActions(player));
+        Assert.Equal(receipt.ActionInstanceId, active.ActionInstanceId);
+        Assert.Equal(CombatScheduledActionKind.Block, active.Kind);
+        Assert.Equal(0, scheduler.GetPendingActionCount(player));
+    }
+
+    [Fact]
     public void Deferred_immediate_submission_is_not_added_to_the_scheduler_fifo()
     {
         var (scheduler, router, player) = CreateRouter();
