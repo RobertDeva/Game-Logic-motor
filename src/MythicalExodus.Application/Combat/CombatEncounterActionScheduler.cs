@@ -315,6 +315,19 @@ public sealed class CombatEncounterActionScheduler
                 "The combatant is not active in this encounter.");
         }
 
+        var prohibitedReason = GetProhibitedCombinationReason(
+            _combatants[combatantId].ActiveActions,
+            pending);
+        if (prohibitedReason is not null)
+        {
+            RaiseStateChanged();
+            return new CombatActionScheduleReceipt(
+                pending.ActionInstanceId,
+                CombatActionScheduleStatus.Rejected,
+                null,
+                prohibitedReason);
+        }
+
         var conflicts = _combatants[combatantId].ActiveActions
             .Where(existing => !CanCoexist(existing, pending))
             .ToArray();
