@@ -1,6 +1,6 @@
 # Separación de admisión, ejecución y persistencia del combate
 
-**Estado:** implementación realizada en la rama; validación CI de la última revisión pendiente.  
+**Estado:** implementación realizada y validada en CI #1023 (build, pruebas y benchmarks completos).  
 **Rama:** `refactor/combat-scheduler-neutral-admission-v1`  
 **Base:** `feature/combat-player-input-admission-v1` en `030217e1ed38abfd9f3bc6df04f82babc0fe33b0`.
 
@@ -129,4 +129,9 @@ Un checkpoint de versión futura desconocida falla de forma explícita. Un check
 
 ## 7. Validación
 
-La validación final de esta revisión depende de CI sobre el último commit de la rama. No se debe declarar compilación, pruebas o benchmarks correctos hasta que el run correspondiente termine con conclusión satisfactoria.
+CI #1023 terminó correctamente sobre el código final de esta revisión:
+
+- Restore y compilación de toda la solución en .NET 8 Release: correctos.
+- Suite completa de pruebas: correcta.
+- BenchmarkDotNet: 12 benchmarks ejecutados correctamente.
+- Reporte de rendimiento subido como artefacto: https://github.com/RobertDeva/Game-Logic-motor/actions/runs/49538773624/artifacts/16879366540.
