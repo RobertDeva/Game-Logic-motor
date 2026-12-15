@@ -109,8 +109,15 @@ public sealed class PlayerCombatActionAdmissionPolicy
     public bool HasPendingCommand(EntityId combatantId) =>
         GetActor(combatantId).PendingCommand is not null;
 
-    public void DiscardForCombatant(EntityId combatantId) =>
-        _actors.Remove(combatantId);
+    public void DiscardForCombatant(EntityId combatantId)
+    {
+        if (!_actors.Remove(combatantId, out var actor))
+            return;
+        if (actor.PendingAttack is { } attack)
+            _scheduler.ReleaseReservedActionInstanceId(attack.ActionInstanceId);
+        if (actor.PendingCommand is { } command)
+            _scheduler.ReleaseReservedActionInstanceId(command.ActionInstanceId);
+    }
 
     public CombatActionScheduleReceipt Submit(
         CombatActionRequest request,
@@ -132,9 +139,9 @@ public sealed class PlayerCombatActionAdmissionPolicy
             if (kind == CombatScheduledActionKind.Offensive && actor.PendingCommand is not null)
             {
                 var actionId = _scheduler.ReserveActionInstanceId();
-                actor.PendingAttack = CombatEncounterActionScheduler.CaptureAction(
+                SetPendingAttack(actor, CombatEncounterActionScheduler.CaptureAction(
                     actionId, request.ActorId, kind, timeline,
-                    concurrency ?? new CombatActionConcurrencyProfile(), null, null);
+                    concurrency ?? new CombatActionConcurrencyProfile(), null, null));
                 receipt = new CombatActionScheduleReceipt(
                     actionId, CombatActionScheduleStatus.Deferred, null,
                     "A higher-priority non-offensive player command is already pending.");
@@ -193,11 +200,11 @@ public sealed class PlayerCombatActionAdmissionPolicy
                 concurrency ?? new CombatActionConcurrencyProfile(), null, null);
             if (kind == CombatScheduledActionKind.Offensive)
             {
-                actor.PendingAttack = pending;
+                SetPendingAttack(actor, pending);
             }
             else
             {
-                actor.PendingCommand = pending;
+                SetPendingCommand(actor, pending);
                 if ((kind is CombatScheduledActionKind.Block or CombatScheduledActionKind.Dodge) &&
                     _scheduler.GetActiveActions(actorId).Any(action =>
                         action.Kind == CombatScheduledActionKind.Offensive &&
@@ -205,7 +212,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
                 {
                     // COMBAT-010-F: defense received after the attack's valid
                     // cancellation window supersedes and discards the queued attack.
-                    actor.PendingAttack = null;
+                    SetPendingAttack(actor, null);
                 }
             }
 
@@ -213,9 +220,9 @@ public sealed class PlayerCombatActionAdmissionPolicy
         }
 
         if (kind == CombatScheduledActionKind.Offensive)
-            actor.PendingAttack = null;
+            SetPendingAttack(actor, null);
         else
-            actor.PendingCommand = null;
+            SetPendingCommand(actor, null);
 
         var actionStarted = receipt.Status is
             CombatActionScheduleStatus.Started or
@@ -255,7 +262,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
                     if (receipt.Status == CombatActionScheduleStatus.Deferred)
                         continue;
 
-                    actor.PendingCommand = null;
+                    SetPendingCommand(actor, null);
                     changed = true;
                     if (receipt.Status is CombatActionScheduleStatus.Started or
                         CombatActionScheduleStatus.StartedConcurrently or CombatActionScheduleStatus.Replaced)
@@ -263,7 +270,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
                         if (receipt.Status == CombatActionScheduleStatus.Replaced ||
                             (command.Kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt) ||
                             IsDefensive(command.Kind) || IsMovement(command.Kind))
-                            actor.PendingAttack = null;
+                            SetPendingAttack(actor, null);
                     }
                 }
 
@@ -281,6 +288,22 @@ public sealed class PlayerCombatActionAdmissionPolicy
 
         if (changed)
             _scheduler.NotifyStateChanged();
+    }
+
+    private void SetPendingAttack(ActorState actor, CombatSchedulerActionState? pending)
+    {
+        if (actor.PendingAttack is { } previous &&
+            previous.ActionInstanceId != pending?.ActionInstanceId)
+            _scheduler.ReleaseReservedActionInstanceId(previous.ActionInstanceId);
+        actor.PendingAttack = pending;
+    }
+
+    private void SetPendingCommand(ActorState actor, CombatSchedulerActionState? pending)
+    {
+        if (actor.PendingCommand is { } previous &&
+            previous.ActionInstanceId != pending?.ActionInstanceId)
+            _scheduler.ReleaseReservedActionInstanceId(previous.ActionInstanceId);
+        actor.PendingCommand = pending;
     }
 
     private ActorState GetActor(EntityId combatantId)
