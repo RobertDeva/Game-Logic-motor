@@ -1,6 +1,6 @@
 # Núcleo compartido de acciones y animaciones — arquitectura v1
 
-**Estado:** decisión arquitectónica aprobada; migración de código pendiente.
+**Estado:** runtime genérico integrado como fuente temporal del adaptador de combate; checkpoint genérico de host integrado en fase inicial.
 **Rama de trabajo:** `refactor/combat-scheduler-neutral-admission-v1`
 **Alcance:** Mythical Exodus primero; diseño reutilizable para el framework multijuegos.
 
@@ -118,7 +118,7 @@ Los esquemas de runtime checkpoint y de guardado de partida continúan siendo ve
 3. **Runtime compartido:** trasladar la coordinación de ejecuciones activas y recursos/canales neutrales. No incluir admisión ni FIFO. **Reloj, IDs, ejecuciones activas, cancelación, snapshots y emisión de marcadores temporales implementados.**
 4. **Adaptador de combate:** migrar el scheduler actual a un adaptador de combate sobre el runtime compartido; conservar COMBAT-010 y las reglas de concurrencia aprobadas. **El runtime compartido ya es la fuente de verdad de las ejecuciones activas; el adaptador conserva únicamente los metadatos y reglas de combate.**
 5. **Animación:** conectar los datos de movimiento/pose actuales a eventos/timelines lógicos compartidos, sin acoplar el núcleo a renderizado. **Pendiente la adaptación de los tracks de pose existentes y el contrato concreto del adaptador de presentación.**
-6. **Persistencia y migración:** adaptar snapshots y checkpoints manteniendo compatibilidad con versiones anteriores. **La captura/restauración del scheduler reconstruye las ejecuciones genéricas; pendiente incorporar el snapshot genérico como sección explícita del checkpoint de runtime y probar migración integral.**
+6. **Persistencia y migración:** adaptar snapshots y checkpoints manteniendo compatibilidad con versiones anteriores. **Implementado el snapshot genérico `ActionRuntime` como sección explícita del checkpoint del host (schema 3). El adaptador restaura el runtime genérico y valida que sus ejecuciones, reloj e IDs coincidan con los metadatos de combate. Los checkpoints schema 1/2 siguen usando la ruta de migración anterior y se reescriben en schema 3 al persistirse. Pendiente extender el mismo checkpoint a varios adaptadores temporales y validar recuperación integral ante fallos entre subsistemas.**
 7. **Validación:** pruebas de contrato del runtime genérico, pruebas de adaptación de combate, restauración y migración; compilación Release y suite completa. No declarar finalizado hasta que CI valide el HEAD final.
 
 Cada fase debe dejar la rama compilable y preservar el comportamiento existente. No se fusionará el PR sin autorización explícita.
@@ -129,6 +129,7 @@ Cada fase debe dejar la rama compilable y preservar el comportamiento existente.
 - Un consumidor no combativo puede crear, avanzar, cancelar y restaurar acciones usando el runtime compartido sin referenciar el módulo de combate.
 - El runtime no admite ni almacena comandos pendientes por decisión propia.
 - Las políticas externas pueden mantener snapshots propios coordinados con el runtime.
+- El host persiste una sección genérica `ActionRuntime` separada del snapshot específico de combate; la restauración comprueba la coherencia entre ambas representaciones.
 - El adaptador de combate conserva las reglas aprobadas y todas las pruebas existentes relevantes.
 - Los eventos de timeline pueden ser consumidos por una capa de animación sin dependencia de motor.
 - El avance es determinista y monotónico; no utiliza reloj de pared.
