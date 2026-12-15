@@ -178,7 +178,7 @@ public sealed class HeadlessCombatRuntimeTests
             using (var document = JsonDocument.Parse(saved!))
             {
                 var root = document.RootElement;
-                Assert.Equal(3, root.GetProperty("SchemaVersion").GetInt32());
+                Assert.Equal(4, root.GetProperty("SchemaVersion").GetInt32());
                 Assert.False(root.GetProperty("Scheduler").TryGetProperty("PendingActions", out _));
                 var legacyQueue = root.GetProperty("LegacyQueuedActions").GetProperty("PendingActions");
                 Assert.Single(legacyQueue.EnumerateArray());
