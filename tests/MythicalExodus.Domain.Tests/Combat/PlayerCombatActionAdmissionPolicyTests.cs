@@ -201,6 +201,99 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
         Assert.Equal("player.legacy-pending-attack", active.Execution.Definition.ActionId.Value);
     }
 
+    [Fact]
+    public void Attack_received_after_run_has_started_can_start_concurrently()
+    {
+        var scheduler = CreateScheduler(out var player);
+        var policy = new PlayerCombatActionAdmissionPolicy(scheduler);
+        scheduler.TryScheduleImmediately(
+            player, CombatScheduledActionKind.Run,
+            Timeline("player.run"));
+
+        var attackTimeline = Timeline("player.running-attack");
+        var attack = policy.Submit(
+            new CombatActionRequest(attackTimeline.ActionId, player),
+            CombatScheduledActionKind.Offensive,
+            attackTimeline,
+            new CombatActionConcurrencyProfile(IsRunCompatible: true));
+
+        Assert.Equal(CombatActionScheduleStatus.StartedConcurrently, attack.Status);
+        Assert.Equal(2, scheduler.GetActiveActions(player).Count);
+    }
+
+    [Fact]
+    public void Attack_pending_before_movement_starts_is_discarded_instead_of_auto_executing_during_movement()
+    {
+        var scheduler = CreateScheduler(out var player);
+        var policy = new PlayerCombatActionAdmissionPolicy(scheduler);
+        scheduler.TryScheduleImmediately(
+            player, CombatScheduledActionKind.Ability,
+            Timeline("player.committed-ability", durationTicks: 5));
+
+        var attackTimeline = Timeline("player.early-attack");
+        var attack = policy.Submit(
+            new CombatActionRequest(attackTimeline.ActionId, player),
+            CombatScheduledActionKind.Offensive,
+            attackTimeline);
+        var runTimeline = Timeline("player.later-run");
+        var run = policy.Submit(
+            new CombatActionRequest(runTimeline.ActionId, player),
+            CombatScheduledActionKind.Run,
+            runTimeline);
+
+        Assert.Equal(CombatActionScheduleStatus.Deferred, attack.Status);
+        Assert.Equal(CombatActionScheduleStatus.Deferred, run.Status);
+        Assert.Equal(1, policy.GetPendingAttackCount(player));
+
+        scheduler.AdvanceTo(5);
+        policy.ProcessAtCurrentInstant();
+
+        var activeRun = Assert.Single(scheduler.GetActiveActions(player));
+        Assert.Equal(run.ActionInstanceId, activeRun.ActionInstanceId);
+        Assert.Equal(0, policy.GetPendingAttackCount(player));
+
+        scheduler.AdvanceTo(15);
+        policy.ProcessAtCurrentInstant();
+        Assert.Empty(scheduler.GetActiveActions(player));
+    }
+
+    [Fact]
+    public void Valid_attack_cancellation_also_discards_the_pending_attack()
+    {
+        var scheduler = CreateScheduler(out var player);
+        var policy = new PlayerCombatActionAdmissionPolicy(scheduler);
+        var activeAttackTimeline = new CombatActionTimelineDefinition(
+            new ActionId("player.active-attack"),
+            durationTicks: 10,
+            recoveryTicks: 2,
+            activeWindows: [new CombatActionTickWindow(4, 8)],
+            cancellationWindows: [new CombatActionTickWindow(4, 5)],
+            activePhaseStartsAtTick: 4);
+        scheduler.TryScheduleImmediately(
+            player, CombatScheduledActionKind.Offensive, activeAttackTimeline);
+
+        var pendingAttackTimeline = Timeline("player.pending-attack");
+        var pendingAttack = policy.Submit(
+            new CombatActionRequest(pendingAttackTimeline.ActionId, player),
+            CombatScheduledActionKind.Offensive,
+            pendingAttackTimeline);
+        Assert.Equal(CombatActionScheduleStatus.Deferred, pendingAttack.Status);
+        Assert.Equal(1, policy.GetPendingAttackCount(player));
+
+        scheduler.AdvanceTo(4);
+        var blockTimeline = Timeline("player.block");
+        var block = policy.Submit(
+            new CombatActionRequest(blockTimeline.ActionId, player),
+            CombatScheduledActionKind.Block,
+            blockTimeline);
+
+        Assert.Equal(CombatActionScheduleStatus.Replaced, block.Status);
+        Assert.Equal(0, policy.GetPendingAttackCount(player));
+        var active = Assert.Single(scheduler.GetActiveActions(player));
+        Assert.Equal(block.ActionInstanceId, active.ActionInstanceId);
+        Assert.Equal(CombatScheduledActionKind.Block, active.Kind);
+    }
+
     private static CombatEncounterActionScheduler CreateScheduler(out EntityId player)
     {
         var scheduler = new CombatEncounterActionScheduler();
