@@ -74,7 +74,7 @@ public sealed class LegacyQueuedCombatActionCompatibilityPolicy
             var queue = _pending[combatantId];
             while (queue.Count > 0)
             {
-                var receipt = scheduler.TryStartMigratedPendingAction(queue.Peek());
+                var receipt = scheduler.TryStartRetainedAction(queue.Peek());
                 if (receipt.Status == CombatActionScheduleStatus.Deferred)
                     break;
 
