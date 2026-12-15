@@ -23,6 +23,13 @@ public sealed record ActiveActionExecution(
     EntityId ActorId,
     ActionExecution Execution);
 
+/// <summary>A timeline marker emitted while advancing one concrete execution.</summary>
+public sealed record ActionTimelineEventOccurrence(
+    long InstanceId,
+    EntityId ActorId,
+    long Tick,
+    ActionTimelineEvent Event);
+
 /// <summary>
 /// Shared deterministic runtime for admitted action executions. It owns the
 /// logical clock and active instances only. It does not admit, queue, prioritize,
@@ -152,11 +159,33 @@ public sealed class ActionExecutionRuntime
         return true;
     }
 
-    public void AdvanceTo(long tick)
+    /// <summary>
+    /// Advances every active execution and returns all timeline markers crossed
+    /// during the interval, even when the caller advances more than one tick.
+    /// Marker effects remain the responsibility of the consuming subsystem.
+    /// </summary>
+    public IReadOnlyList<ActionTimelineEventOccurrence> AdvanceTo(long tick)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(tick);
         if (tick < _currentTick)
             throw new ArgumentOutOfRangeException(nameof(tick), "The shared action clock cannot move backwards.");
+
+        var emitted = new List<ActionTimelineEventOccurrence>();
+        foreach (var pair in _active)
+        {
+            foreach (var active in pair.Value)
+            {
+                foreach (var marker in active.Execution.GetEventsCrossedByAdvance(
+                    active.Execution.CurrentTick, tick))
+                {
+                    emitted.Add(new ActionTimelineEventOccurrence(
+                        active.InstanceId,
+                        active.ActorId,
+                        checked(active.Execution.StartedAtTick + marker.Tick),
+                        marker));
+                }
+            }
+        }
 
         _currentTick = tick;
         foreach (var pair in _active.ToArray())
@@ -177,7 +206,17 @@ public sealed class ActionExecutionRuntime
         }
 
         StateChanged?.Invoke();
+        return emitted.OrderBy(item => item.Tick).ThenBy(item => item.InstanceId).ToArray();
     }
+
+    /// <summary>Reads markers authored exactly at the current tick, including start-of-action markers.</summary>
+    public IReadOnlyList<ActionTimelineEventOccurrence> GetEventsAtCurrentTick() =>
+        _active.Values.SelectMany(items => items)
+            .SelectMany(active => active.Execution.GetEventsAt(_currentTick)
+                .Select(marker => new ActionTimelineEventOccurrence(
+                    active.InstanceId, active.ActorId, _currentTick, marker)))
+            .OrderBy(item => item.InstanceId)
+            .ToArray();
 
     public ActionExecutionRuntimeState CaptureState() =>
         new(
