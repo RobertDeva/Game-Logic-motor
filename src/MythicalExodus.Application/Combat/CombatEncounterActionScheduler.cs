@@ -154,6 +154,21 @@ public sealed class CombatEncounterActionScheduler
     /// <summary>The shared generic runtime used by this combat adapter.</summary>
     internal ActionExecutionRuntime SharedRuntime => _runtime;
 
+    /// <summary>Returns unacknowledged generic timeline markers for the combat adapter to consume.</summary>
+    public IReadOnlyList<ActionTimelineEventOccurrence> GetPendingTimelineEvents() =>
+        _runtime.GetPendingEvents();
+
+    /// <summary>
+    /// Acknowledges timeline markers only after the consumer has committed the
+    /// complete pending marker group for each affected action.
+    /// </summary>
+    public void AcknowledgeTimelineEvents(IReadOnlyCollection<long> eventSequences)
+    {
+        EnsureExternalMutationAllowed();
+        _runtime.AcknowledgeEvents(eventSequences);
+        RaiseStateChanged();
+    }
+
     /// <summary>Captures the generic clock, identity sequence and active executions independently of combat metadata.</summary>
     public ActionExecutionRuntimeState CaptureRuntimeState() => _runtime.CaptureState();
 
