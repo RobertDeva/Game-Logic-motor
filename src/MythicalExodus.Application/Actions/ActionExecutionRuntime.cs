@@ -466,6 +466,8 @@ public sealed class ActionExecutionRuntime
 
         var pendingEvents = state.PendingEvents ?? Array.Empty<ActionTimelineEventOccurrence>();
         var pendingSequences = new HashSet<long>();
+        var pendingActionIdentities = new Dictionary<long, (Guid ActorId, string ActionId, long StartedAtTick)>();
+        var pendingDefinitions = new Dictionary<string, ActionTimelineDefinition>(StringComparer.Ordinal);
         foreach (var pending in pendingEvents.OrderBy(item => item.Sequence))
         {
             if (pending is null || pending.Sequence <= 0 || pending.Sequence >= state.NextEventSequence ||
@@ -473,9 +475,44 @@ public sealed class ActionExecutionRuntime
                 pending.ActorId == Guid.Empty || string.IsNullOrWhiteSpace(pending.ActionId) || pending.Tick < 0 ||
                 pending.Tick > state.CurrentTick || pending.Event is null ||
                 string.IsNullOrWhiteSpace(pending.Event.EventId) || pending.Event.Tick < 0 ||
+                pending.Event.Tick > pending.Tick ||
                 runtime._reservedInstanceIds.Contains(pending.InstanceId) ||
                 !pendingSequences.Add(pending.Sequence))
                 throw new InvalidDataException("The action runtime snapshot contains an invalid or duplicated pending event.");
+
+            if (!pendingDefinitions.TryGetValue(pending.ActionId, out var eventDefinition))
+            {
+                eventDefinition = resolveDefinition(new ActionId(pending.ActionId));
+                if (eventDefinition is null || eventDefinition.ActionId.Value != pending.ActionId)
+                    throw new InvalidDataException("A pending event references an unknown or mismatched action definition.");
+                pendingDefinitions.Add(pending.ActionId, eventDefinition);
+            }
+
+            var authoredEvent = eventDefinition.Events.SingleOrDefault(item =>
+                item.EventId == pending.Event.EventId && item.Tick == pending.Event.Tick);
+            if (authoredEvent is null)
+                throw new InvalidDataException("A pending event does not match a marker authored by its action definition.");
+
+            var startedAtTick = pending.Tick - pending.Event.Tick;
+            if (pendingActionIdentities.TryGetValue(pending.InstanceId, out var identity))
+            {
+                if (identity.ActorId != pending.ActorId || identity.ActionId != pending.ActionId ||
+                    identity.StartedAtTick != startedAtTick)
+                    throw new InvalidDataException("Pending events for one action instance must share its actor, definition and start tick.");
+            }
+            else
+            {
+                pendingActionIdentities.Add(
+                    pending.InstanceId, (pending.ActorId, pending.ActionId, startedAtTick));
+            }
+
+            if (runtime._active.Values.SelectMany(items => items)
+                .FirstOrDefault(item => item.InstanceId == pending.InstanceId) is { } active &&
+                (active.ActorId.Value != pending.ActorId ||
+                 active.Execution.Definition.ActionId.Value != pending.ActionId ||
+                 active.Execution.StartedAtTick != startedAtTick))
+                throw new InvalidDataException("A pending event does not belong to the matching active action execution.");
+
             runtime._pendingEvents.Add(pending);
         }
 
