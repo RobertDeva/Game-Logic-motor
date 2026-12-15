@@ -173,11 +173,11 @@ public sealed class SharedActionRuntimeTests
         var runtime = new ActionExecutionRuntime();
         var reservedId = runtime.ReserveInstanceId();
         var snapshot = runtime.CaptureState();
+        Assert.Contains(reservedId, snapshot.ReservedInstanceIds!);
 
         var restored = ActionExecutionRuntime.RestoreState(
             snapshot,
             id => id == definition.ActionId ? definition : throw new KeyNotFoundException(id.Value));
-        restored.RestoreReservedInstanceId(reservedId);
         restored.StartWithInstanceId(actor, reservedId, definition);
 
         Assert.Equal(reservedId, Assert.Single(restored.GetActive(actor)).InstanceId);
