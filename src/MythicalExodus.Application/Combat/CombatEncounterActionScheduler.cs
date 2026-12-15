@@ -16,7 +16,9 @@ public enum CombatScheduledActionKind
     CombatArt = 5,
     Consumable = 6,
     Run = 7,
-    Interaction = 8
+    Interaction = 8,
+    Traversal = 9,
+    HookTraversal = 10
 }
 
 /// <summary>
@@ -26,7 +28,8 @@ public enum CombatScheduledActionKind
 public sealed record CombatActionConcurrencyProfile(
     bool IsAirCompatible = false,
     bool IsDodgeCompatible = false,
-    bool IsRunCompatible = false);
+    bool IsRunCompatible = false,
+    bool IsHookCompatible = false);
 
 public enum CombatActionScheduleStatus
 {
@@ -567,6 +570,18 @@ public sealed class CombatEncounterActionScheduler
                     or CombatScheduledActionKind.CombatArt
                     or CombatScheduledActionKind.Consumable) &&
                    existing.Concurrency.IsRunCompatible;
+        }
+
+        if (existing.Kind == CombatScheduledActionKind.HookTraversal)
+        {
+            return incoming.Kind == CombatScheduledActionKind.Offensive &&
+                   incoming.Concurrency.IsHookCompatible;
+        }
+
+        if (incoming.Kind == CombatScheduledActionKind.HookTraversal)
+        {
+            return existing.Kind == CombatScheduledActionKind.Offensive &&
+                   existing.Concurrency.IsHookCompatible;
         }
 
         return false;
