@@ -76,6 +76,18 @@ public sealed record ActionExecution
         return Definition.Events.Where(item => item.Tick == elapsed).ToArray();
     }
 
+    /// <summary>Returns timeline markers crossed after one tick and up to the next tick, inclusive.</summary>
+    public IReadOnlyList<ActionTimelineEvent> GetEventsCrossedByAdvance(long fromTickExclusive, long toTickInclusive)
+    {
+        if (fromTickExclusive < StartedAtTick || toTickInclusive < fromTickExclusive)
+            throw new ArgumentOutOfRangeException(nameof(fromTickExclusive));
+        var fromElapsed = checked((int)(fromTickExclusive - StartedAtTick));
+        var toElapsed = checked((int)(toTickInclusive - StartedAtTick));
+        return Definition.Events
+            .Where(item => item.Tick > fromElapsed && item.Tick <= toElapsed)
+            .ToArray();
+    }
+
     private ActionExecutionPhase GetPhase(long tick)
     {
         if (IsCancelled)
