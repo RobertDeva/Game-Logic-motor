@@ -1,7 +1,7 @@
 # Mythical Exodus — registro de decisiones del sistema de combate
 
 **Estado:** registro vivo de decisiones funcionales aprobadas  
-**Última actualización:** 2026-12-13  
+**Última actualización:** 2026-12-15  
 **Repositorio de referencia del juego:** `RobertDeva/Game-Logic-motor`  
 **Rama:** `main`
 
@@ -832,10 +832,10 @@ Cuando una habilidad especial comienza a ejecutarse, se descarta el ataque pendi
 
 La habilidad especial conserva su precedencia sobre los ataques y, una vez iniciada, no puede cancelarse. Esta aclaración define el tratamiento de la cola al comenzar la habilidad; no autoriza a cancelar otras acciones activas.
 
-### Cuestiones expresamente pendientes
+### Estado de las precisiones COMBAT-010-A a COMBAT-010-E
 
-- Qué ocurre con un ataque pendiente cuando se inicia una habilidad especial, más allá de que la habilidad especial tiene precedencia sobre los ataques.
-- La representación técnica del último comando (un selector global o canales internos), siempre que el resultado observable conserve la regla de un único comando más reciente.
-- Parámetros y condiciones espaciales concretas que todavía no se hayan definido para los desplazamientos especiales.
+- La interacción entre una habilidad especial y un ataque pendiente está resuelta por COMBAT-010-E: al comenzar la habilidad se descarta el ataque pendiente y se vacía la cola.
+- El comportamiento observable del último comando no combativo está resuelto: se conserva un único comando más reciente. La organización técnica interna puede usar canales si mantiene ese mismo resultado.
+- Los parámetros y condiciones espaciales concretos que falten para los desplazamientos especiales pertenecen al diseño del movimiento; no son decisiones pendientes de la política de comandos.
 
-Estas cuestiones no deben resolverse mediante supuestos de implementación.
+La especificación funcional está aprobada. Su integración en la ruta real de entrada del jugador y su validación mediante pruebas siguen pendientes; no debe confundirse la decisión aprobada con su implementación.
