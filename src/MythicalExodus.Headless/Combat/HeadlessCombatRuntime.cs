@@ -396,9 +396,10 @@ public sealed class HeadlessCombatRuntime
             _weaponImpactLedger.CaptureState(), _contactRearmTracker.CaptureState(),
             _weaponMotionAssets.Values.OrderBy(asset => asset.AssetId, StringComparer.Ordinal).ToArray(),
             _pendingTickJournal,
-            SchemaVersion: 2,
+            SchemaVersion: 3,
             LegacyQueuedActions: _legacyQueuedActions.CaptureState(),
-            PlayerActionAdmission: _playerActionAdmission.CaptureState());
+            PlayerActionAdmission: _playerActionAdmission.CaptureState(),
+            ActionRuntime: _actionScheduler.CaptureRuntimeState());
         _runtimeCheckpointStore.SaveRuntimeCheckpoint(JsonSerializer.Serialize(checkpoint), completedInstant);
     }
 
