@@ -1,6 +1,8 @@
+using System.Text.Json.Serialization;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Actions;
 using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Application.Actions;
 
 namespace MythicalExodus.Application.Combat;
 
@@ -14,7 +16,10 @@ public enum CombatScheduledActionKind
     Ability = 4,
     CombatArt = 5,
     Consumable = 6,
-    Run = 7
+    Run = 7,
+    Interaction = 8,
+    Traversal = 9,
+    HookTraversal = 10
 }
 
 /// <summary>
@@ -24,14 +29,14 @@ public enum CombatScheduledActionKind
 public sealed record CombatActionConcurrencyProfile(
     bool IsAirCompatible = false,
     bool IsDodgeCompatible = false,
-    bool IsRunCompatible = false);
+    bool IsRunCompatible = false,
+    bool IsHookCompatible = false);
 
 public enum CombatActionScheduleStatus
 {
     Started = 0,
     StartedConcurrently = 1,
     Replaced = 2,
-    Queued = 3,
     Rejected = 4,
     Deferred = 5
 }
@@ -63,26 +68,30 @@ public sealed record CombatEncounterActionSchedulerState(
     long CurrentTick, long NextActionInstanceId,
     IReadOnlyList<CombatSchedulerCombatantState> Combatants,
     IReadOnlyList<CombatSchedulerActionState> ActiveActions,
-    IReadOnlyList<CombatSchedulerActionState> PendingActions);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<CombatSchedulerActionState>? PendingActions = null);
 
 /// <summary>
-/// Deterministic encounter-level scheduler for concurrent action timelines.
-/// It owns action execution and ordering, not movement, geometry, animation or
-/// impact resolution. All times are integer simulation ticks.
+/// Deterministic combat adapter for encounter-specific admission and concurrency.
+/// The shared ActionExecutionRuntime owns the logical clock and active execution
+/// state; this adapter owns combatant roles, combat metadata and combat-specific
+/// compatibility rules. It has no generic command queue. All times are integer ticks.
 /// </summary>
 public sealed class CombatEncounterActionScheduler
 {
-    private readonly Dictionary<EntityId, CombatantRole> _combatants = [];
-    private readonly Dictionary<EntityId, List<ScheduledAction>> _activeActions = [];
-    private readonly Dictionary<EntityId, Queue<PendingAction>> _pendingActions = [];
-    private readonly HashSet<EntityId> _inactiveCombatants = [];
-    private long _currentTick;
-    private long _nextActionInstanceId = 1;
+    private readonly Dictionary<EntityId, CombatantActionState> _combatants = [];
+    private readonly ActionExecutionRuntime _runtime;
+    private int _stateChangedSuppressionDepth;
 
     public CombatEncounterActionScheduler(long initialTick = 0)
+        : this(new ActionExecutionRuntime(initialTick))
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(initialTick);
-        _currentTick = initialTick;
+    }
+
+    /// <summary>Uses a host-owned shared runtime so other temporal adapters can share its clock and executions.</summary>
+    public CombatEncounterActionScheduler(ActionExecutionRuntime runtime)
+    {
+        _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
     }
 
     public event Action? StateChanged;
@@ -97,32 +106,151 @@ public sealed class CombatEncounterActionScheduler
             throw new InvalidOperationException("The action scheduler is locked while a durable combat tick is pending.");
     }
 
-    public long CurrentTick => _currentTick;
+    /// <summary>Rehydrates an ID owned by a persisted external admission policy.</summary>
+    public void RestoreReservedActionInstanceId(long actionInstanceId) =>
+        _runtime.RestoreReservedInstanceId(actionInstanceId);
+
+    /// <summary>Ensures an external policy's pending action retains its reserved identity.</summary>
+    public void EnsureReservedActionInstanceId(long actionInstanceId) =>
+        _runtime.EnsureReservedInstanceId(actionInstanceId);
+
+    /// <summary>Releases an ID after its external pending action is discarded or replaced.</summary>
+    public bool ReleaseReservedActionInstanceId(long actionInstanceId)
+    {
+        EnsureExternalMutationAllowed();
+        return _runtime.ReleaseReservedInstanceId(actionInstanceId);
+    }
+
+    /// <summary>Reserves a stable action ID for an external policy-owned deferred intent.</summary>
+    public long ReserveActionInstanceId()
+    {
+        EnsureExternalMutationAllowed();
+        return _runtime.ReserveInstanceId();
+    }
+
+    /// <summary>
+    /// Batches scheduler and external admission-policy mutations into one
+    /// checkpoint notification. The caller must notify after updating its state.
+    /// </summary>
+    public IDisposable SuppressStateChangedNotifications()
+    {
+        _stateChangedSuppressionDepth++;
+        return new StateChangedSuppression(this);
+    }
+
+    /// <summary>Publishes one checkpoint notification after an atomic policy transition.</summary>
+    public void NotifyStateChanged() => RaiseStateChanged();
+
+    private void RaiseStateChanged()
+    {
+        if (_stateChangedSuppressionDepth == 0)
+            StateChanged?.Invoke();
+    }
+
+    private sealed class StateChangedSuppression(CombatEncounterActionScheduler owner) : IDisposable
+    {
+        private CombatEncounterActionScheduler? _owner = owner;
+
+        public void Dispose()
+        {
+            if (_owner is null)
+                return;
+            _owner._stateChangedSuppressionDepth--;
+            _owner = null;
+        }
+    }
+
+    public long CurrentTick => _runtime.CurrentTick;
+
+    /// <summary>The shared generic runtime used by this combat adapter.</summary>
+    /// <summary>
+    /// Composition-root access to the neutral runtime. Gameplay input must still
+    /// pass through the owning subsystem's admission policy, never directly here.
+    /// </summary>
+    public ActionExecutionRuntime SharedRuntime => _runtime;
+
+    /// <summary>Returns unacknowledged generic timeline markers for the combat adapter to consume.</summary>
+    public IReadOnlyList<ActionTimelineEventOccurrence> GetPendingTimelineEvents() =>
+        _runtime.GetPendingEvents();
+
+    /// <summary>Returns pending timeline markers grouped by action for atomic consumer processing.</summary>
+    public IReadOnlyList<ActionTimelineEventBatch> GetPendingTimelineEventBatches() =>
+        _runtime.GetPendingEventBatches();
+
+    /// <summary>
+    /// Acknowledges timeline markers only after the consumer has committed the
+    /// complete pending marker group for each affected action.
+    /// </summary>
+    public void AcknowledgeTimelineEvents(IReadOnlyCollection<long> eventSequences)
+    {
+        EnsureExternalMutationAllowed();
+        _runtime.AcknowledgeEvents(eventSequences);
+        RaiseStateChanged();
+    }
+
+    /// <summary>Captures the generic clock, identity sequence and active executions independently of combat metadata.</summary>
+    public ActionExecutionRuntimeState CaptureRuntimeState() => _runtime.CaptureState();
 
     public CombatEncounterActionSchedulerState CaptureState()
     {
         var combatants = _combatants.OrderBy(pair => pair.Key.Value)
             .Select(pair => new CombatSchedulerCombatantState(
-                pair.Key.Value, pair.Value, _inactiveCombatants.Contains(pair.Key))).ToArray();
+                pair.Key.Value, pair.Value.Role, pair.Value.IsInactive)).ToArray();
         var active = _combatants.Keys.OrderBy(id => id.Value)
-            .SelectMany(id => _activeActions[id].OrderBy(action => action.ActionInstanceId)
-                .Select(action => CaptureAction(action.ActionInstanceId, id, action.Kind,
-                    action.Execution.Definition, action.Concurrency,
-                    action.Execution.StartedAtTick, action.Execution.CurrentTick)))
+            .SelectMany(id => _combatants[id].ActiveActions.OrderBy(action => action.ActionInstanceId)
+                .Select(action =>
+                {
+                    var execution = GetRuntimeExecution(action);
+                    return CaptureAction(action.ActionInstanceId, id, action.Kind,
+                        action.Definition, action.Concurrency,
+                        execution.StartedAtTick, execution.CurrentTick);
+                }))
             .ToArray();
-        var pending = _combatants.Keys.OrderBy(id => id.Value)
-            .SelectMany(id => _pendingActions[id].Select(action => CaptureAction(
-                action.ActionInstanceId, id, action.Kind, action.Definition, action.Concurrency, null, null)))
-            .ToArray();
-        return new CombatEncounterActionSchedulerState(_currentTick, _nextActionInstanceId, combatants, active, pending);
+        return new CombatEncounterActionSchedulerState(
+            _runtime.CurrentTick, _runtime.CaptureState().NextInstanceId, combatants, active, PendingActions: null);
     }
 
-    public static CombatEncounterActionScheduler RestoreState(CombatEncounterActionSchedulerState state)
+    public static CombatEncounterActionScheduler RestoreState(CombatEncounterActionSchedulerState state) =>
+        RestoreStateCore(state, sharedRuntimeState: null);
+
+    /// <summary>Restores combat metadata over the host-restored generic action runtime.</summary>
+    public static CombatEncounterActionScheduler RestoreState(
+        CombatEncounterActionSchedulerState state,
+        ActionExecutionRuntimeState sharedRuntimeState) =>
+        RestoreStateCore(state, sharedRuntimeState ?? throw new ArgumentNullException(nameof(sharedRuntimeState)));
+
+    private static CombatEncounterActionScheduler RestoreStateCore(
+        CombatEncounterActionSchedulerState state,
+        ActionExecutionRuntimeState? sharedRuntimeState)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.CurrentTick < 0 || state.NextActionInstanceId <= 0)
-            throw new InvalidDataException("The persisted action scheduler clock or sequence is invalid.");
-        var scheduler = new CombatEncounterActionScheduler(state.CurrentTick);
+        if (state.CurrentTick < 0 || state.NextActionInstanceId <= 0 ||
+            state.Combatants is null || state.ActiveActions is null)
+            throw new InvalidDataException("The persisted action scheduler clock, sequence or collections are invalid.");
+
+        ActionExecutionRuntime runtime;
+        if (sharedRuntimeState is null)
+        {
+            runtime = new ActionExecutionRuntime(state.CurrentTick);
+            runtime.RestoreNextInstanceId(state.NextActionInstanceId);
+        }
+        else
+        {
+            if (sharedRuntimeState.CurrentTick != state.CurrentTick ||
+                sharedRuntimeState.NextInstanceId != state.NextActionInstanceId)
+                throw new InvalidDataException("The generic runtime and combat adapter checkpoints disagree on clock or identity sequence.");
+
+            var definitions = state.ActiveActions
+                .GroupBy(item => item.ActionId, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => RestoreDefinition(group.First()), StringComparer.Ordinal);
+            runtime = ActionExecutionRuntime.RestoreState(
+                sharedRuntimeState,
+                actionId => definitions.TryGetValue(actionId.Value, out var definition)
+                    ? ToSharedDefinition(definition)
+                    : throw new InvalidDataException($"No combat definition exists for shared action '{actionId}'."));
+        }
+
+        var scheduler = new CombatEncounterActionScheduler(runtime);
         foreach (var combatant in state.Combatants.OrderBy(item => item.CombatantId))
         {
             if (combatant.CombatantId == Guid.Empty || !Enum.IsDefined(combatant.Role))
@@ -142,31 +270,51 @@ public sealed class CombatEncounterActionScheduler
                 !usedIds.Add(item.ActionInstanceId))
                 throw new InvalidDataException("The persisted action scheduler contains an invalid active action.");
             var definition = RestoreDefinition(item);
+            if (sharedRuntimeState is null)
+            {
+                runtime.RestoreExecution(
+                    id, item.ActionInstanceId, ToSharedDefinition(definition),
+                    item.StartedAtTick.Value, item.CurrentTick.Value);
+            }
+            var genericExecution = runtime.GetActive(id).SingleOrDefault(active => active.InstanceId == item.ActionInstanceId);
+            if (genericExecution is null ||
+                genericExecution.Execution.Definition.ActionId.Value != item.ActionId ||
+                genericExecution.Execution.StartedAtTick != item.StartedAtTick.Value ||
+                genericExecution.Execution.CurrentTick != item.CurrentTick.Value)
+                throw new InvalidDataException("The generic runtime and combat adapter active-action snapshots do not match.");
             var execution = CombatActionExecution.Start(definition, item.StartedAtTick.Value)
                 .AdvanceTo(item.CurrentTick.Value);
             if (execution.Phase is CombatActionPhase.Completed or CombatActionPhase.Cancelled)
                 throw new InvalidDataException("A completed or cancelled action cannot be restored as active.");
-            scheduler._activeActions[id].Add(new ScheduledAction(
-                item.ActionInstanceId, item.Kind, execution, item.Concurrency) { CombatantId = id });
+            scheduler._combatants[id].ActiveActions.Add(new ScheduledAction(
+                item.ActionInstanceId, item.Kind, definition, item.Concurrency) { CombatantId = id });
         }
 
-        foreach (var item in state.PendingActions)
-        {
-            var id = new EntityId(item.CombatantId);
-            if (!scheduler._combatants.ContainsKey(id) || item.StartedAtTick is not null || item.CurrentTick is not null ||
-                !usedIds.Add(item.ActionInstanceId))
-                throw new InvalidDataException("The persisted action scheduler contains an invalid pending action.");
-            scheduler._pendingActions[id].Enqueue(new PendingAction(
-                item.ActionInstanceId, item.Kind, RestoreDefinition(item), item.Concurrency));
-        }
+        if (state.PendingActions is { Count: > 0 })
+            throw new InvalidDataException(
+                "This scheduler snapshot contains legacy pending actions. Migrate them to an explicit actor admission policy before restoring the scheduler.");
 
-        if (usedIds.Any(id => id >= state.NextActionInstanceId))
-            throw new InvalidDataException("The persisted action scheduler sequence does not exceed every restored action ID.");
-        scheduler._nextActionInstanceId = state.NextActionInstanceId;
+        if (usedIds.Any(id => id >= state.NextActionInstanceId) ||
+            runtime.CaptureState().ActiveExecutions.Count != usedIds.Count)
+            throw new InvalidDataException("The persisted action scheduler sequence or generic active-execution set is inconsistent.");
         return scheduler;
     }
 
-    private static CombatSchedulerActionState CaptureAction(
+    private static ActionTimelineDefinition ToSharedDefinition(CombatActionTimelineDefinition definition)
+    {
+        // Contact windows remain combat metadata and are evaluated by the combat
+        // projection. They are not generic events: no timeline event is queued unless
+        // a real consumer has authored a corresponding synchronization marker.
+        return new ActionTimelineDefinition(
+            definition.ActionId,
+            definition.DurationTicks,
+            definition.RecoveryTicks,
+            definition.ActivePhaseStartsAtTick,
+            cancellationWindows: definition.CancellationWindows.Select(window =>
+                new ActionTickWindow(window.OpensAtTick, window.ClosesAtTick)));
+    }
+
+    internal static CombatSchedulerActionState CaptureAction(
         long actionId, EntityId combatantId, CombatScheduledActionKind kind,
         CombatActionTimelineDefinition definition, CombatActionConcurrencyProfile concurrency,
         long? startedAt, long? currentTick)
@@ -194,11 +342,17 @@ public sealed class CombatEncounterActionScheduler
     public bool IsRegistered(EntityId combatantId) =>
         _combatants.ContainsKey(combatantId);
 
+    public bool IsCombatantActive(EntityId combatantId)
+    {
+        EnsureRegistered(combatantId);
+        return !_combatants[combatantId].IsInactive;
+    }
+
     public CombatantRole GetCombatantRole(EntityId combatantId)
     {
-        if (!_combatants.TryGetValue(combatantId, out var role))
+        if (!_combatants.TryGetValue(combatantId, out var state))
             throw new KeyNotFoundException($"Combatant '{combatantId}' is not registered in this encounter.");
-        return role;
+        return state.Role;
     }
 
     public void RegisterCombatant(EntityId combatantId, CombatantRole role)
@@ -208,64 +362,59 @@ public sealed class CombatEncounterActionScheduler
             throw new ArgumentException("A combatant requires a valid entity identifier.", nameof(combatantId));
         if (!Enum.IsDefined(role))
             throw new ArgumentOutOfRangeException(nameof(role));
-        if (!_combatants.TryAdd(combatantId, role))
+        if (!_combatants.TryAdd(combatantId, new CombatantActionState(role)))
             throw new InvalidOperationException($"Combatant '{combatantId}' is already registered.");
 
-        _activeActions.Add(combatantId, []);
-        _pendingActions.Add(combatantId, new Queue<PendingAction>());
-        StateChanged?.Invoke();
+        RaiseStateChanged();
     }
 
-    /// <summary>
-    /// Removes a combatant's actions and pending requests when it leaves the
-    /// active encounter. Re-activation starts with no inherited actions.
-    /// </summary>
+    /// <summary>Removes active executions when a combatant leaves the active encounter.</summary>
     public void SetCombatantActive(EntityId combatantId, bool isActive)
     {
         EnsureExternalMutationAllowed();
         EnsureRegistered(combatantId);
         if (isActive)
         {
-            _inactiveCombatants.Remove(combatantId);
-            StateChanged?.Invoke();
+            _combatants[combatantId].IsInactive = false;
+            RaiseStateChanged();
             return;
         }
 
-        _inactiveCombatants.Add(combatantId);
-        _activeActions[combatantId].Clear();
-        _pendingActions[combatantId].Clear();
-        StateChanged?.Invoke();
+        _combatants[combatantId].IsInactive = true;
+        _runtime.CancelAllForActor(combatantId);
+        _combatants[combatantId].ActiveActions.Clear();
+        RaiseStateChanged();
     }
 
     /// <summary>
-    /// Submits an action at the scheduler's current tick. Compatible actions may
-    /// coexist with Dodge, Jump or Run; other conflicts are replaced only when
-    /// every conflicting player action is inside an authored cancellation window.
-    /// Otherwise the request waits in FIFO order.
+    /// Attempts immediate admission without retaining a deferred request.
+    /// A Deferred receipt leaves ownership with the calling actor policy, which
+    /// decides whether to retry, replace, retain or discard the intent. This
+    /// contract is actor-neutral and applies equally to players and AI-controlled actors.
     /// </summary>
-    public CombatActionScheduleReceipt Schedule(
+    public CombatActionScheduleReceipt TryScheduleImmediately(
         EntityId combatantId,
         CombatScheduledActionKind kind,
         CombatActionTimelineDefinition definition,
         CombatActionConcurrencyProfile? concurrency = null)
     {
-        if (!_combatants.TryGetValue(combatantId, out var role))
+        if (!_combatants.TryGetValue(combatantId, out var combatantState))
             throw new KeyNotFoundException($"Combatant '{combatantId}' is not registered in this encounter.");
+        var role = combatantState.Role;
         if (!Enum.IsDefined(kind))
             throw new ArgumentOutOfRangeException(nameof(kind));
         ArgumentNullException.ThrowIfNull(definition);
 
         EnsureExternalMutationAllowed();
-        var profile = concurrency ?? new CombatActionConcurrencyProfile();
         var pending = new PendingAction(
-            _nextActionInstanceId++,
+            _runtime.ReserveInstanceId(),
             kind,
             definition,
-            profile);
+            concurrency ?? new CombatActionConcurrencyProfile());
 
-        if (_inactiveCombatants.Contains(combatantId))
+        if (_combatants[combatantId].IsInactive)
         {
-            StateChanged?.Invoke();
+            RaiseStateChanged();
             return new CombatActionScheduleReceipt(
                 pending.ActionInstanceId,
                 CombatActionScheduleStatus.Rejected,
@@ -274,11 +423,11 @@ public sealed class CombatEncounterActionScheduler
         }
 
         var prohibitedReason = GetProhibitedCombinationReason(
-            _activeActions[combatantId],
+            _combatants[combatantId].ActiveActions,
             pending);
         if (prohibitedReason is not null)
         {
-            StateChanged?.Invoke();
+            RaiseStateChanged();
             return new CombatActionScheduleReceipt(
                 pending.ActionInstanceId,
                 CombatActionScheduleStatus.Rejected,
@@ -286,76 +435,12 @@ public sealed class CombatEncounterActionScheduler
                 prohibitedReason);
         }
 
-        var queue = _pendingActions[combatantId];
-        if (queue.Count > 0)
-        {
-            queue.Enqueue(pending);
-            StateChanged?.Invoke();
-            return new CombatActionScheduleReceipt(
-                pending.ActionInstanceId,
-                CombatActionScheduleStatus.Queued,
-                null,
-                "An earlier action request is still waiting.");
-        }
-
-        var receipt = TryStart(combatantId, role, pending);
-        if (receipt.Status == CombatActionScheduleStatus.Queued)
-            queue.Enqueue(pending);
-        StateChanged?.Invoke();
-        return receipt;
-    }
-
-    /// <summary>
-    /// Attempts to start a player-policy action without placing it in the
-    /// scheduler's internal FIFO queue. A Deferred receipt leaves ownership of
-    /// the request with the caller, which may retain or replace it according to
-    /// the player's input policy. Internal/NPC callers should continue using Schedule.
-    /// </summary>
-    public CombatActionScheduleReceipt TryScheduleImmediately(
-        EntityId combatantId,
-        CombatScheduledActionKind kind,
-        CombatActionTimelineDefinition definition,
-        CombatActionConcurrencyProfile? concurrency = null)
-    {
-        if (!_combatants.TryGetValue(combatantId, out var role))
-            throw new KeyNotFoundException($"Combatant '{combatantId}' is not registered in this encounter.");
-        if (!Enum.IsDefined(kind))
-            throw new ArgumentOutOfRangeException(nameof(kind));
-        ArgumentNullException.ThrowIfNull(definition);
-
-        EnsureExternalMutationAllowed();
-        var pending = new PendingAction(
-            _nextActionInstanceId++,
-            kind,
-            definition,
-            concurrency ?? new CombatActionConcurrencyProfile());
-
-        if (_inactiveCombatants.Contains(combatantId))
-        {
-            StateChanged?.Invoke();
-            return new CombatActionScheduleReceipt(
-                pending.ActionInstanceId,
-                CombatActionScheduleStatus.Rejected,
-                null,
-                "The combatant is not active in this encounter.");
-        }
-
-        if (_pendingActions[combatantId].Count > 0)
-        {
-            StateChanged?.Invoke();
-            return new CombatActionScheduleReceipt(
-                pending.ActionInstanceId,
-                CombatActionScheduleStatus.Deferred,
-                null,
-                "An internal action request is already waiting in the encounter FIFO queue.");
-        }
-
-        var conflicts = _activeActions[combatantId]
+        var conflicts = _combatants[combatantId].ActiveActions
             .Where(existing => !CanCoexist(existing, pending))
             .ToArray();
         if (conflicts.Any(existing => existing.Kind != CombatScheduledActionKind.Offensive))
         {
-            StateChanged?.Invoke();
+            RaiseStateChanged();
             return new CombatActionScheduleReceipt(
                 pending.ActionInstanceId,
                 CombatActionScheduleStatus.Deferred,
@@ -364,46 +449,22 @@ public sealed class CombatEncounterActionScheduler
         }
 
         var result = TryStart(combatantId, role, pending);
-        if (result.Status == CombatActionScheduleStatus.Queued)
-            result = result with { Status = CombatActionScheduleStatus.Deferred };
-
-        StateChanged?.Invoke();
+        RaiseStateChanged();
         return result;
     }
 
-    /// <summary>
-    /// Advances every active action to the same logical instant, removes completed
-    /// actions, then starts eligible queued requests in deterministic FIFO order.
-    /// </summary>
+    /// <summary>Advances active executions and removes completed actions. It never admits deferred requests.</summary>
     public IReadOnlyList<CombatScheduledActionSnapshot> AdvanceTo(long tick)
     {
         EnsureExternalMutationAllowed();
         ArgumentOutOfRangeException.ThrowIfNegative(tick);
-        if (tick < _currentTick)
+        if (tick < _runtime.CurrentTick)
             throw new ArgumentOutOfRangeException(nameof(tick), "An encounter action scheduler cannot move backwards.");
 
-        while (true)
-        {
-            var nextCompletionTick = _activeActions.Values
-                .SelectMany(actions => actions)
-                .Select(action => checked(action.Execution.StartedAtTick + action.Execution.Definition.TotalTicks))
-                .Where(completionTick => completionTick > _currentTick)
-                .DefaultIfEmpty(long.MaxValue)
-                .Min();
-
-            if (nextCompletionTick > tick)
-                break;
-
-            _currentTick = nextCompletionTick;
-            AdvanceActiveActionsToCurrentTick();
-            ProcessAllPending();
-        }
-
-        _currentTick = tick;
+        _runtime.AdvanceTo(tick);
         AdvanceActiveActionsToCurrentTick();
-        ProcessAllPending();
 
-        StateChanged?.Invoke();
+        RaiseStateChanged();
         return _combatants.Keys
             .OrderBy(id => id.Value)
             .SelectMany(GetActiveActions)
@@ -419,27 +480,18 @@ public sealed class CombatEncounterActionScheduler
     public IReadOnlyList<CombatScheduledActionSnapshot> GetActiveActions(EntityId combatantId)
     {
         EnsureRegistered(combatantId);
-        return _activeActions[combatantId]
+        return _combatants[combatantId].ActiveActions
             .OrderBy(action => action.ActionInstanceId)
             .Select(ToSnapshot)
             .ToArray();
     }
 
-    public int GetPendingActionCount(EntityId combatantId)
-    {
-        EnsureRegistered(combatantId);
-        return _pendingActions[combatantId].Count;
-    }
-
-    /// <summary>Returns whether an action of the requested kind is active or waiting in this combatant's FIFO queue.</summary>
-    public bool HasActiveOrPendingAction(EntityId combatantId, CombatScheduledActionKind kind)
+    public bool HasActiveAction(EntityId combatantId, CombatScheduledActionKind kind)
     {
         EnsureRegistered(combatantId);
         if (!Enum.IsDefined(kind))
             throw new ArgumentOutOfRangeException(nameof(kind));
-
-        return _activeActions[combatantId].Any(action => action.Kind == kind) ||
-               _pendingActions[combatantId].Any(action => action.Kind == kind);
+        return _combatants[combatantId].ActiveActions.Any(action => action.Kind == kind);
     }
 
     private CombatActionScheduleReceipt TryStart(
@@ -447,7 +499,7 @@ public sealed class CombatEncounterActionScheduler
         CombatantRole role,
         PendingAction pending)
     {
-        var active = _activeActions[combatantId];
+        var active = _combatants[combatantId].ActiveActions;
         var prohibitedReason = GetProhibitedCombinationReason(active, pending);
         if (prohibitedReason is not null)
             return new CombatActionScheduleReceipt(
@@ -461,13 +513,13 @@ public sealed class CombatEncounterActionScheduler
             .ToArray();
 
         var survivingRootMotion = active.Any(existing =>
-            existing.Execution.Definition.RootMotion is not null &&
+            existing.Definition.RootMotion is not null &&
             conflicts.All(conflict => conflict.ActionInstanceId != existing.ActionInstanceId));
         if (pending.Definition.RootMotion is not null && survivingRootMotion)
         {
             return new CombatActionScheduleReceipt(
                 pending.ActionInstanceId,
-                CombatActionScheduleStatus.Queued,
+                CombatActionScheduleStatus.Deferred,
                 null,
                 "A combatant cannot execute multiple root-motion profiles simultaneously without an authored blending policy.");
         }
@@ -478,16 +530,20 @@ public sealed class CombatEncounterActionScheduler
                 ? CombatActionScheduleStatus.Started
                 : CombatActionScheduleStatus.StartedConcurrently;
             StartAction(combatantId, active, pending);
-            return new CombatActionScheduleReceipt(pending.ActionInstanceId, status, _currentTick);
+            return new CombatActionScheduleReceipt(pending.ActionInstanceId, status, _runtime.CurrentTick);
         }
 
         if (role == CombatantRole.Player &&
-            conflicts.All(existing => IsPlayerCancellationAllowed(existing)))
+            conflicts.All(existing =>
+                existing.Kind == CombatScheduledActionKind.Offensive &&
+                IsPlayerCancellationAllowed(existing)))
         {
             foreach (var conflict in conflicts)
             {
-                if (!conflict.Execution.TryCancelAt(_currentTick, out _))
+                if (!GetRuntimeExecution(conflict).IsCancellableAt(_runtime.CurrentTick))
                     throw new InvalidOperationException("A previously validated cancellation window became unavailable.");
+                if (!_runtime.TryCancel(combatantId, conflict.ActionInstanceId))
+                    throw new InvalidOperationException("The shared runtime could not cancel an execution approved by combat policy.");
 
                 active.Remove(conflict);
             }
@@ -496,58 +552,54 @@ public sealed class CombatEncounterActionScheduler
             return new CombatActionScheduleReceipt(
                 pending.ActionInstanceId,
                 CombatActionScheduleStatus.Replaced,
-                _currentTick);
+                _runtime.CurrentTick);
         }
 
         return new CombatActionScheduleReceipt(
             pending.ActionInstanceId,
-            CombatActionScheduleStatus.Queued,
+            CombatActionScheduleStatus.Deferred,
             null,
             "The current action is committed or the combination is not declared compatible.");
+    }
+
+    /// <summary>Starts one action retained by an external actor admission policy.</summary>
+    public CombatActionScheduleReceipt TryStartRetainedAction(CombatSchedulerActionState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.CombatantId == Guid.Empty || state.ActionInstanceId <= 0 ||
+            state.StartedAtTick is not null || state.CurrentTick is not null ||
+            !Enum.IsDefined(state.Kind))
+            throw new InvalidDataException("A migrated pending action contains invalid identity or execution metadata.");
+
+        var combatantId = new EntityId(state.CombatantId);
+        if (!_combatants.TryGetValue(combatantId, out var combatant))
+            throw new InvalidDataException("A migrated pending action references an unregistered combatant.");
+        if (state.ActionInstanceId >= _runtime.CaptureState().NextInstanceId ||
+            _combatants.Values.SelectMany(value => value.ActiveActions)
+                .Any(action => action.ActionInstanceId == state.ActionInstanceId))
+            throw new InvalidDataException("A migrated pending action has a duplicate or out-of-sequence action identifier.");
+
+        EnsureExternalMutationAllowed();
+        var pending = new PendingAction(
+            state.ActionInstanceId, state.Kind, RestoreDefinition(state), state.Concurrency);
+        if (combatant.IsInactive)
+            return new CombatActionScheduleReceipt(state.ActionInstanceId, CombatActionScheduleStatus.Rejected, null,
+                "The legacy action owner is inactive.");
+
+        var receipt = TryStart(combatantId, combatant.Role, pending);
+        RaiseStateChanged();
+        return receipt;
     }
 
     private void AdvanceActiveActionsToCurrentTick()
     {
         foreach (var combatantId in _combatants.Keys.OrderBy(id => id.Value))
         {
-            if (_inactiveCombatants.Contains(combatantId))
-                continue;
-
-            var active = _activeActions[combatantId];
-            for (var index = 0; index < active.Count; index++)
-            {
-                var current = active[index];
-                active[index] = current with
-                {
-                    Execution = current.Execution.AdvanceTo(_currentTick)
-                };
-            }
-
-            active.RemoveAll(action =>
-                action.Execution.Phase is CombatActionPhase.Completed or CombatActionPhase.Cancelled);
-        }
-    }
-
-    private void ProcessAllPending()
-    {
-        foreach (var combatantId in _combatants.Keys.OrderBy(id => id.Value))
-            ProcessPending(combatantId, _combatants[combatantId]);
-    }
-
-    private void ProcessPending(EntityId combatantId, CombatantRole role)
-    {
-        if (_inactiveCombatants.Contains(combatantId))
-            return;
-
-        var queue = _pendingActions[combatantId];
-        while (queue.Count > 0)
-        {
-            var pending = queue.Peek();
-            var receipt = TryStart(combatantId, role, pending);
-            if (receipt.Status == CombatActionScheduleStatus.Queued)
-                return;
-
-            queue.Dequeue();
+            var active = _combatants[combatantId].ActiveActions;
+            var runtimeIds = _runtime.GetActive(combatantId)
+                .Select(execution => execution.InstanceId)
+                .ToHashSet();
+            active.RemoveAll(action => !runtimeIds.Contains(action.ActionInstanceId));
         }
     }
 
@@ -556,60 +608,53 @@ public sealed class CombatEncounterActionScheduler
         if (action.Kind is CombatScheduledActionKind.Dodge or CombatScheduledActionKind.Jump)
             return false;
 
-        return action.Execution.TryCancelAt(_currentTick, out _);
+        return GetRuntimeExecution(action).IsCancellableAt(_runtime.CurrentTick);
     }
 
     private static bool CanCoexist(ScheduledAction existing, PendingAction incoming)
     {
-        // Compatibility belongs to the action that is allowed to overlap the
-        // movement state. Evaluate both submission orders symmetrically.
+        // An attack may overlap movement only when the movement is already
+        // active before the attack request arrives. The reverse submission order
+        // is intentionally not symmetric.
         if (existing.Kind == CombatScheduledActionKind.Dodge)
-        {
             return incoming.Kind == CombatScheduledActionKind.Offensive &&
                    incoming.Concurrency.IsDodgeCompatible;
-        }
 
         if (incoming.Kind == CombatScheduledActionKind.Dodge)
-        {
-            return existing.Kind == CombatScheduledActionKind.Offensive &&
-                   existing.Concurrency.IsDodgeCompatible;
-        }
+            return false;
 
         if (existing.Kind == CombatScheduledActionKind.Jump)
-        {
             return (incoming.Kind is CombatScheduledActionKind.Offensive
                     or CombatScheduledActionKind.Block
                     or CombatScheduledActionKind.Ability
                     or CombatScheduledActionKind.CombatArt) &&
                    incoming.Concurrency.IsAirCompatible;
-        }
 
         if (incoming.Kind == CombatScheduledActionKind.Jump)
-        {
-            return (existing.Kind is CombatScheduledActionKind.Offensive
-                    or CombatScheduledActionKind.Block
+            return (existing.Kind is CombatScheduledActionKind.Block
                     or CombatScheduledActionKind.Ability
                     or CombatScheduledActionKind.CombatArt) &&
                    existing.Concurrency.IsAirCompatible;
-        }
 
         if (existing.Kind == CombatScheduledActionKind.Run)
-        {
             return (incoming.Kind is CombatScheduledActionKind.Offensive
                     or CombatScheduledActionKind.Ability
                     or CombatScheduledActionKind.CombatArt
                     or CombatScheduledActionKind.Consumable) &&
                    incoming.Concurrency.IsRunCompatible;
-        }
 
         if (incoming.Kind == CombatScheduledActionKind.Run)
-        {
-            return (existing.Kind is CombatScheduledActionKind.Offensive
-                    or CombatScheduledActionKind.Ability
+            return (existing.Kind is CombatScheduledActionKind.Ability
                     or CombatScheduledActionKind.CombatArt
                     or CombatScheduledActionKind.Consumable) &&
                    existing.Concurrency.IsRunCompatible;
-        }
+
+        if (existing.Kind == CombatScheduledActionKind.HookTraversal)
+            return incoming.Kind == CombatScheduledActionKind.Offensive &&
+                   incoming.Concurrency.IsHookCompatible;
+
+        if (incoming.Kind == CombatScheduledActionKind.HookTraversal)
+            return false;
 
         return false;
     }
@@ -642,10 +687,12 @@ public sealed class CombatEncounterActionScheduler
 
     private void StartAction(EntityId combatantId, List<ScheduledAction> active, PendingAction pending)
     {
+        _runtime.StartWithInstanceId(
+            combatantId, pending.ActionInstanceId, ToSharedDefinition(pending.Definition));
         active.Add(new ScheduledAction(
             pending.ActionInstanceId,
             pending.Kind,
-            CombatActionExecution.Start(pending.Definition, _currentTick),
+            pending.Definition,
             pending.Concurrency)
         {
             CombatantId = combatantId
@@ -658,13 +705,36 @@ public sealed class CombatEncounterActionScheduler
             throw new KeyNotFoundException($"Combatant '{combatantId}' is not registered in this encounter.");
     }
 
-    private static CombatScheduledActionSnapshot ToSnapshot(ScheduledAction action) =>
+    private CombatActionExecution GetCombatExecution(ScheduledAction action)
+    {
+        var runtimeExecution = GetRuntimeExecution(action);
+        return CombatActionExecution.Start(action.Definition, runtimeExecution.StartedAtTick)
+            .AdvanceTo(runtimeExecution.CurrentTick);
+    }
+
+    private ActionExecution GetRuntimeExecution(ScheduledAction action) =>
+        _runtime.GetActive(action.CombatantId)
+            .Single(execution => execution.InstanceId == action.ActionInstanceId)
+            .Execution;
+
+    private CombatScheduledActionSnapshot ToSnapshot(ScheduledAction action) =>
         new(
             action.ActionInstanceId,
             action.CombatantId,
             action.Kind,
-            action.Execution,
+            GetCombatExecution(action),
             action.Concurrency);
+
+    /// <summary>
+    /// Runtime state owned by one concrete combatant instance. Action executions
+    /// and any transitional legacy requests cannot leak into another combatant.
+    /// </summary>
+    private sealed class CombatantActionState(CombatantRole role)
+    {
+        public CombatantRole Role { get; } = role;
+        public bool IsInactive { get; set; }
+        public List<ScheduledAction> ActiveActions { get; } = [];
+    }
 
     private sealed record PendingAction(
         long ActionInstanceId,
@@ -675,7 +745,7 @@ public sealed class CombatEncounterActionScheduler
     private sealed record ScheduledAction(
         long ActionInstanceId,
         CombatScheduledActionKind Kind,
-        CombatActionExecution Execution,
+        CombatActionTimelineDefinition Definition,
         CombatActionConcurrencyProfile Concurrency)
     {
         public EntityId CombatantId { get; init; }

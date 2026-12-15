@@ -10,7 +10,11 @@ La persistencia puede abrirse mediante SQLite con database path y slot ID. El co
 
 ## 2. Checkpoint y restauración
 
-El documento versionado de guardado (esquema 9) conserva CurrentTick y TicksPerSecond, recursos temporales, IDs y huellas de solicitudes de impactos comprometidos, outbox, un journal del tick pendiente, estado del scheduler, acciones activas y en cola, snapshots espaciales actual/anterior, ledger de impactos por arma, estado de rearme de contactos y manifiesto de assets de movimiento (ID, versión y SHA-256). También conserva los dominios de personaje, wallet y energía actualmente incorporados.
+El documento versionado de guardado (esquema 9) conserva CurrentTick y TicksPerSecond, recursos temporales, IDs y huellas de solicitudes de impactos comprometidos, outbox, un journal del tick pendiente, estado del scheduler y acciones activas, snapshots de las políticas de admisión externas, snapshots espaciales actual/anterior, ledger de impactos por arma, estado de rearme de contactos y manifiesto de assets de movimiento (ID, versión y SHA-256). También conserva los dominios de personaje, wallet y energía actualmente incorporados.
+
+El checkpoint interno del runtime tiene versión propia (actualmente versión 2), independiente del esquema 9 del documento general de guardado. En versión 2, el snapshot del scheduler contiene únicamente ejecuciones activas; los pendientes de COMBAT-010 se guardan en `PlayerActionAdmission`, y los comandos FIFO que se encuentren en saves antiguos se guardan temporalmente en `LegacyQueuedActions`. Los dos snapshots de política se escriben en la misma captura que el scheduler. El campo heredado `Scheduler.PendingActions` no se serializa en versión 2.
+
+Los checkpoints internos antiguos sin `SchemaVersion` se interpretan como versión 1. El host valida y extrae `Scheduler.PendingActions`, conserva IDs y orden en `LegacyQueuedActions`, restaura el scheduler con su campo pendiente vacío y vuelve a guardar en versión 2. No se descartan silenciosamente las solicitudes heredadas. Una restauración directa del scheduler que todavía reciba pendientes falla explícitamente para obligar a que el host ejecute esta migración.
 
 SQLite almacena el documento versionado completo como payload por slot. El serializer y las migraciones JSON históricas (esquemas 1–9) se reutilizan dentro del payload; el JSON heredado puede importarse a un slot nuevo sin modificar ni eliminar el archivo original. JSON authored/static sigue siendo contenido y no se importa al almacén de partidas.
 

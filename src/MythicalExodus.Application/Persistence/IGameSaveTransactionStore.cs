@@ -1,7 +1,7 @@
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Resources;
-using MythicalExodus.Application.Combat;
+using MythicalExodus.Domain.Combat;
 
 namespace MythicalExodus.Application.Persistence;
 

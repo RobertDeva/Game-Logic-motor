@@ -16,11 +16,11 @@ public sealed class CombatEncounterActionSchedulerTests
         scheduler.RegisterCombatant(firstPlayer, CombatantRole.Player);
         scheduler.RegisterCombatant(secondPlayer, CombatantRole.Player);
 
-        var first = scheduler.Schedule(
+        var first = scheduler.TryScheduleImmediately(
             firstPlayer,
             CombatScheduledActionKind.Offensive,
             AttackTimeline("player-one.attack"));
-        var second = scheduler.Schedule(
+        var second = scheduler.TryScheduleImmediately(
             secondPlayer,
             CombatScheduledActionKind.Offensive,
             AttackTimeline("player-two.attack"));
@@ -40,14 +40,38 @@ public sealed class CombatEncounterActionSchedulerTests
     }
 
     [Fact]
+    public void Deactivating_one_combatant_clears_only_that_instances_action_state()
+    {
+        var scheduler = new CombatEncounterActionScheduler();
+        var first = EntityId.New();
+        var second = EntityId.New();
+        scheduler.RegisterCombatant(first, CombatantRole.Player);
+        scheduler.RegisterCombatant(second, CombatantRole.Enemy);
+
+        var firstAction = scheduler.TryScheduleImmediately(
+            first, CombatScheduledActionKind.Offensive, AttackTimeline("first.attack"));
+        var secondAction = scheduler.TryScheduleImmediately(
+            second, CombatScheduledActionKind.Offensive, AttackTimeline("second.attack"));
+
+        scheduler.SetCombatantActive(first, false);
+        scheduler.AdvanceTo(3);
+
+        Assert.Empty(scheduler.GetActiveActions(first));
+        var surviving = Assert.Single(scheduler.GetActiveActions(second));
+        Assert.Equal(secondAction.ActionInstanceId, surviving.ActionInstanceId);
+        Assert.Equal(3L, surviving.Execution.CurrentTick);
+        Assert.NotEqual(firstAction.ActionInstanceId, surviving.ActionInstanceId);
+    }
+
+    [Fact]
     public void Compatible_offensive_action_runs_concurrently_with_dodge_without_cancelling_it()
     {
         var scheduler = CreateScheduler(CombatantRole.Player, out var player);
-        var dodge = scheduler.Schedule(
+        var dodge = scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Dodge,
             NonContactTimeline("player.dodge", durationTicks: 12));
-        var attack = scheduler.Schedule(
+        var attack = scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Offensive,
             AttackTimeline("player.attack"),
@@ -57,7 +81,7 @@ public sealed class CombatEncounterActionSchedulerTests
         Assert.Equal(CombatActionScheduleStatus.StartedConcurrently, attack.Status);
         Assert.Equal(2, scheduler.GetActiveActions(player).Count);
 
-        var forbiddenBlock = scheduler.Schedule(
+        var forbiddenBlock = scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Block,
             NonContactTimeline("player.block", 6));
@@ -68,16 +92,16 @@ public sealed class CombatEncounterActionSchedulerTests
     public void Jump_allows_air_compatible_block_but_rejects_consumables()
     {
         var scheduler = CreateScheduler(CombatantRole.Player, out var player);
-        var jump = scheduler.Schedule(
+        var jump = scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Jump,
             NonContactTimeline("player.jump", durationTicks: 20));
-        var block = scheduler.Schedule(
+        var block = scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Block,
             NonContactTimeline("player.block", durationTicks: 8),
             new CombatActionConcurrencyProfile(IsAirCompatible: true));
-        var consumable = scheduler.Schedule(
+        var consumable = scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Consumable,
             NonContactTimeline("player.potion", durationTicks: 10));
@@ -92,16 +116,16 @@ public sealed class CombatEncounterActionSchedulerTests
     public void Run_allows_compatible_attacks_and_consumables_but_consumables_do_not_overlap_attacks()
     {
         var attackScheduler = CreateScheduler(CombatantRole.Player, out var attacker);
-        var run = attackScheduler.Schedule(
+        var run = attackScheduler.TryScheduleImmediately(
             attacker,
             CombatScheduledActionKind.Run,
             NonContactTimeline("player.run", durationTicks: 30));
-        var attack = attackScheduler.Schedule(
+        var attack = attackScheduler.TryScheduleImmediately(
             attacker,
             CombatScheduledActionKind.Offensive,
             AttackTimeline("player.running-attack"),
             new CombatActionConcurrencyProfile(IsRunCompatible: true));
-        var blockedPotion = attackScheduler.Schedule(
+        var blockedPotion = attackScheduler.TryScheduleImmediately(
             attacker,
             CombatScheduledActionKind.Consumable,
             NonContactTimeline("player.blocked-potion", durationTicks: 12),
@@ -112,56 +136,54 @@ public sealed class CombatEncounterActionSchedulerTests
         Assert.Equal(CombatActionScheduleStatus.Rejected, blockedPotion.Status);
 
         var consumableScheduler = CreateScheduler(CombatantRole.Player, out var runner);
-        consumableScheduler.Schedule(
+        consumableScheduler.TryScheduleImmediately(
             runner,
             CombatScheduledActionKind.Run,
             NonContactTimeline("runner.run", durationTicks: 30));
-        var potion = consumableScheduler.Schedule(
+        var potion = consumableScheduler.TryScheduleImmediately(
             runner,
             CombatScheduledActionKind.Consumable,
             NonContactTimeline("runner.potion", durationTicks: 12),
             new CombatActionConcurrencyProfile(IsRunCompatible: true));
-        var queuedAttack = consumableScheduler.Schedule(
+        var queuedAttack = consumableScheduler.TryScheduleImmediately(
             runner,
             CombatScheduledActionKind.Offensive,
             AttackTimeline("runner.attack"),
             new CombatActionConcurrencyProfile(IsRunCompatible: true));
 
         Assert.Equal(CombatActionScheduleStatus.StartedConcurrently, potion.Status);
-        Assert.Equal(CombatActionScheduleStatus.Queued, queuedAttack.Status);
+        Assert.Equal(CombatActionScheduleStatus.Deferred, queuedAttack.Status);
         Assert.Equal(2, consumableScheduler.GetActiveActions(runner).Count);
     }
 
     [Fact]
-    public void Incompatible_action_waits_until_jump_finishes_then_starts_on_that_tick()
+    public void Incompatible_action_is_deferred_without_scheduler_retention_or_automatic_start()
     {
         var scheduler = CreateScheduler(CombatantRole.Player, out var player);
-        scheduler.Schedule(
+        scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Jump,
             NonContactTimeline("player.jump", durationTicks: 3, recoveryTicks: 1));
 
-        var attack = scheduler.Schedule(
+        var attack = scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Offensive,
             AttackTimeline("player.attack"));
 
-        Assert.Equal(CombatActionScheduleStatus.Queued, attack.Status);
-        Assert.Equal(1, scheduler.GetPendingActionCount(player));
+        Assert.Equal(CombatActionScheduleStatus.Deferred, attack.Status);
+        Assert.Null(scheduler.CaptureState().PendingActions);
 
         scheduler.AdvanceTo(4);
 
-        var active = Assert.Single(scheduler.GetActiveActions(player));
-        Assert.Equal(attack.ActionInstanceId, active.ActionInstanceId);
-        Assert.Equal(4L, active.Execution.StartedAtTick);
-        Assert.Equal(0, scheduler.GetPendingActionCount(player));
+        Assert.Empty(scheduler.GetActiveActions(player));
+        Assert.Null(scheduler.CaptureState().PendingActions);
     }
 
     [Fact]
     public void Player_can_replace_an_action_only_inside_its_authored_cancellation_window()
     {
         var scheduler = CreateScheduler(CombatantRole.Player, out var player);
-        scheduler.Schedule(
+        scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Offensive,
             AttackTimeline(
@@ -170,7 +192,7 @@ public sealed class CombatEncounterActionSchedulerTests
                 recoveryTicks: 4,
                 cancellationWindows: [new CombatActionTickWindow(0, 0)]));
 
-        var block = scheduler.Schedule(
+        var block = scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Block,
             NonContactTimeline("player.block", 6));
@@ -182,10 +204,10 @@ public sealed class CombatEncounterActionSchedulerTests
     }
 
     [Fact]
-    public void Enemy_action_commitment_is_not_cancelled_by_a_player_style_response()
+    public void Enemy_action_commitment_defers_response_without_scheduler_queue()
     {
         var scheduler = CreateScheduler(CombatantRole.Enemy, out var enemy);
-        scheduler.Schedule(
+        scheduler.TryScheduleImmediately(
             enemy,
             CombatScheduledActionKind.Offensive,
             AttackTimeline(
@@ -194,26 +216,25 @@ public sealed class CombatEncounterActionSchedulerTests
                 recoveryTicks: 4,
                 cancellationWindows: [new CombatActionTickWindow(0, 0)]));
 
-        var block = scheduler.Schedule(
+        var block = scheduler.TryScheduleImmediately(
             enemy,
             CombatScheduledActionKind.Block,
             NonContactTimeline("enemy.block", 6));
 
-        Assert.Equal(CombatActionScheduleStatus.Queued, block.Status);
+        Assert.Equal(CombatActionScheduleStatus.Deferred, block.Status);
         Assert.Single(scheduler.GetActiveActions(enemy));
 
         scheduler.AdvanceTo(12);
 
-        var active = Assert.Single(scheduler.GetActiveActions(enemy));
-        Assert.Equal(block.ActionInstanceId, active.ActionInstanceId);
-        Assert.Equal(12L, active.Execution.StartedAtTick);
+        Assert.Empty(scheduler.GetActiveActions(enemy));
+        Assert.Null(scheduler.CaptureState().PendingActions);
     }
 
     [Fact]
-    public void Action_in_recovery_cannot_be_cancelled_and_replacement_waits_for_completion()
+    public void Action_in_recovery_is_deferred_and_does_not_start_after_its_execution_completes()
     {
         var scheduler = CreateScheduler(CombatantRole.Player, out var player);
-        scheduler.Schedule(
+        scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Offensive,
             AttackTimeline(
@@ -223,56 +244,48 @@ public sealed class CombatEncounterActionSchedulerTests
                 cancellationWindows: [new CombatActionTickWindow(0, 2)]));
 
         scheduler.AdvanceTo(5);
-        var block = scheduler.Schedule(
+        var block = scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Block,
             NonContactTimeline("player.block", 6));
 
-        Assert.Equal(CombatActionScheduleStatus.Queued, block.Status);
+        Assert.Equal(CombatActionScheduleStatus.Deferred, block.Status);
         scheduler.AdvanceTo(8);
-        Assert.Equal(block.ActionInstanceId, Assert.Single(scheduler.GetActiveActions(player)).ActionInstanceId);
+        Assert.Empty(scheduler.GetActiveActions(player));
     }
 
     [Fact]
-    public void Scheduler_state_round_trips_active_and_pending_actions_without_changing_their_order()
+    public void Scheduler_state_round_trips_active_actions_without_pending_admission_state()
     {
         var scheduler = CreateScheduler(CombatantRole.Player, out var player);
-        var jump = scheduler.Schedule(
+        var jump = scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Jump,
             NonContactTimeline("player.jump", durationTicks: 5, recoveryTicks: 1));
-        var queued = scheduler.Schedule(
+        var deferred = scheduler.TryScheduleImmediately(
             player,
             CombatScheduledActionKind.Offensive,
             AttackTimeline("player.attack"));
 
+        Assert.Equal(CombatActionScheduleStatus.Deferred, deferred.Status);
         scheduler.AdvanceTo(2);
         var serialized = System.Text.Json.JsonSerializer.Serialize(scheduler.CaptureState());
         var restoredState = System.Text.Json.JsonSerializer.Deserialize<CombatEncounterActionSchedulerState>(serialized)!;
         var restored = CombatEncounterActionScheduler.RestoreState(restoredState);
 
+        Assert.Null(restoredState.PendingActions);
         Assert.Equal(scheduler.CurrentTick, restored.CurrentTick);
-        var expectedBefore = Assert.Single(scheduler.GetActiveActions(player));
-        var actualBefore = Assert.Single(restored.GetActiveActions(player));
-        Assert.Equal(expectedBefore.ActionInstanceId, actualBefore.ActionInstanceId);
-        Assert.Equal(expectedBefore.Execution.StartedAtTick, actualBefore.Execution.StartedAtTick);
-        Assert.Equal(expectedBefore.Execution.CurrentTick, actualBefore.Execution.CurrentTick);
-        Assert.Equal(expectedBefore.Execution.Definition.ActionId, actualBefore.Execution.Definition.ActionId);
-        Assert.Equal(scheduler.GetPendingActionCount(player), restored.GetPendingActionCount(player));
+        var expected = Assert.Single(scheduler.GetActiveActions(player));
+        var actual = Assert.Single(restored.GetActiveActions(player));
+        Assert.Equal(expected.ActionInstanceId, actual.ActionInstanceId);
+        Assert.Equal(expected.Execution.StartedAtTick, actual.Execution.StartedAtTick);
+        Assert.Equal(expected.Execution.CurrentTick, actual.Execution.CurrentTick);
+        Assert.Equal(expected.Execution.Definition.ActionId, actual.Execution.Definition.ActionId);
 
         scheduler.AdvanceTo(6);
         restored.AdvanceTo(6);
-
-        var expected = Assert.Single(scheduler.GetActiveActions(player));
-        var actual = Assert.Single(restored.GetActiveActions(player));
-        Assert.Equal(queued.ActionInstanceId, expected.ActionInstanceId);
-        Assert.Equal(expected.ActionInstanceId, actual.ActionInstanceId);
-        Assert.Equal(expected.CombatantId, actual.CombatantId);
-        Assert.Equal(expected.Kind, actual.Kind);
-        Assert.Equal(expected.Execution.StartedAtTick, actual.Execution.StartedAtTick);
-        Assert.Equal(expected.Execution.CurrentTick, actual.Execution.CurrentTick);
-        Assert.Equal(expected.Execution.Phase, actual.Execution.Phase);
-        Assert.Equal(expected.Execution.Definition.ActionId, actual.Execution.Definition.ActionId);
+        Assert.Empty(scheduler.GetActiveActions(player));
+        Assert.Empty(restored.GetActiveActions(player));
         Assert.Equal(1L, jump.ActionInstanceId);
     }
 

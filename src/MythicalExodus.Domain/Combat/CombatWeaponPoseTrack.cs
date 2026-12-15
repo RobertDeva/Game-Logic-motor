@@ -1,7 +1,7 @@
 using MythicalExodus.Domain.Actions;
 using MythicalExodus.Domain.Combat;
 
-namespace MythicalExodus.Application.Combat;
+namespace MythicalExodus.Domain.Combat;
 
 /// <summary>Exact authored weapon pose at an elapsed logical action tick.</summary>
 public sealed record CombatWeaponPoseKeyframe

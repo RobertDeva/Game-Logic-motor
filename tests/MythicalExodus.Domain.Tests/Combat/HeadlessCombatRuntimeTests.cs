@@ -60,7 +60,7 @@ public sealed class HeadlessCombatRuntimeTests
         try
         {
             var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
-            runtime.Actions.Schedule(
+            runtime.Actions.TryScheduleImmediately(
                 attacker.Id, CombatScheduledActionKind.Offensive,
                 CreateActionTimeline("journal.attack"));
             var firstRequest = CreatePlayerImpactRequest(runtime, attacker.Id, defender.Id);
@@ -82,7 +82,7 @@ public sealed class HeadlessCombatRuntimeTests
                     long.MaxValue, replayRequest.WithExecutionQualityMultiplier(0.5m))]);
             Assert.True(mismatched.IsFailure);
             Assert.Contains("same logical instant", mismatched.Error!.Message);
-            Assert.Throws<InvalidOperationException>(() => restored.Actions.Schedule(
+            Assert.Throws<InvalidOperationException>(() => restored.Actions.TryScheduleImmediately(
                 attacker.Id, CombatScheduledActionKind.Offensive,
                 CreateActionTimeline("journal.late-action")));
 
@@ -100,7 +100,7 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
-    public void Restores_active_and_pending_actions_and_both_spatial_snapshots_after_restart()
+    public void Migrates_legacy_pending_actions_into_an_external_policy_and_persists_the_migration()
     {
         var path = CreateTemporaryPath();
         try
@@ -115,29 +115,172 @@ public sealed class HeadlessCombatRuntimeTests
                 player.Id, new CombatVector3(10m, 2m, 30m),
                 new CombatFacing(0m, 1m), new CombatVector3(0m, 0m, 0m)));
 
-            var activeReceipt = runtime.Actions.Schedule(
+            var activeReceipt = runtime.Actions.TryScheduleImmediately(
                 player.Id, CombatScheduledActionKind.Offensive, CreateActionTimeline("persist.active"));
-            var pendingReceipt = runtime.Actions.Schedule(
-                player.Id, CombatScheduledActionKind.Offensive, CreateActionTimeline("persist.pending"));
-
-            var step = runtime.AdvanceAndProcess(
+            var firstStep = runtime.AdvanceAndProcess(
                 SimulationDuration.FromTicks(2),
                 Array.Empty<CombatImpactResolutionRequest>());
-            Assert.True(step.IsSuccess);
+            Assert.True(firstStep.IsSuccess);
             Assert.Equal(CombatActionScheduleStatus.Started, activeReceipt.Status);
-            Assert.Equal(CombatActionScheduleStatus.Queued, pendingReceipt.Status);
+
+            var legacyPending = new CombatSchedulerActionState(
+                2,
+                player.Id.Value,
+                CombatScheduledActionKind.Offensive,
+                "persist.pending",
+                DurationTicks: 10,
+                RecoveryTicks: 2,
+                ActivePhaseStartsAtTick: 1,
+                ActiveWindows: [new[] { 1, 8 }],
+                CancellationWindows: [],
+                RootMotion: null,
+                Concurrency: new CombatActionConcurrencyProfile(),
+                StartedAtTick: null,
+                CurrentTick: null);
+            var legacyPendingSecond = legacyPending with
+            {
+                ActionInstanceId = 3,
+                ActionId = "persist.pending-second"
+            };
+            var legacySchedulerState = runtime.Actions.CaptureState() with
+            {
+                NextActionInstanceId = 4,
+                PendingActions = [legacyPending, legacyPendingSecond]
+            };
+            var legacyCheckpoint = JsonSerializer.Serialize(new
+            {
+                Scheduler = legacySchedulerState,
+                Spatial = runtime.Spatial.CaptureState(),
+                WeaponImpactLedger = new CombatWeaponImpactLedger().CaptureState(),
+                ContactRearm = new CombatContactRearmTracker().CaptureState(),
+                WeaponMotionAssets = Array.Empty<object>(),
+                PendingTickJournal = (object?)null
+            });
+            new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path)
+                .SaveRuntimeCheckpoint(legacyCheckpoint);
 
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-            Assert.Equal(2L, restored.Actions.CurrentTick);
-            var active = Assert.Single(restored.Actions.GetActiveActions(player.Id));
-            Assert.Equal(activeReceipt.ActionInstanceId, active.ActionInstanceId);
-            Assert.Equal(2L, active.Execution.CurrentTick);
-            Assert.Equal(1, restored.Actions.GetPendingActionCount(player.Id));
+            var restoredActiveAction = Assert.Single(restored.Actions.GetActiveActions(player.Id));
+            Assert.Equal(2L, restoredActiveAction.Execution.CurrentTick);
 
-            var current = restored.Spatial.GetState(player.Id);
-            var previous = restored.Spatial.GetPreviousState(player.Id);
-            Assert.Equal(new CombatVector3(10m, 2m, 30m), current.Position);
-            Assert.Equal(new CombatVector3(10m, 2m, 30m), previous.Position);
+            var resumed = restored.AdvanceAndProcess(
+                SimulationDuration.FromTicks(10),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(resumed.IsSuccess);
+            Assert.Equal(12L, restored.Now.Tick);
+            var migratedAction = Assert.Single(restored.Actions.GetActiveActions(player.Id));
+            Assert.Equal(2L, migratedAction.ActionInstanceId);
+            Assert.Equal(new ActionId("persist.pending"), migratedAction.Execution.Definition.ActionId);
+            Assert.Equal(12L, migratedAction.Execution.StartedAtTick);
+
+            var saved = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path)
+                .LoadRuntimeCheckpoint();
+            using (var document = JsonDocument.Parse(saved!))
+            {
+                var root = document.RootElement;
+                Assert.Equal(4, root.GetProperty("SchemaVersion").GetInt32());
+                Assert.False(root.GetProperty("Scheduler").TryGetProperty("PendingActions", out _));
+                var legacyQueue = root.GetProperty("LegacyQueuedActions").GetProperty("PendingActions");
+                Assert.Single(legacyQueue.EnumerateArray());
+                Assert.Equal(3L, legacyQueue[0].GetProperty("ActionInstanceId").GetInt64());
+            }
+
+            var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var restoredMigratedAction = Assert.Single(restarted.Actions.GetActiveActions(player.Id));
+            Assert.Equal(2L, restoredMigratedAction.ActionInstanceId);
+            Assert.Equal(12L, restoredMigratedAction.Execution.CurrentTick);
+
+            var secondResume = restarted.AdvanceAndProcess(
+                SimulationDuration.FromTicks(12),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(secondResume.IsSuccess);
+            var secondMigratedAction = Assert.Single(restarted.Actions.GetActiveActions(player.Id));
+            Assert.Equal(3L, secondMigratedAction.ActionInstanceId);
+            Assert.Equal(new ActionId("persist.pending-second"), secondMigratedAction.Execution.Definition.ActionId);
+            Assert.Equal(24L, secondMigratedAction.Execution.StartedAtTick);
+
+            var finalSaved = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path)
+                .LoadRuntimeCheckpoint();
+            using (var finalDocument = JsonDocument.Parse(finalSaved!))
+            {
+                var root = finalDocument.RootElement;
+                Assert.Empty(root.GetProperty("LegacyQueuedActions").GetProperty("PendingActions").EnumerateArray());
+            }
+
+            var restartedAgain = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var restoredSecondAction = Assert.Single(restartedAgain.Actions.GetActiveActions(player.Id));
+            Assert.Equal(3L, restoredSecondAction.ActionInstanceId);
+            Assert.Equal(24L, restoredSecondAction.Execution.CurrentTick);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Player_admission_policy_pending_intents_survive_a_runtime_checkpoint_restart()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(), PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+
+            runtime.Actions.TryScheduleImmediately(
+                player.Id,
+                CombatScheduledActionKind.Ability,
+                CreateActionTimeline("player.persisted-commitment"));
+            var pendingTimeline = CreateActionTimeline("player.persisted-pending-attack");
+            var pending = runtime.PlayerActions.Submit(
+                new CombatActionRequest(pendingTimeline.ActionId, player.Id),
+                CombatScheduledActionKind.Offensive,
+                pendingTimeline);
+            Assert.Equal(CombatActionScheduleStatus.Deferred, pending.Status);
+
+            var firstStep = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(2),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(firstStep.IsSuccess);
+
+            var persistedCheckpoint = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path).LoadRuntimeCheckpoint();
+            using (var checkpointDocument = JsonDocument.Parse(persistedCheckpoint!))
+            {
+                var root = checkpointDocument.RootElement;
+                Assert.Equal(4, root.GetProperty("SchemaVersion").GetInt32());
+                var genericRuntime = root.GetProperty("ActionRuntime");
+                Assert.Equal(2L, genericRuntime.GetProperty("CurrentTick").GetInt64());
+                Assert.Equal(3L, genericRuntime.GetProperty("NextInstanceId").GetInt64());
+                Assert.Single(genericRuntime.GetProperty("ActiveExecutions").EnumerateArray());
+                var pendingEvents = genericRuntime.GetProperty("PendingEvents");
+                Assert.Empty(pendingEvents.EnumerateArray());
+                Assert.Equal(new[] { 2L }, genericRuntime.GetProperty("ReservedInstanceIds")
+                    .EnumerateArray().Select(item => item.GetInt64()).ToArray());
+            }
+
+            var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var restoredGenericRuntime = restored.Actions.CaptureRuntimeState();
+            Assert.Equal(2L, restoredGenericRuntime.CurrentTick);
+            Assert.Single(restoredGenericRuntime.ActiveExecutions);
+            Assert.Empty(restoredGenericRuntime.PendingEvents!);
+            Assert.Equal(new[] { pending.ActionInstanceId }, restoredGenericRuntime.ReservedInstanceIds);
+            Assert.Equal(1, restored.PlayerActions.GetPendingAttackCount(player.Id));
+            Assert.Equal(2L, restored.Actions.CurrentTick);
+
+            var resumed = restored.AdvanceAndProcess(
+                SimulationDuration.FromTicks(10),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(resumed.IsSuccess);
+            var active = Assert.Single(restored.Actions.GetActiveActions(player.Id));
+            Assert.Equal(pending.ActionInstanceId, active.ActionInstanceId);
+            Assert.Equal(new ActionId("player.persisted-pending-attack"), active.Execution.Definition.ActionId);
+            Assert.Equal(12L, active.Execution.StartedAtTick);
+            Assert.Equal(0, restored.PlayerActions.GetPendingAttackCount(player.Id));
+            Assert.Empty(restored.Actions.CaptureRuntimeState().ReservedInstanceIds!);
         }
         finally
         {
@@ -166,11 +309,11 @@ public sealed class HeadlessCombatRuntimeTests
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(firstPlayer, 100m, 2m));
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(secondPlayer, 100m, 2m));
 
-            var firstAction = runtime.Actions.Schedule(
+            var firstAction = runtime.Actions.TryScheduleImmediately(
                 firstPlayer.Id,
                 CombatScheduledActionKind.Offensive,
                 CreateActionTimeline("player-one.attack"));
-            var secondAction = runtime.Actions.Schedule(
+            var secondAction = runtime.Actions.TryScheduleImmediately(
                 secondPlayer.Id,
                 CombatScheduledActionKind.Offensive,
                 CreateActionTimeline("player-two.attack"));
@@ -194,7 +337,7 @@ public sealed class HeadlessCombatRuntimeTests
 
             runtime.SetCombatantActive(firstPlayer.Id, isActive: false);
             Assert.Empty(runtime.Actions.GetActiveActions(firstPlayer.Id));
-            var inactiveRequest = runtime.Actions.Schedule(
+            var inactiveRequest = runtime.Actions.TryScheduleImmediately(
                 firstPlayer.Id,
                 CombatScheduledActionKind.Block,
                 CreateActionTimeline("player-one.block"));
@@ -213,7 +356,7 @@ public sealed class HeadlessCombatRuntimeTests
         try
         {
             var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
-            var action = runtime.Actions.Schedule(
+            var action = runtime.Actions.TryScheduleImmediately(
                 attacker.Id,
                 CombatScheduledActionKind.Offensive,
                 CreateActionTimeline("attacker.attack", openTick: 2, closeTick: 3));
@@ -240,7 +383,7 @@ public sealed class HeadlessCombatRuntimeTests
         try
         {
             var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
-            var action = runtime.Actions.Schedule(
+            var action = runtime.Actions.TryScheduleImmediately(
                 attacker.Id,
                 CombatScheduledActionKind.Offensive,
                 CreateActionTimeline("attacker.attack", openTick: 2, closeTick: 3));
@@ -267,7 +410,7 @@ public sealed class HeadlessCombatRuntimeTests
         try
         {
             var runtime = CreateRuntimeWithTwoPlayers(path, out var attacker, out var defender);
-            var otherAction = runtime.Actions.Schedule(
+            var otherAction = runtime.Actions.TryScheduleImmediately(
                 defender.Id,
                 CombatScheduledActionKind.Offensive,
                 CreateActionTimeline("defender.attack", openTick: 1, closeTick: 8));
@@ -793,12 +936,12 @@ public sealed class HeadlessCombatRuntimeTests
                 recoveryTicks: 0,
                 activeWindows: [],
                 activePhaseStartsAtTick: 1);
-            var block = runtime.ActionInputs.SubmitBlockInput(
+            var block = runtime.PlayerActions.SubmitBlockInput(
                 defender.Id,
                 new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
                 perfectWindow: null,
                 blockTimeline: blockTimeline);
-            var attack = runtime.Actions.Schedule(
+            var attack = runtime.Actions.TryScheduleImmediately(
                 attacker.Id,
                 CombatScheduledActionKind.Offensive,
                 CreateActionTimeline("attacker.attack", openTick: 2, closeTick: 3));
@@ -808,7 +951,7 @@ public sealed class HeadlessCombatRuntimeTests
                 Array.Empty<CombatImpactResolutionRequest>());
             Assert.True(firstStep.IsSuccess);
 
-            var heldBlock = runtime.ActionInputs.SubmitBlockInput(
+            var heldBlock = runtime.PlayerActions.SubmitBlockInput(
                 defender.Id,
                 new CombatBlockInputFrame(PressedThisTick: false, IsHeld: true),
                 perfectWindow: null,
@@ -846,12 +989,12 @@ public sealed class HeadlessCombatRuntimeTests
                 recoveryTicks: 0,
                 activeWindows: [],
                 activePhaseStartsAtTick: 1);
-            runtime.ActionInputs.SubmitBlockInput(
+            runtime.PlayerActions.SubmitBlockInput(
                 defender.Id,
                 new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
                 perfectWindow: null,
                 blockTimeline: blockTimeline);
-            var attack = runtime.Actions.Schedule(
+            var attack = runtime.Actions.TryScheduleImmediately(
                 attacker.Id,
                 CombatScheduledActionKind.Offensive,
                 CreateActionTimeline("attacker.attack", openTick: 2, closeTick: 3));
@@ -861,7 +1004,7 @@ public sealed class HeadlessCombatRuntimeTests
                 Array.Empty<CombatImpactResolutionRequest>());
             Assert.True(firstStep.IsSuccess);
 
-            var released = runtime.ActionInputs.SubmitBlockInput(
+            var released = runtime.PlayerActions.SubmitBlockInput(
                 defender.Id,
                 new CombatBlockInputFrame(PressedThisTick: false, IsHeld: false),
                 perfectWindow: null,
@@ -905,7 +1048,7 @@ public sealed class HeadlessCombatRuntimeTests
                 100m,
                 2m));
 
-            var attack = runtime.Actions.Schedule(
+            var attack = runtime.Actions.TryScheduleImmediately(
                 attacker.Id,
                 CombatScheduledActionKind.Offensive,
                 CreateActionTimeline("attacker.attack", openTick: 2, closeTick: 3));
@@ -1001,7 +1144,7 @@ public sealed class HeadlessCombatRuntimeTests
                 recoveryTicks: 0,
                 activeWindows: [],
                 activePhaseStartsAtTick: 1);
-            runtime.ActionInputs.SubmitBlockInput(
+            runtime.PlayerActions.SubmitBlockInput(
                 secondPlayer.Id,
                 new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
                 perfectWindow: null,
@@ -1009,7 +1152,7 @@ public sealed class HeadlessCombatRuntimeTests
 
             var firstAttackTimeline = CreateActionTimeline(
                 "first-player.attack", openTick: 2, closeTick: 3);
-            var firstAttack = runtime.Actions.Schedule(
+            var firstAttack = runtime.Actions.TryScheduleImmediately(
                 firstPlayer.Id, CombatScheduledActionKind.Offensive, firstAttackTimeline);
 
             var setupStep = runtime.AdvanceAndProcess(
@@ -1017,7 +1160,7 @@ public sealed class HeadlessCombatRuntimeTests
                 Array.Empty<CombatImpactResolutionRequest>());
             Assert.True(setupStep.IsSuccess);
 
-            var heldBlock = runtime.ActionInputs.SubmitBlockInput(
+            var heldBlock = runtime.PlayerActions.SubmitBlockInput(
                 secondPlayer.Id,
                 new CombatBlockInputFrame(PressedThisTick: false, IsHeld: true),
                 perfectWindow: null,
@@ -1047,17 +1190,19 @@ public sealed class HeadlessCombatRuntimeTests
                 runtime.CreateImpactContext(secondPlayer.Id).Value.Resources.Posture.Current;
             Assert.True(secondPostureAfterBlock < initialSecond.Resources.Posture.Current);
 
-            runtime.ActionInputs.SubmitBlockInput(
+            runtime.PlayerActions.SubmitBlockInput(
                 secondPlayer.Id,
                 new CombatBlockInputFrame(PressedThisTick: false, IsHeld: false),
                 perfectWindow: null,
                 blockTimeline: blockTimeline);
 
-            var counterAttack = runtime.Actions.Schedule(
-                secondPlayer.Id,
+            var counterAttackTimeline = CreateActionTimeline(
+                "second-player.counterattack", openTick: 1, closeTick: 2);
+            var counterAttack = runtime.PlayerActions.Submit(
+                new CombatActionRequest(counterAttackTimeline.ActionId, secondPlayer.Id),
                 CombatScheduledActionKind.Offensive,
-                CreateActionTimeline("second-player.counterattack", openTick: 1, closeTick: 2));
-            Assert.Equal(CombatActionScheduleStatus.Queued, counterAttack.Status);
+                counterAttackTimeline);
+            Assert.Equal(CombatActionScheduleStatus.Deferred, counterAttack.Status);
 
             var counterWindup = runtime.AdvanceAndProcess(
                 SimulationDuration.FromTicks(1),

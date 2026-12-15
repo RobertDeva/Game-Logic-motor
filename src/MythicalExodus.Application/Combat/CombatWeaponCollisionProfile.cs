@@ -3,62 +3,34 @@ using MythicalExodus.Domain.Combat.WeaponArts;
 
 namespace MythicalExodus.Application.Combat;
 
-/// <summary>
-/// Weapon pose relative to the wielder's upright local frame.
-/// Axes form a right-handed orthonormal basis; no animation is inferred.
-/// </summary>
-public sealed record CombatWeaponPose
+/// <summary>Application transform from a wielder-local weapon pose to authoritative world space.</summary>
+public static class CombatWeaponPoseTransformExtensions
 {
-    private const decimal Tolerance = 0.0001m;
-
-    public CombatWeaponPose(CombatVector3 origin, CombatVector3 right, CombatVector3 up, CombatVector3 forward)
+    public static CombatWeaponPose ToWorldPose(
+        this CombatWeaponPose localPose,
+        CombatantSpatialState wielder)
     {
-        if (!IsUnit(right) || !IsUnit(up) || !IsUnit(forward) ||
-            Math.Abs(Dot(right, up)) > Tolerance ||
-            Math.Abs(Dot(right, forward)) > Tolerance ||
-            Math.Abs(Dot(up, forward)) > Tolerance ||
-            Math.Abs(Dot(Cross(right, up), forward) - 1m) > Tolerance)
-            throw new ArgumentException("Weapon pose axes must form a right-handed orthonormal basis.");
-
-        Origin = origin;
-        Right = right;
-        Up = up;
-        Forward = forward;
-    }
-
-    public CombatVector3 Origin { get; }
-    public CombatVector3 Right { get; }
-    public CombatVector3 Up { get; }
-    public CombatVector3 Forward { get; }
-
-    public CombatVector3 TransformPoint(CombatVector3 localPoint) =>
-        Origin + (Right * localPoint.X) + (Up * localPoint.Y) + (Forward * localPoint.Z);
-
-    /// <summary>Transforms this wielder-local pose into world space using the authoritative actor snapshot.</summary>
-    public CombatWeaponPose ToWorldPose(CombatantSpatialState wielder)
-    {
+        ArgumentNullException.ThrowIfNull(localPose);
         ArgumentNullException.ThrowIfNull(wielder);
         return new CombatWeaponPose(
-            TransformActorLocalPoint(Origin, wielder),
-            TransformActorLocalDirection(Right, wielder),
-            TransformActorLocalDirection(Up, wielder),
-            TransformActorLocalDirection(Forward, wielder));
+            TransformActorLocalPoint(localPose.Origin, wielder),
+            TransformActorLocalDirection(localPose.Right, wielder),
+            TransformActorLocalDirection(localPose.Up, wielder),
+            TransformActorLocalDirection(localPose.Forward, wielder));
     }
 
-    private static CombatVector3 TransformActorLocalPoint(CombatVector3 local, CombatantSpatialState actor) =>
+    private static CombatVector3 TransformActorLocalPoint(
+        CombatVector3 local,
+        CombatantSpatialState actor) =>
         actor.Position + TransformActorLocalDirection(local, actor);
 
-    private static CombatVector3 TransformActorLocalDirection(CombatVector3 local, CombatantSpatialState actor) =>
+    private static CombatVector3 TransformActorLocalDirection(
+        CombatVector3 local,
+        CombatantSpatialState actor) =>
         new(
             (actor.Facing.RightX * local.X) + (actor.Facing.ForwardX * local.Z),
             local.Y,
             (actor.Facing.RightZ * local.X) + (actor.Facing.ForwardZ * local.Z));
-
-    private static bool IsUnit(CombatVector3 value) => Math.Abs(Dot(value, value) - 1m) <= Tolerance;
-    private static decimal Dot(CombatVector3 a, CombatVector3 b) =>
-        (a.X * b.X) + (a.Y * b.Y) + (a.Z * b.Z);
-    private static CombatVector3 Cross(CombatVector3 a, CombatVector3 b) =>
-        new((a.Y * b.Z) - (a.Z * b.Y), (a.Z * b.X) - (a.X * b.Z), (a.X * b.Y) - (a.Y * b.X));
 }
 
 /// <summary>A named authored weapon component.</summary>

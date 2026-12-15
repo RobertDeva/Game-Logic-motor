@@ -65,7 +65,7 @@ public sealed class CombatSpatialSimulationTests
             simulation.AdvanceOneTick(2, Array.Empty<CombatScheduledActionSnapshot>()));
     }
     [Fact]
-    public void Scheduler_queues_a_second_root_motion_until_the_first_profile_finishes()
+    public void Scheduler_defers_a_second_root_motion_without_retaining_or_auto_starting_it()
     {
         var id = EntityId.New();
         var scheduler = new CombatEncounterActionScheduler();
@@ -74,7 +74,7 @@ public sealed class CombatSpatialSimulationTests
             new CombatRootMotionKeyframe(0, CombatVector3.Zero),
             new CombatRootMotionKeyframe(2, new CombatVector3(0m, 0m, 1m))
         ]);
-        var first = scheduler.Schedule(
+        var first = scheduler.TryScheduleImmediately(
             id,
             CombatScheduledActionKind.Offensive,
             new CombatActionTimelineDefinition(
@@ -82,7 +82,7 @@ public sealed class CombatSpatialSimulationTests
                 2, 0, [], activePhaseStartsAtTick: 0, rootMotion: profile),
             new CombatActionConcurrencyProfile(IsDodgeCompatible: true));
 
-        var second = scheduler.Schedule(
+        var second = scheduler.TryScheduleImmediately(
             id,
             CombatScheduledActionKind.Dodge,
             new CombatActionTimelineDefinition(
@@ -90,9 +90,14 @@ public sealed class CombatSpatialSimulationTests
                 2, 0, [], activePhaseStartsAtTick: 0, rootMotion: profile));
 
         Assert.Equal(CombatActionScheduleStatus.Started, first.Status);
-        Assert.Equal(CombatActionScheduleStatus.Queued, second.Status);
+        Assert.Equal(CombatActionScheduleStatus.Deferred, second.Status);
         Assert.Single(scheduler.GetActiveActions(id));
-        Assert.Equal(1, scheduler.GetPendingActionCount(id));
+        Assert.Null(scheduler.CaptureState().PendingActions);
+
+        scheduler.AdvanceTo(2);
+
+        Assert.Empty(scheduler.GetActiveActions(id));
+        Assert.Null(scheduler.CaptureState().PendingActions);
     }
 
 }

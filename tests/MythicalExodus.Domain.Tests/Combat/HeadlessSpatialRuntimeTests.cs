@@ -37,7 +37,7 @@ public sealed class HeadlessSpatialRuntimeTests
             var timeline = new CombatActionTimelineDefinition(
                 new MythicalExodus.Domain.Actions.ActionId("runtime.named-zone-attack"),
                 4, 1, [new CombatActionTickWindow(1, 3)], activePhaseStartsAtTick: 1);
-            var action = runtime.Actions.Schedule(attacker.Id, CombatScheduledActionKind.Offensive, timeline);
+            var action = runtime.Actions.TryScheduleImmediately(attacker.Id, CombatScheduledActionKind.Offensive, timeline);
             var weapon = new CombatWeaponCollisionProfile([
                 new CombatWeaponCollisionPart("blade",
                     new CombatLocalSphere(new CombatVector3(0m, 0m, 0.5m), 0.1m))
@@ -117,9 +117,9 @@ public sealed class HeadlessSpatialRuntimeTests
             var secondTimeline = new CombatActionTimelineDefinition(
                 new MythicalExodus.Domain.Actions.ActionId("runtime.clash.second"),
                 8, 2, [new CombatActionTickWindow(1, 5)], activePhaseStartsAtTick: 1);
-            var firstAction = runtime.Actions.Schedule(
+            var firstAction = runtime.Actions.TryScheduleImmediately(
                 first.Id, CombatScheduledActionKind.Offensive, firstTimeline);
-            var secondAction = runtime.Actions.Schedule(
+            var secondAction = runtime.Actions.TryScheduleImmediately(
                 second.Id, CombatScheduledActionKind.CombatArt, secondTimeline);
 
             var advance = runtime.AdvanceAndProcess(
@@ -191,7 +191,7 @@ public sealed class HeadlessSpatialRuntimeTests
                 new CombatRootMotionKeyframe(0, CombatVector3.Zero),
                 new CombatRootMotionKeyframe(2, new CombatVector3(0m, 0m, 2m))
             ]);
-            runtime.Actions.Schedule(
+            runtime.Actions.TryScheduleImmediately(
                 player.Id,
                 CombatScheduledActionKind.Offensive,
                 new CombatActionTimelineDefinition(
