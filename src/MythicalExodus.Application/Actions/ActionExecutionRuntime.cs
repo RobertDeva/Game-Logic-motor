@@ -89,10 +89,11 @@ public sealed class ActionExecutionRuntime
         var nextInstanceId = checked(instanceId + 1);
         var execution = ActionExecution.Start(definition, _currentTick);
         var startEvents = CreateOccurrences(instanceId, actorId, execution, _currentTick, _nextEventSequence);
+        var nextEventSequence = checked(_nextEventSequence + startEvents.Count);
 
         AddActiveExecution(new ActiveActionExecution(instanceId, actorId, execution));
         _nextInstanceId = nextInstanceId;
-        AppendPendingEvents(startEvents);
+        AppendPendingEvents(startEvents, nextEventSequence);
         StateChanged?.Invoke();
         return instanceId;
     }
@@ -109,10 +110,11 @@ public sealed class ActionExecutionRuntime
 
         var execution = ActionExecution.Start(definition, _currentTick);
         var startEvents = CreateOccurrences(instanceId, actorId, execution, _currentTick, _nextEventSequence);
+        var nextEventSequence = checked(_nextEventSequence + startEvents.Count);
 
         AddActiveExecution(new ActiveActionExecution(instanceId, actorId, execution));
         _reservedInstanceIds.Remove(instanceId);
-        AppendPendingEvents(startEvents);
+        AppendPendingEvents(startEvents, nextEventSequence);
         StateChanged?.Invoke();
     }
 
@@ -212,8 +214,10 @@ public sealed class ActionExecutionRuntime
                     active.Execution.CurrentTick, tick);
                 foreach (var marker in crossed)
                 {
+                    var sequence = nextEventSequence;
+                    nextEventSequence = checked(nextEventSequence + 1);
                     emitted.Add(new ActionTimelineEventOccurrence(
-                        nextEventSequence++,
+                        sequence,
                         active.InstanceId,
                         active.ActorId,
                         checked(active.Execution.StartedAtTick + marker.Tick),
@@ -260,6 +264,21 @@ public sealed class ActionExecutionRuntime
             requested.Count != _pendingEvents.Count(item => requested.Contains(item.Sequence)))
             throw new InvalidOperationException("The acknowledgement must contain unique IDs for pending timeline events only.");
 
+        var acknowledgedActions = _pendingEvents
+            .Where(item => requested.Contains(item.Sequence))
+            .Select(item => item.InstanceId)
+            .ToHashSet();
+        foreach (var instanceId in acknowledgedActions)
+        {
+            var allPendingForAction = _pendingEvents
+                .Where(item => item.InstanceId == instanceId)
+                .Select(item => item.Sequence)
+                .ToHashSet();
+            if (!allPendingForAction.IsSubsetOf(requested))
+                throw new InvalidOperationException(
+                    "Timeline events for one action must be acknowledged as a complete pending group.");
+        }
+
         _pendingEvents.RemoveAll(item => requested.Contains(item.Sequence));
         StateChanged?.Invoke();
     }
@@ -283,18 +302,23 @@ public sealed class ActionExecutionRuntime
         var markers = execution.GetEventsAt(tick);
         var occurrences = new List<ActionTimelineEventOccurrence>(markers.Count);
         var sequence = firstSequence;
+        _ = checked(sequence + markers.Count);
         foreach (var marker in markers)
+        {
             occurrences.Add(new ActionTimelineEventOccurrence(
-                sequence++, instanceId, actorId, tick, marker));
+                sequence, instanceId, actorId, tick, marker));
+            sequence = checked(sequence + 1);
+        }
         return occurrences;
     }
 
-    private void AppendPendingEvents(IReadOnlyList<ActionTimelineEventOccurrence> events)
+    private void AppendPendingEvents(
+        IReadOnlyList<ActionTimelineEventOccurrence> events,
+        long nextEventSequence)
     {
-        if (events.Count == 0)
-            return;
-        _pendingEvents.AddRange(events);
-        _nextEventSequence = checked(events[^1].Sequence + 1);
+        if (events.Count > 0)
+            _pendingEvents.AddRange(events);
+        _nextEventSequence = nextEventSequence;
     }
 
     public ActionExecutionRuntimeState CaptureState() =>
