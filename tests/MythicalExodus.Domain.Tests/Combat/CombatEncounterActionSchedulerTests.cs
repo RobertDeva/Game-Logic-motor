@@ -171,12 +171,12 @@ public sealed class CombatEncounterActionSchedulerTests
             AttackTimeline("player.attack"));
 
         Assert.Equal(CombatActionScheduleStatus.Deferred, attack.Status);
-        Assert.Empty(scheduler.CaptureState().PendingActions);
+        Assert.Null(scheduler.CaptureState().PendingActions);
 
         scheduler.AdvanceTo(4);
 
         Assert.Empty(scheduler.GetActiveActions(player));
-        Assert.Empty(scheduler.CaptureState().PendingActions);
+        Assert.Null(scheduler.CaptureState().PendingActions);
     }
 
     [Fact]
@@ -227,7 +227,7 @@ public sealed class CombatEncounterActionSchedulerTests
         scheduler.AdvanceTo(12);
 
         Assert.Empty(scheduler.GetActiveActions(enemy));
-        Assert.Empty(scheduler.CaptureState().PendingActions);
+        Assert.Null(scheduler.CaptureState().PendingActions);
     }
 
     [Fact]
