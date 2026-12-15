@@ -350,6 +350,19 @@ public sealed class CombatEncounterActionScheduler
                 "An internal action request is already waiting in the encounter FIFO queue.");
         }
 
+        var conflicts = _activeActions[combatantId]
+            .Where(existing => !CanCoexist(existing, pending))
+            .ToArray();
+        if (conflicts.Any(existing => existing.Kind != CombatScheduledActionKind.Offensive))
+        {
+            StateChanged?.Invoke();
+            return new CombatActionScheduleReceipt(
+                pending.ActionInstanceId,
+                CombatActionScheduleStatus.Deferred,
+                null,
+                "A committed non-attack action cannot be cancelled or replaced by player input.");
+        }
+
         var result = TryStart(combatantId, role, pending);
         if (result.Status == CombatActionScheduleStatus.Queued)
             result = result with { Status = CombatActionScheduleStatus.Deferred };
