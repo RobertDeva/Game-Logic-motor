@@ -1,0 +1,166 @@
+using MythicalExodus.Domain.Actions;
+using MythicalExodus.Domain.Primitives;
+
+namespace MythicalExodus.Application.Actions;
+
+/// <summary>Serializable identity and clock data for one active action execution.</summary>
+public sealed record ActionExecutionRuntimeEntry(
+    long InstanceId,
+    Guid ActorId,
+    string ActionId,
+    long StartedAtTick,
+    long CurrentTick);
+
+/// <summary>Snapshot of the shared action clock and active executions only.</summary>
+public sealed record ActionExecutionRuntimeState(
+    long CurrentTick,
+    long NextInstanceId,
+    IReadOnlyList<ActionExecutionRuntimeEntry> ActiveExecutions);
+
+/// <summary>Runtime view of an action owned by an actor.</summary>
+public sealed record ActiveActionExecution(
+    long InstanceId,
+    EntityId ActorId,
+    ActionExecution Execution);
+
+/// <summary>
+/// Shared deterministic runtime for admitted action executions. It owns the
+/// logical clock and active instances only. It does not admit, queue, prioritize,
+/// or decide concurrency; those rules belong to the consuming subsystem.
+/// </summary>
+public sealed class ActionExecutionRuntime
+{
+    private readonly Dictionary<EntityId, List<ActiveActionExecution>> _active = [];
+    private long _currentTick;
+    private long _nextInstanceId = 1;
+
+    public ActionExecutionRuntime(long initialTick = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(initialTick);
+        _currentTick = initialTick;
+    }
+
+    public event Action? StateChanged;
+    public long CurrentTick => _currentTick;
+
+    public long Start(EntityId actorId, ActionTimelineDefinition definition)
+    {
+        if (actorId.Value == Guid.Empty)
+            throw new ArgumentException("A valid actor identifier is required.", nameof(actorId));
+        ArgumentNullException.ThrowIfNull(definition);
+
+        if (!_active.TryGetValue(actorId, out var executions))
+        {
+            executions = [];
+            _active.Add(actorId, executions);
+        }
+
+        var instanceId = _nextInstanceId++;
+        executions.Add(new ActiveActionExecution(
+            instanceId, actorId, ActionExecution.Start(definition, _currentTick)));
+        StateChanged?.Invoke();
+        return instanceId;
+    }
+
+    public IReadOnlyList<ActiveActionExecution> GetActive(EntityId actorId) =>
+        _active.TryGetValue(actorId, out var executions)
+            ? executions.AsReadOnly()
+            : Array.Empty<ActiveActionExecution>();
+
+    public bool TryCancel(EntityId actorId, long instanceId)
+    {
+        if (!_active.TryGetValue(actorId, out var executions))
+            return false;
+        var index = executions.FindIndex(item => item.InstanceId == instanceId);
+        if (index < 0 || !executions[index].Execution.TryCancelAt(_currentTick, out _))
+            return false;
+        executions.RemoveAt(index);
+        if (executions.Count == 0)
+            _active.Remove(actorId);
+        StateChanged?.Invoke();
+        return true;
+    }
+
+    public void AdvanceTo(long tick)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(tick);
+        if (tick < _currentTick)
+            throw new ArgumentOutOfRangeException(nameof(tick), "The shared action clock cannot move backwards.");
+
+        _currentTick = tick;
+        foreach (var pair in _active.ToArray())
+        {
+            for (var index = 0; index < pair.Value.Count; index++)
+            {
+                var current = pair.Value[index];
+                pair.Value[index] = current with
+                {
+                    Execution = current.Execution.AdvanceTo(tick)
+                };
+            }
+
+            pair.Value.RemoveAll(item => item.Execution.Phase is
+                ActionExecutionPhase.Completed or ActionExecutionPhase.Cancelled);
+            if (pair.Value.Count == 0)
+                _active.Remove(pair.Key);
+        }
+
+        StateChanged?.Invoke();
+    }
+
+    public ActionExecutionRuntimeState CaptureState() =>
+        new(
+            _currentTick,
+            _nextInstanceId,
+            _active.Values.SelectMany(items => items)
+                .OrderBy(item => item.InstanceId)
+                .Select(item => new ActionExecutionRuntimeEntry(
+                    item.InstanceId,
+                    item.ActorId.Value,
+                    item.Execution.Definition.ActionId.Value,
+                    item.Execution.StartedAtTick,
+                    item.Execution.CurrentTick))
+                .ToArray());
+
+    public static ActionExecutionRuntime RestoreState(
+        ActionExecutionRuntimeState state,
+        Func<ActionId, ActionTimelineDefinition> resolveDefinition)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(resolveDefinition);
+        if (state.CurrentTick < 0 || state.NextInstanceId <= 0 || state.ActiveExecutions is null)
+            throw new InvalidDataException("The action runtime snapshot has an invalid clock, sequence or execution list.");
+
+        var runtime = new ActionExecutionRuntime(state.CurrentTick)
+        {
+            _nextInstanceId = state.NextInstanceId
+        };
+        var usedIds = new HashSet<long>();
+        foreach (var entry in state.ActiveExecutions.OrderBy(item => item.InstanceId))
+        {
+            if (entry is null || entry.InstanceId <= 0 || entry.InstanceId >= state.NextInstanceId ||
+                entry.ActorId == Guid.Empty || string.IsNullOrWhiteSpace(entry.ActionId) ||
+                entry.StartedAtTick < 0 || entry.CurrentTick < entry.StartedAtTick ||
+                entry.CurrentTick > state.CurrentTick || !usedIds.Add(entry.InstanceId))
+                throw new InvalidDataException("The action runtime snapshot contains an invalid or duplicated execution.");
+
+            var definition = resolveDefinition(new ActionId(entry.ActionId));
+            if (definition.ActionId.Value != entry.ActionId)
+                throw new InvalidDataException("The resolved action definition does not match the persisted action identifier.");
+            var execution = ActionExecution.Start(definition, entry.StartedAtTick)
+                .AdvanceTo(entry.CurrentTick);
+            if (execution.Phase is ActionExecutionPhase.Completed or ActionExecutionPhase.Cancelled)
+                throw new InvalidDataException("Completed actions cannot be restored as active executions.");
+
+            var actorId = new EntityId(entry.ActorId);
+            if (!runtime._active.TryGetValue(actorId, out var actorExecutions))
+            {
+                actorExecutions = [];
+                runtime._active.Add(actorId, actorExecutions);
+            }
+            actorExecutions.Add(new ActiveActionExecution(entry.InstanceId, actorId, execution));
+        }
+
+        return runtime;
+    }
+}
