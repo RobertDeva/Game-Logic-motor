@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MythicalExodus.Application.Actions;
 using MythicalExodus.Domain.Actions;
 using MythicalExodus.Domain.Primitives;
@@ -139,6 +140,41 @@ public sealed class SharedActionRuntimeTests
         restored.AcknowledgeEvents(pending.Select(item => item.Sequence).ToArray());
         Assert.Empty(restored.GetPendingEvents());
         Assert.Empty(restored.GetEventsAtCurrentTick());
+    }
+
+    [Fact]
+    public void Runtime_checkpoint_round_trip_preserves_pending_events_and_external_reservations()
+    {
+        var actor = EntityId.New();
+        var reservedActor = EntityId.New();
+        var activeDefinition = new ActionTimelineDefinition(
+            new ActionId("action.checkpoint-outbox"),
+            durationTicks: 8,
+            recoveryTicks: 0,
+            activePhaseStartsAtTick: 1,
+            events:
+            [
+                new ActionTimelineEvent("action.started", 0),
+                new ActionTimelineEvent("action.progress", 1)
+            ]);
+        var reservedDefinition = Definition("action.checkpoint-reservation", 8, 0, 1);
+        var runtime = new ActionExecutionRuntime();
+        runtime.Start(actor, activeDefinition);
+        var reservedId = runtime.ReserveInstanceId();
+        runtime.AdvanceTo(1);
+
+        var json = JsonSerializer.Serialize(runtime.CaptureState());
+        var checkpoint = JsonSerializer.Deserialize<ActionExecutionRuntimeState>(json)!;
+        var restored = ActionExecutionRuntime.RestoreState(
+            checkpoint,
+            id => id == activeDefinition.ActionId ? activeDefinition
+                : id == reservedDefinition.ActionId ? reservedDefinition
+                : throw new KeyNotFoundException(id.Value));
+
+        Assert.Equal(2, restored.GetPendingEvents().Count);
+        Assert.Equal(new[] { reservedId }, restored.CaptureState().ReservedInstanceIds);
+        restored.StartWithInstanceId(reservedActor, reservedId, reservedDefinition);
+        Assert.Equal(reservedId, Assert.Single(restored.GetActive(reservedActor)).InstanceId);
     }
 
     [Fact]
