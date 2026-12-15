@@ -59,6 +59,50 @@ public sealed class SharedActionRuntimeTests
     }
 
     [Fact]
+    public void Runtime_emits_every_timeline_marker_crossed_by_a_multi_tick_advance()
+    {
+        var runtime = new ActionExecutionRuntime();
+        var actor = EntityId.New();
+        var definition = new ActionTimelineDefinition(
+            new ActionId("npc.open-door"),
+            durationTicks: 12,
+            recoveryTicks: 0,
+            activePhaseStartsAtTick: 1,
+            events:
+            [
+                new ActionTimelineEvent("animation.raise-hand", 2),
+                new ActionTimelineEvent("interaction.door-contact", 4),
+                new ActionTimelineEvent("animation.lower-hand", 7)
+            ]);
+        var instanceId = runtime.Start(actor, definition);
+
+        var emitted = runtime.AdvanceTo(9);
+
+        Assert.Equal(new[] { 2L, 4L, 7L }, emitted.Select(item => item.Tick));
+        Assert.All(emitted, item => Assert.Equal(instanceId, item.InstanceId));
+        Assert.Equal(
+            new[] { "animation.raise-hand", "interaction.door-contact", "animation.lower-hand" },
+            emitted.Select(item => item.Event.EventId));
+    }
+
+    [Fact]
+    public void Runtime_exposes_markers_authored_at_the_action_start_tick()
+    {
+        var runtime = new ActionExecutionRuntime();
+        var actor = EntityId.New();
+        runtime.Start(actor, new ActionTimelineDefinition(
+            new ActionId("world.activate"),
+            durationTicks: 4,
+            recoveryTicks: 0,
+            activePhaseStartsAtTick: 1,
+            events: [new ActionTimelineEvent("animation.begin", 0)]));
+
+        var marker = Assert.Single(runtime.GetEventsAtCurrentTick());
+        Assert.Equal("animation.begin", marker.Event.EventId);
+        Assert.Equal(0, marker.Tick);
+    }
+
+    [Fact]
     public void Timeline_events_are_available_at_their_declared_tick()
     {
         var definition = new ActionTimelineDefinition(
