@@ -103,11 +103,11 @@ public sealed class HeadlessCombatRuntime
             var checkpoint = JsonSerializer.Deserialize<PersistedCombatRuntimeCheckpoint>(checkpointJson)
                 ?? throw new InvalidDataException("The persisted combat runtime checkpoint is empty or invalid.");
             var checkpointSchemaVersion = checkpoint.SchemaVersion ?? 1;
-            if (checkpointSchemaVersion is < 1 or > 3)
+            if (checkpointSchemaVersion is < 1 or > 4)
                 throw new InvalidDataException($"Unsupported combat runtime checkpoint schema version '{checkpointSchemaVersion}'.");
 
             if (checkpointSchemaVersion >= 3 && checkpoint.ActionRuntime is null)
-                throw new InvalidDataException("Schema 3 checkpoints must include the generic action runtime snapshot.");
+                throw new InvalidDataException("Schema 3 and later checkpoints must include the generic action runtime snapshot.");
             if (checkpoint.Scheduler.Combatants is null || checkpoint.Scheduler.ActiveActions is null)
                 throw new InvalidDataException("The persisted scheduler snapshot is missing its combatant or active-action collections.");
             if (checkpoint.Scheduler.Combatants.Any(combatant => combatant is null) ||
@@ -375,7 +375,7 @@ public sealed class HeadlessCombatRuntime
             _weaponImpactLedger.CaptureState(), _contactRearmTracker.CaptureState(),
             _weaponMotionAssets.Values.OrderBy(asset => asset.AssetId, StringComparer.Ordinal).ToArray(),
             _pendingTickJournal,
-            SchemaVersion: 3,
+            SchemaVersion: 4,
             ActionRuntime: _actionScheduler.CaptureRuntimeState(),
             LegacyQueuedActions: _legacyQueuedActions.CaptureState(),
             PlayerActionAdmission: _playerActionAdmission.CaptureState());
@@ -396,7 +396,7 @@ public sealed class HeadlessCombatRuntime
             _weaponImpactLedger.CaptureState(), _contactRearmTracker.CaptureState(),
             _weaponMotionAssets.Values.OrderBy(asset => asset.AssetId, StringComparer.Ordinal).ToArray(),
             _pendingTickJournal,
-            SchemaVersion: 3,
+            SchemaVersion: 4,
             LegacyQueuedActions: _legacyQueuedActions.CaptureState(),
             PlayerActionAdmission: _playerActionAdmission.CaptureState(),
             ActionRuntime: _actionScheduler.CaptureRuntimeState());
