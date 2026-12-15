@@ -32,7 +32,7 @@ El scheduler mantiene un único reloj para el encuentro. No crea un reloj ni sch
 - `TryStartRetainedAction` permite que una política externa reintente una intención que ella misma conserva, manteniendo el ID reservado por el scheduler.
 - La API heredada `Schedule`, `GetPendingActionCount` y `HasActiveOrPendingAction` fue retirada. Los consumidores deben usar `TryScheduleImmediately`, consultar acciones activas o conservar sus propias intenciones en una política externa.
 
-El DTO `CombatEncounterActionSchedulerState` conserva el campo serializado `PendingActions` únicamente como campo de compatibilidad con checkpoints anteriores. Las capturas nuevas lo escriben vacío. `RestoreState` rechaza un snapshot que todavía incluya pendientes: el host debe migrarlos primero a una política explícita.
+El DTO `CombatEncounterActionSchedulerState` conserva el campo serializado `PendingActions` únicamente como campo de compatibilidad con checkpoints anteriores. Las capturas nuevas lo omiten mediante serialización condicional. `RestoreState` rechaza un snapshot que todavía incluya pendientes: el host debe migrarlos primero a una política explícita.
 
 ## 3. Políticas externas implementadas
 
@@ -96,7 +96,7 @@ No se descartan silenciosamente acciones guardadas ni se cambia su ID.
 Los checkpoints nuevos guardan:
 
 - `SchemaVersion = 2`.
-- Snapshot del scheduler con reloj, combatientes y acciones activas; `Scheduler.PendingActions` siempre vacío.
+- Snapshot del scheduler con reloj, combatientes y acciones activas; el campo heredado `Scheduler.PendingActions` se omite.
 - `LegacyQueuedActions`: estado de migración heredada, normalmente vacío después de drenar una partida antigua.
 - `PlayerActionAdmission`: ataques y comandos no ofensivos pendientes de COMBAT-010.
 - Snapshots espaciales, ledger de impactos, rearme de contactos, manifiesto de assets y journal del tick.
