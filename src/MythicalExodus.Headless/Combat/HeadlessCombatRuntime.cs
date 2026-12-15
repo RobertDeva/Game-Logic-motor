@@ -169,7 +169,7 @@ public sealed class HeadlessCombatRuntime
                 : CombatEncounterActionScheduler.RestoreState(schedulerSnapshot, checkpoint.ActionRuntime);
             _playerActionAdmission = PlayerCombatActionAdmissionPolicy.Restore(
                 _actionScheduler, checkpoint.PlayerActionAdmission);
-            foreach (var reservedActionId in pendingActionIds.Concat(playerPendingIds).Order())
+            foreach (var reservedActionId in pendingActionIds.Order())
                 _actionScheduler.RestoreReservedActionInstanceId(reservedActionId);
             _spatialSimulation = CombatSpatialSimulation.RestoreState(checkpoint.Spatial);
             _weaponImpactLedger = CombatWeaponImpactLedger.RestoreState(checkpoint.WeaponImpactLedger);
