@@ -178,6 +178,33 @@ public sealed class SharedActionRuntimeTests
     }
 
     [Fact]
+    public void Completed_action_keeps_unacknowledged_events_until_consumer_commit()
+    {
+        var actor = EntityId.New();
+        var definition = new ActionTimelineDefinition(
+            new ActionId("action.completed-with-pending-event"),
+            durationTicks: 2,
+            recoveryTicks: 0,
+            activePhaseStartsAtTick: 1,
+            events: [new ActionTimelineEvent("action.effect", 1)]);
+        var runtime = new ActionExecutionRuntime();
+        var instanceId = runtime.Start(actor, definition);
+
+        runtime.AdvanceTo(2);
+
+        Assert.Empty(runtime.GetActive(actor));
+        var pending = Assert.Single(runtime.GetPendingEvents());
+        Assert.Equal(instanceId, pending.InstanceId);
+
+        var restored = ActionExecutionRuntime.RestoreState(
+            runtime.CaptureState(),
+            id => id == definition.ActionId ? definition : throw new KeyNotFoundException(id.Value));
+        Assert.Single(restored.GetPendingEventBatches());
+        restored.AcknowledgeEvents([pending.Sequence]);
+        Assert.Empty(restored.GetPendingEvents());
+    }
+
+    [Fact]
     public void Timeline_advance_does_not_publish_partial_state_when_event_sequence_overflows()
     {
         var actor = EntityId.New();
