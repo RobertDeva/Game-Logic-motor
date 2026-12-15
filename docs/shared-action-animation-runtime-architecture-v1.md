@@ -57,6 +57,8 @@ El runtime devuelve todos los marcadores cruzados al avanzar, incluso si el cons
 
 No se duplicará el sistema de movimiento de armas existente. Primero se identificarán sus modelos de movimiento/pose y se conectarán mediante un adaptador compatible.
 
+**Inventario del repositorio actual:** no se encontró un subsistema genérico de reproducción/presentación de animaciones ni una integración con Animator/AnimationClip o motor gráfico. `CombatWeaponPoseTrack` es un track discreto de poses exactas de arma utilizado para geometría y validación de impactos; no es un clip visual genérico y permanece en el dominio de combate. Por tanto, el runtime ofrece ya marcadores temporales consumibles por futuros adaptadores, pero no se inventará una capa de renderizado ni se moverá el track de colisión al núcleo genérico.
+
 ## 5. Políticas externas de admisión y concurrencia
 
 La admisión y las reglas de prioridad pertenecen a políticas de cada sistema o actor.
