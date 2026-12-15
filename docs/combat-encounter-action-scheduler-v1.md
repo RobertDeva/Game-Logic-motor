@@ -55,7 +55,7 @@ Las acciones no incluidas en la tabla no se consideran concurrentes por defecto.
 6. `AdvanceTo` solo avanza ejecuciones activas y elimina las completadas. Nunca procesa ni inicia solicitudes anteriores.
 7. La admisión del jugador se realiza mediante `HeadlessCombatRuntime.PlayerActions`, que implementa COMBAT-010: un ataque pendiente reemplazable y un único comando no ofensivo más reciente por combatiente.
 8. Los NPC/enemigos no reciben una FIFO implícita. Cada IA futura deberá aportar su propia política.
-9. `Schedule` permanece únicamente como alias obsoleto de admisión inmediata. No encola. El campo `PendingActions` del DTO del scheduler se conserva vacío para compatibilidad de lectura/escritura del formato antiguo.
+9. La API `Schedule` fue retirada. El campo `PendingActions` del DTO del scheduler se conserva vacío para compatibilidad de lectura del formato antiguo.
 
 ### Migración de checkpoints antiguos
 
