@@ -1,6 +1,6 @@
 # Sistema de comandos y acciones libres — Mythical Exodus v1
 
-**Estado:** especificación funcional aprobada; integración con el scheduler pendiente de alineación.  
+**Estado:** especificación funcional aprobada. La implementación de la política del jugador está en `PlayerCombatActionAdmissionPolicy` y su persistencia se integra en `HeadlessCombatRuntime`; validación CI pendiente para esta revisión.  
 **Fecha:** 2026-12-14  
 **Ámbito:** interpretación y gestión de comandos del jugador para acciones libres, movimiento, combate e interacciones.  
 **Autoridad:** decisiones expresas del usuario registradas en esta especificación y en el registro general de combate. No declara por sí sola que el comportamiento esté implementado.
