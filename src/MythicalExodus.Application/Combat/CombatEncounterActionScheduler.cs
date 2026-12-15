@@ -84,9 +84,14 @@ public sealed class CombatEncounterActionScheduler
     private int _stateChangedSuppressionDepth;
 
     public CombatEncounterActionScheduler(long initialTick = 0)
+        : this(new ActionExecutionRuntime(initialTick))
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(initialTick);
-        _runtime = new ActionExecutionRuntime(initialTick);
+    }
+
+    /// <summary>Uses a host-owned shared runtime so other temporal adapters can share its clock and executions.</summary>
+    public CombatEncounterActionScheduler(ActionExecutionRuntime runtime)
+    {
+        _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
     }
 
     public event Action? StateChanged;
@@ -142,6 +147,12 @@ public sealed class CombatEncounterActionScheduler
 
     public long CurrentTick => _runtime.CurrentTick;
 
+    /// <summary>The shared generic runtime used by this combat adapter.</summary>
+    public ActionExecutionRuntime SharedRuntime => _runtime;
+
+    /// <summary>Captures the generic clock, identity sequence and active executions independently of combat metadata.</summary>
+    public ActionExecutionRuntimeState CaptureRuntimeState() => _runtime.CaptureState();
+
     public CombatEncounterActionSchedulerState CaptureState()
     {
         var combatants = _combatants.OrderBy(pair => pair.Key.Value)
@@ -161,13 +172,47 @@ public sealed class CombatEncounterActionScheduler
             _runtime.CurrentTick, _runtime.CaptureState().NextInstanceId, combatants, active, PendingActions: null);
     }
 
-    public static CombatEncounterActionScheduler RestoreState(CombatEncounterActionSchedulerState state)
+    public static CombatEncounterActionScheduler RestoreState(CombatEncounterActionSchedulerState state) =>
+        RestoreStateCore(state, sharedRuntimeState: null);
+
+    /// <summary>Restores combat metadata over the host-restored generic action runtime.</summary>
+    public static CombatEncounterActionScheduler RestoreState(
+        CombatEncounterActionSchedulerState state,
+        ActionExecutionRuntimeState sharedRuntimeState) =>
+        RestoreStateCore(state, sharedRuntimeState ?? throw new ArgumentNullException(nameof(sharedRuntimeState)));
+
+    private static CombatEncounterActionScheduler RestoreStateCore(
+        CombatEncounterActionSchedulerState state,
+        ActionExecutionRuntimeState? sharedRuntimeState)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.CurrentTick < 0 || state.NextActionInstanceId <= 0)
-            throw new InvalidDataException("The persisted action scheduler clock or sequence is invalid.");
-        var scheduler = new CombatEncounterActionScheduler(state.CurrentTick);
-        scheduler._runtime.RestoreNextInstanceId(state.NextActionInstanceId);
+        if (state.CurrentTick < 0 || state.NextActionInstanceId <= 0 ||
+            state.Combatants is null || state.ActiveActions is null)
+            throw new InvalidDataException("The persisted action scheduler clock, sequence or collections are invalid.");
+
+        ActionExecutionRuntime runtime;
+        if (sharedRuntimeState is null)
+        {
+            runtime = new ActionExecutionRuntime(state.CurrentTick);
+            runtime.RestoreNextInstanceId(state.NextActionInstanceId);
+        }
+        else
+        {
+            if (sharedRuntimeState.CurrentTick != state.CurrentTick ||
+                sharedRuntimeState.NextInstanceId != state.NextActionInstanceId)
+                throw new InvalidDataException("The generic runtime and combat adapter checkpoints disagree on clock or identity sequence.");
+
+            var definitions = state.ActiveActions
+                .GroupBy(item => item.ActionId, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => RestoreDefinition(group.First()), StringComparer.Ordinal);
+            runtime = ActionExecutionRuntime.RestoreState(
+                sharedRuntimeState,
+                actionId => definitions.TryGetValue(actionId.Value, out var definition)
+                    ? ToSharedDefinition(definition)
+                    : throw new InvalidDataException($"No combat definition exists for shared action '{actionId}'."));
+        }
+
+        var scheduler = new CombatEncounterActionScheduler(runtime);
         foreach (var combatant in state.Combatants.OrderBy(item => item.CombatantId))
         {
             if (combatant.CombatantId == Guid.Empty || !Enum.IsDefined(combatant.Role))
@@ -187,9 +232,12 @@ public sealed class CombatEncounterActionScheduler
                 !usedIds.Add(item.ActionInstanceId))
                 throw new InvalidDataException("The persisted action scheduler contains an invalid active action.");
             var definition = RestoreDefinition(item);
-            scheduler._runtime.RestoreExecution(
-                id, item.ActionInstanceId, ToSharedDefinition(definition),
-                item.StartedAtTick.Value, item.CurrentTick.Value);
+            var genericExecution = runtime.GetActive(id).SingleOrDefault(active => active.InstanceId == item.ActionInstanceId);
+            if (genericExecution is null ||
+                genericExecution.Execution.Definition.ActionId.Value != item.ActionId ||
+                genericExecution.Execution.StartedAtTick != item.StartedAtTick.Value ||
+                genericExecution.Execution.CurrentTick != item.CurrentTick.Value)
+                throw new InvalidDataException("The generic runtime and combat adapter active-action snapshots do not match.");
             var execution = CombatActionExecution.Start(definition, item.StartedAtTick.Value)
                 .AdvanceTo(item.CurrentTick.Value);
             if (execution.Phase is CombatActionPhase.Completed or CombatActionPhase.Cancelled)
@@ -202,8 +250,9 @@ public sealed class CombatEncounterActionScheduler
             throw new InvalidDataException(
                 "This scheduler snapshot contains legacy pending actions. Migrate them to an explicit actor admission policy before restoring the scheduler.");
 
-        if (usedIds.Any(id => id >= state.NextActionInstanceId))
-            throw new InvalidDataException("The persisted action scheduler sequence does not exceed every restored action ID.");
+        if (usedIds.Any(id => id >= state.NextActionInstanceId) ||
+            runtime.CaptureState().ActiveExecutions.Count != usedIds.Count)
+            throw new InvalidDataException("The persisted action scheduler sequence or generic active-execution set is inconsistent.");
         return scheduler;
     }
 
