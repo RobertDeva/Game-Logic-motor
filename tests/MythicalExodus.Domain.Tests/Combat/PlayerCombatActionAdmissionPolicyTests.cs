@@ -147,10 +147,13 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
         var pending = Assert.Single(policy.CaptureState().Combatants);
         Assert.Equal(CombatScheduledActionKind.Interaction, pending.PendingCommand!.Kind);
 
-        scheduler.AdvanceTo(10);
-        policy.ProcessAtCurrentInstant();
+        var restoredScheduler = CombatEncounterActionScheduler.RestoreState(scheduler.CaptureState());
+        var restoredPolicy = PlayerCombatActionAdmissionPolicy.Restore(
+            restoredScheduler, policy.CaptureState());
+        restoredScheduler.AdvanceTo(10);
+        restoredPolicy.ProcessAtCurrentInstant();
 
-        var active = Assert.Single(scheduler.GetActiveActions(player));
+        var active = Assert.Single(restoredScheduler.GetActiveActions(player));
         Assert.Equal(latest.ActionInstanceId, active.ActionInstanceId);
         Assert.Equal(CombatScheduledActionKind.Interaction, active.Kind);
     }
