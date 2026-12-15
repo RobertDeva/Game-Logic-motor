@@ -122,6 +122,84 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
         Assert.NotEqual(attack.ActionInstanceId, active.ActionInstanceId);
     }
 
+    [Fact]
+    public void Latest_non_offensive_command_replaces_the_previous_pending_command()
+    {
+        var scheduler = CreateScheduler(out var player);
+        var policy = new PlayerCombatActionAdmissionPolicy(scheduler);
+        scheduler.TryScheduleImmediately(
+            player, CombatScheduledActionKind.Ability,
+            Timeline("player.committed-ability", durationTicks: 10));
+
+        var firstTimeline = Timeline("player.pending-block");
+        var first = policy.Submit(
+            new CombatActionRequest(firstTimeline.ActionId, player),
+            CombatScheduledActionKind.Block,
+            firstTimeline);
+        var latestTimeline = Timeline("player.pending-interaction");
+        var latest = policy.Submit(
+            new CombatActionRequest(latestTimeline.ActionId, player),
+            CombatScheduledActionKind.Interaction,
+            latestTimeline);
+
+        Assert.Equal(CombatActionScheduleStatus.Deferred, first.Status);
+        Assert.Equal(CombatActionScheduleStatus.Deferred, latest.Status);
+        var pending = Assert.Single(policy.CaptureState().Combatants);
+        Assert.Equal(CombatScheduledActionKind.Interaction, pending.PendingCommand!.Kind);
+
+        scheduler.AdvanceTo(10);
+        policy.ProcessAtCurrentInstant();
+
+        var active = Assert.Single(scheduler.GetActiveActions(player));
+        Assert.Equal(latest.ActionInstanceId, active.ActionInstanceId);
+        Assert.Equal(CombatScheduledActionKind.Interaction, active.Kind);
+    }
+
+    [Fact]
+    public void Legacy_pending_action_is_preserved_while_its_combatant_is_inactive()
+    {
+        var scheduler = CreateScheduler(out var player);
+        scheduler.TryScheduleImmediately(
+            player, CombatScheduledActionKind.Ability,
+            Timeline("player.initial-ability"));
+        var activeState = scheduler.CaptureState();
+        var pendingState = new CombatSchedulerActionState(
+            2,
+            player.Value,
+            CombatScheduledActionKind.Offensive,
+            "player.legacy-pending-attack",
+            10,
+            0,
+            1,
+            [],
+            [],
+            null,
+            new CombatActionConcurrencyProfile(),
+            null,
+            null);
+        var inactiveState = activeState with
+        {
+            NextActionInstanceId = 3,
+            Combatants = activeState.Combatants
+                .Select(combatant => combatant with { IsInactive = true }).ToArray()
+        };
+        var restored = CombatEncounterActionScheduler.RestoreState(inactiveState);
+        var legacyPolicy = LegacyQueuedCombatActionCompatibilityPolicy.Restore(
+            new LegacyQueuedCombatActionPolicyState([pendingState]));
+
+        legacyPolicy.ProcessAtCurrentInstant(restored);
+        Assert.Equal(1, legacyPolicy.GetPendingCount(player));
+        Assert.Empty(restored.GetActiveActions(player));
+
+        restored.SetCombatantActive(player, true);
+        legacyPolicy.ProcessAtCurrentInstant(restored);
+
+        Assert.Equal(0, legacyPolicy.GetPendingCount(player));
+        var active = Assert.Single(restored.GetActiveActions(player));
+        Assert.Equal(2L, active.ActionInstanceId);
+        Assert.Equal("player.legacy-pending-attack", active.Execution.Definition.ActionId.Value);
+    }
+
     private static CombatEncounterActionScheduler CreateScheduler(out EntityId player)
     {
         var scheduler = new CombatEncounterActionScheduler();
