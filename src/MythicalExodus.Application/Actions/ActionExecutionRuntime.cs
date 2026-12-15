@@ -11,7 +11,7 @@ public sealed record ActionExecutionRuntimeEntry(
     long StartedAtTick,
     long CurrentTick);
 
-/// <summary>Snapshot of the shared action clock and active executions only.</summary>
+/// <summary>Snapshot of the shared clock, active executions, pending events and external reservations.</summary>
 public sealed record ActionExecutionRuntimeState(
     long CurrentTick,
     long NextInstanceId,
@@ -26,7 +26,7 @@ public sealed record ActiveActionExecution(
     EntityId ActorId,
     ActionExecution Execution);
 
-/// <summary>A timeline marker emitted while advancing one concrete execution.</summary>
+/// <summary>A durable, sequenced timeline marker emitted by one concrete execution.</summary>
 public sealed record ActionTimelineEventOccurrence(
     long Sequence,
     long InstanceId,
@@ -473,8 +473,11 @@ public sealed class ActionExecutionRuntime
         foreach (var pending in pendingEvents.OrderBy(item => item.Sequence))
         {
             if (pending is null || pending.Sequence <= 0 || pending.Sequence >= state.NextEventSequence ||
-                pending.InstanceId <= 0 || pending.ActorId == Guid.Empty || pending.Tick < 0 ||
+                pending.InstanceId <= 0 || pending.InstanceId >= state.NextInstanceId ||
+                pending.ActorId == Guid.Empty || pending.Tick < 0 ||
                 pending.Tick > state.CurrentTick || pending.Event is null ||
+                string.IsNullOrWhiteSpace(pending.Event.EventId) || pending.Event.Tick < 0 ||
+                runtime._reservedInstanceIds.Contains(pending.InstanceId) ||
                 !pendingSequences.Add(pending.Sequence))
                 throw new InvalidDataException("The action runtime snapshot contains an invalid or duplicated pending event.");
             runtime._pendingEvents.Add(pending);
