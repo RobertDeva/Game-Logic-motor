@@ -230,6 +230,8 @@ public sealed class PlayerCombatActionAdmissionPolicy
                 var actor = pair.Value;
                 if (!_scheduler.IsRegistered(actorId))
                     throw new InvalidDataException("A player admission policy references a combatant that is no longer registered.");
+                if (!_scheduler.IsCombatantActive(actorId))
+                    continue;
 
                 if (actor.PendingCommand is { } command)
                 {
