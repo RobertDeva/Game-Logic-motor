@@ -72,10 +72,8 @@ public sealed record CombatEncounterActionSchedulerState(
 /// </summary>
 public sealed class CombatEncounterActionScheduler
 {
-    private readonly Dictionary<EntityId, CombatantRole> _combatants = [];
-    private readonly Dictionary<EntityId, List<ScheduledAction>> _activeActions = [];
-    private readonly Dictionary<EntityId, Queue<PendingAction>> _pendingActions = [];
-    private readonly HashSet<EntityId> _inactiveCombatants = [];
+    private readonly Dictionary<EntityId, CombatantActionState> _combatants = [];
+
     private long _currentTick;
     private long _nextActionInstanceId = 1;
 
@@ -103,15 +101,15 @@ public sealed class CombatEncounterActionScheduler
     {
         var combatants = _combatants.OrderBy(pair => pair.Key.Value)
             .Select(pair => new CombatSchedulerCombatantState(
-                pair.Key.Value, pair.Value, _inactiveCombatants.Contains(pair.Key))).ToArray();
+                pair.Key.Value, pair.Value.Role, pair.Value.IsInactive)).ToArray();
         var active = _combatants.Keys.OrderBy(id => id.Value)
-            .SelectMany(id => _activeActions[id].OrderBy(action => action.ActionInstanceId)
+            .SelectMany(id => _combatants[id].ActiveActions.OrderBy(action => action.ActionInstanceId)
                 .Select(action => CaptureAction(action.ActionInstanceId, id, action.Kind,
                     action.Execution.Definition, action.Concurrency,
                     action.Execution.StartedAtTick, action.Execution.CurrentTick)))
             .ToArray();
         var pending = _combatants.Keys.OrderBy(id => id.Value)
-            .SelectMany(id => _pendingActions[id].Select(action => CaptureAction(
+            .SelectMany(id => _combatants[id].PendingActions.Select(action => CaptureAction(
                 action.ActionInstanceId, id, action.Kind, action.Definition, action.Concurrency, null, null)))
             .ToArray();
         return new CombatEncounterActionSchedulerState(_currentTick, _nextActionInstanceId, combatants, active, pending);
@@ -146,7 +144,7 @@ public sealed class CombatEncounterActionScheduler
                 .AdvanceTo(item.CurrentTick.Value);
             if (execution.Phase is CombatActionPhase.Completed or CombatActionPhase.Cancelled)
                 throw new InvalidDataException("A completed or cancelled action cannot be restored as active.");
-            scheduler._activeActions[id].Add(new ScheduledAction(
+            scheduler._combatants[id].ActiveActions.Add(new ScheduledAction(
                 item.ActionInstanceId, item.Kind, execution, item.Concurrency) { CombatantId = id });
         }
 
@@ -156,7 +154,7 @@ public sealed class CombatEncounterActionScheduler
             if (!scheduler._combatants.ContainsKey(id) || item.StartedAtTick is not null || item.CurrentTick is not null ||
                 !usedIds.Add(item.ActionInstanceId))
                 throw new InvalidDataException("The persisted action scheduler contains an invalid pending action.");
-            scheduler._pendingActions[id].Enqueue(new PendingAction(
+            scheduler._combatants[id].PendingActions.Enqueue(new PendingAction(
                 item.ActionInstanceId, item.Kind, RestoreDefinition(item), item.Concurrency));
         }
 
@@ -208,11 +206,9 @@ public sealed class CombatEncounterActionScheduler
             throw new ArgumentException("A combatant requires a valid entity identifier.", nameof(combatantId));
         if (!Enum.IsDefined(role))
             throw new ArgumentOutOfRangeException(nameof(role));
-        if (!_combatants.TryAdd(combatantId, role))
+        if (!_combatants.TryAdd(combatantId, new CombatantActionState(role)))
             throw new InvalidOperationException($"Combatant '{combatantId}' is already registered.");
 
-        _activeActions.Add(combatantId, []);
-        _pendingActions.Add(combatantId, new Queue<PendingAction>());
         StateChanged?.Invoke();
     }
 
@@ -226,14 +222,14 @@ public sealed class CombatEncounterActionScheduler
         EnsureRegistered(combatantId);
         if (isActive)
         {
-            _inactiveCombatants.Remove(combatantId);
+            _combatants[combatantId].IsInactive = false;
             StateChanged?.Invoke();
             return;
         }
 
-        _inactiveCombatants.Add(combatantId);
-        _activeActions[combatantId].Clear();
-        _pendingActions[combatantId].Clear();
+        _combatants[combatantId].IsInactive = true;
+        _combatants[combatantId].ActiveActions.Clear();
+        _combatants[combatantId].PendingActions.Clear();
         StateChanged?.Invoke();
     }
 
@@ -263,7 +259,7 @@ public sealed class CombatEncounterActionScheduler
             definition,
             profile);
 
-        if (_inactiveCombatants.Contains(combatantId))
+        if (_combatants[combatantId].IsInactive)
         {
             StateChanged?.Invoke();
             return new CombatActionScheduleReceipt(
@@ -274,7 +270,7 @@ public sealed class CombatEncounterActionScheduler
         }
 
         var prohibitedReason = GetProhibitedCombinationReason(
-            _activeActions[combatantId],
+            _combatants[combatantId].ActiveActions,
             pending);
         if (prohibitedReason is not null)
         {
@@ -286,7 +282,7 @@ public sealed class CombatEncounterActionScheduler
                 prohibitedReason);
         }
 
-        var queue = _pendingActions[combatantId];
+        var queue = _combatants[combatantId].PendingActions;
         if (queue.Count > 0)
         {
             queue.Enqueue(pending);
@@ -330,7 +326,7 @@ public sealed class CombatEncounterActionScheduler
             definition,
             concurrency ?? new CombatActionConcurrencyProfile());
 
-        if (_inactiveCombatants.Contains(combatantId))
+        if (_combatants[combatantId].IsInactive)
         {
             StateChanged?.Invoke();
             return new CombatActionScheduleReceipt(
@@ -340,7 +336,7 @@ public sealed class CombatEncounterActionScheduler
                 "The combatant is not active in this encounter.");
         }
 
-        if (_pendingActions[combatantId].Count > 0)
+        if (_combatants[combatantId].PendingActions.Count > 0)
         {
             StateChanged?.Invoke();
             return new CombatActionScheduleReceipt(
@@ -350,7 +346,7 @@ public sealed class CombatEncounterActionScheduler
                 "An internal action request is already waiting in the encounter FIFO queue.");
         }
 
-        var conflicts = _activeActions[combatantId]
+        var conflicts = _combatants[combatantId].ActiveActions
             .Where(existing => !CanCoexist(existing, pending))
             .ToArray();
         if (conflicts.Any(existing => existing.Kind != CombatScheduledActionKind.Offensive))
@@ -384,7 +380,7 @@ public sealed class CombatEncounterActionScheduler
 
         while (true)
         {
-            var nextCompletionTick = _activeActions.Values
+            var nextCompletionTick = _combatants.Values.Select(state => state.ActiveActions)
                 .SelectMany(actions => actions)
                 .Select(action => checked(action.Execution.StartedAtTick + action.Execution.Definition.TotalTicks))
                 .Where(completionTick => completionTick > _currentTick)
@@ -419,7 +415,7 @@ public sealed class CombatEncounterActionScheduler
     public IReadOnlyList<CombatScheduledActionSnapshot> GetActiveActions(EntityId combatantId)
     {
         EnsureRegistered(combatantId);
-        return _activeActions[combatantId]
+        return _combatants[combatantId].ActiveActions
             .OrderBy(action => action.ActionInstanceId)
             .Select(ToSnapshot)
             .ToArray();
@@ -428,7 +424,7 @@ public sealed class CombatEncounterActionScheduler
     public int GetPendingActionCount(EntityId combatantId)
     {
         EnsureRegistered(combatantId);
-        return _pendingActions[combatantId].Count;
+        return _combatants[combatantId].PendingActions.Count;
     }
 
     /// <summary>Returns whether an action of the requested kind is active or waiting in this combatant's FIFO queue.</summary>
@@ -438,8 +434,8 @@ public sealed class CombatEncounterActionScheduler
         if (!Enum.IsDefined(kind))
             throw new ArgumentOutOfRangeException(nameof(kind));
 
-        return _activeActions[combatantId].Any(action => action.Kind == kind) ||
-               _pendingActions[combatantId].Any(action => action.Kind == kind);
+        return _combatants[combatantId].ActiveActions.Any(action => action.Kind == kind) ||
+               _combatants[combatantId].PendingActions.Any(action => action.Kind == kind);
     }
 
     private CombatActionScheduleReceipt TryStart(
@@ -447,7 +443,7 @@ public sealed class CombatEncounterActionScheduler
         CombatantRole role,
         PendingAction pending)
     {
-        var active = _activeActions[combatantId];
+        var active = _combatants[combatantId].ActiveActions;
         var prohibitedReason = GetProhibitedCombinationReason(active, pending);
         if (prohibitedReason is not null)
             return new CombatActionScheduleReceipt(
@@ -510,10 +506,10 @@ public sealed class CombatEncounterActionScheduler
     {
         foreach (var combatantId in _combatants.Keys.OrderBy(id => id.Value))
         {
-            if (_inactiveCombatants.Contains(combatantId))
+            if (_combatants[combatantId].IsInactive)
                 continue;
 
-            var active = _activeActions[combatantId];
+            var active = _combatants[combatantId].ActiveActions;
             for (var index = 0; index < active.Count; index++)
             {
                 var current = active[index];
@@ -531,15 +527,15 @@ public sealed class CombatEncounterActionScheduler
     private void ProcessAllPending()
     {
         foreach (var combatantId in _combatants.Keys.OrderBy(id => id.Value))
-            ProcessPending(combatantId, _combatants[combatantId]);
+            ProcessPending(combatantId, _combatants[combatantId].Role);
     }
 
     private void ProcessPending(EntityId combatantId, CombatantRole role)
     {
-        if (_inactiveCombatants.Contains(combatantId))
+        if (_combatants[combatantId].IsInactive)
             return;
 
-        var queue = _pendingActions[combatantId];
+        var queue = _combatants[combatantId].PendingActions;
         while (queue.Count > 0)
         {
             var pending = queue.Peek();
@@ -665,6 +661,14 @@ public sealed class CombatEncounterActionScheduler
             action.Kind,
             action.Execution,
             action.Concurrency);
+
+    private sealed class CombatantActionState(CombatantRole role)
+    {
+        public CombatantRole Role { get; } = role;
+        public bool IsInactive { get; set; }
+        public List<ScheduledAction> ActiveActions { get; } = [];
+        public Queue<PendingAction> PendingActions { get; } = new();
+    }
 
     private sealed record PendingAction(
         long ActionInstanceId,
