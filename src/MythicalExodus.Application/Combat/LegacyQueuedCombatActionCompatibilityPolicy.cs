@@ -80,13 +80,15 @@ public sealed class LegacyQueuedCombatActionCompatibilityPolicy
         {
             foreach (var combatantId in _pending.Keys.OrderBy(id => id.Value).ToArray())
             {
+                var queue = _pending[combatantId];
+                foreach (var pending in queue)
+                    scheduler.EnsureReservedActionInstanceId(pending.ActionInstanceId);
+
                 if (!scheduler.IsCombatantActive(combatantId))
                     continue;
 
-                var queue = _pending[combatantId];
                 while (queue.Count > 0)
                 {
-                    scheduler.EnsureReservedActionInstanceId(queue.Peek().ActionInstanceId);
                     var receipt = scheduler.TryStartRetainedAction(queue.Peek());
                     if (receipt.Status == CombatActionScheduleStatus.Deferred)
                         break;
