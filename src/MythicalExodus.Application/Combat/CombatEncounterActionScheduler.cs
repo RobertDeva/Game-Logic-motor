@@ -268,18 +268,6 @@ public sealed class CombatEncounterActionScheduler
     }
 
     /// <summary>
-    /// Compatibility alias for immediate admission. It never queues or retains a deferred request.
-    /// New callers should use TryScheduleImmediately to make that contract explicit.
-    /// </summary>
-    [Obsolete("Use TryScheduleImmediately. Deferred requests are never retained by the scheduler.")]
-    public CombatActionScheduleReceipt Schedule(
-        EntityId combatantId,
-        CombatScheduledActionKind kind,
-        CombatActionTimelineDefinition definition,
-        CombatActionConcurrencyProfile? concurrency = null) =>
-        TryScheduleImmediately(combatantId, kind, definition, concurrency);
-
-    /// <summary>
     /// Attempts immediate admission without retaining a deferred request.
     /// A Deferred receipt leaves ownership with the calling actor policy, which
     /// decides whether to retry, replace, retain or discard the intent. This
@@ -398,13 +386,6 @@ public sealed class CombatEncounterActionScheduler
             .ToArray();
     }
 
-    [Obsolete("Pending requests are owned by actor admission policies, never by the scheduler.")]
-    public int GetPendingActionCount(EntityId combatantId)
-    {
-        EnsureRegistered(combatantId);
-        return 0;
-    }
-
     public bool HasActiveAction(EntityId combatantId, CombatScheduledActionKind kind)
     {
         EnsureRegistered(combatantId);
@@ -412,10 +393,6 @@ public sealed class CombatEncounterActionScheduler
             throw new ArgumentOutOfRangeException(nameof(kind));
         return _combatants[combatantId].ActiveActions.Any(action => action.Kind == kind);
     }
-
-    [Obsolete("Use HasActiveAction. The scheduler does not own pending requests.")]
-    public bool HasActiveOrPendingAction(EntityId combatantId, CombatScheduledActionKind kind) =>
-        HasActiveAction(combatantId, kind);
 
     private CombatActionScheduleReceipt TryStart(
         EntityId combatantId,
@@ -483,7 +460,7 @@ public sealed class CombatEncounterActionScheduler
             "The current action is committed or the combination is not declared compatible.");
     }
 
-    /// <summary>Starts one action retained by the explicit legacy-save compatibility policy.</summary>
+    /// <summary>Starts one action retained by an external actor admission policy.</summary>
     public CombatActionScheduleReceipt TryStartRetainedAction(CombatSchedulerActionState state)
     {
         ArgumentNullException.ThrowIfNull(state);
