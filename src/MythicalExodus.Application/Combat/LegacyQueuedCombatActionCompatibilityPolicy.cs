@@ -58,8 +58,14 @@ public sealed class LegacyQueuedCombatActionCompatibilityPolicy
     public int GetPendingCount(EntityId combatantId) =>
         _pending.TryGetValue(combatantId, out var queue) ? queue.Count : 0;
 
-    public void DiscardForCombatant(EntityId combatantId) =>
-        _pending.Remove(combatantId);
+    public void DiscardForCombatant(EntityId combatantId, CombatEncounterActionScheduler scheduler)
+    {
+        ArgumentNullException.ThrowIfNull(scheduler);
+        if (!_pending.Remove(combatantId, out var queue))
+            return;
+        foreach (var action in queue)
+            scheduler.ReleaseReservedActionInstanceId(action.ActionInstanceId);
+    }
 
     /// <summary>
     /// Retries only migrated legacy requests. A Deferred request remains owned by
@@ -85,7 +91,8 @@ public sealed class LegacyQueuedCombatActionCompatibilityPolicy
                     if (receipt.Status == CombatActionScheduleStatus.Deferred)
                         break;
 
-                    queue.Dequeue();
+                    var completed = queue.Dequeue();
+                    scheduler.ReleaseReservedActionInstanceId(completed.ActionInstanceId);
                     changed = true;
                 }
 
