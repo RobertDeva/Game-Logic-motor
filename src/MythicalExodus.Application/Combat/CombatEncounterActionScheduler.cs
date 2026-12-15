@@ -148,9 +148,13 @@ public sealed class CombatEncounterActionScheduler
                 pair.Key.Value, pair.Value.Role, pair.Value.IsInactive)).ToArray();
         var active = _combatants.Keys.OrderBy(id => id.Value)
             .SelectMany(id => _combatants[id].ActiveActions.OrderBy(action => action.ActionInstanceId)
-                .Select(action => CaptureAction(action.ActionInstanceId, id, action.Kind,
-                    action.Execution.Definition, action.Concurrency,
-                    action.Execution.StartedAtTick, action.Execution.CurrentTick)))
+                .Select(action =>
+                {
+                    var execution = GetRuntimeExecution(action);
+                    return CaptureAction(action.ActionInstanceId, id, action.Kind,
+                        action.Definition, action.Concurrency,
+                        execution.StartedAtTick, execution.CurrentTick);
+                }))
             .ToArray();
         return new CombatEncounterActionSchedulerState(
             _runtime.CurrentTick, _runtime.CaptureState().NextInstanceId, combatants, active, PendingActions: null);
@@ -190,7 +194,7 @@ public sealed class CombatEncounterActionScheduler
             if (execution.Phase is CombatActionPhase.Completed or CombatActionPhase.Cancelled)
                 throw new InvalidDataException("A completed or cancelled action cannot be restored as active.");
             scheduler._combatants[id].ActiveActions.Add(new ScheduledAction(
-                item.ActionInstanceId, item.Kind, execution, item.Concurrency) { CombatantId = id });
+                item.ActionInstanceId, item.Kind, definition, item.Concurrency) { CombatantId = id });
         }
 
         if (state.PendingActions is { Count: > 0 })
@@ -418,7 +422,7 @@ public sealed class CombatEncounterActionScheduler
             .ToArray();
 
         var survivingRootMotion = active.Any(existing =>
-            existing.Execution.Definition.RootMotion is not null &&
+            existing.Definition.RootMotion is not null &&
             conflicts.All(conflict => conflict.ActionInstanceId != existing.ActionInstanceId));
         if (pending.Definition.RootMotion is not null && survivingRootMotion)
         {
@@ -445,7 +449,7 @@ public sealed class CombatEncounterActionScheduler
         {
             foreach (var conflict in conflicts)
             {
-                if (!conflict.Execution.TryCancelAt(_runtime.CurrentTick, out _))
+                if (!GetRuntimeExecution(conflict).IsCancellableAt(_runtime.CurrentTick))
                     throw new InvalidOperationException("A previously validated cancellation window became unavailable.");
                 if (!_runtime.TryCancel(combatantId, conflict.ActionInstanceId))
                     throw new InvalidOperationException("The shared runtime could not cancel an execution approved by combat policy.");
@@ -500,21 +504,11 @@ public sealed class CombatEncounterActionScheduler
     {
         foreach (var combatantId in _combatants.Keys.OrderBy(id => id.Value))
         {
-            if (_combatants[combatantId].IsInactive)
-                continue;
-
             var active = _combatants[combatantId].ActiveActions;
-            for (var index = 0; index < active.Count; index++)
-            {
-                var current = active[index];
-                active[index] = current with
-                {
-                    Execution = current.Execution.AdvanceTo(_runtime.CurrentTick)
-                };
-            }
-
-            active.RemoveAll(action =>
-                action.Execution.Phase is CombatActionPhase.Completed or CombatActionPhase.Cancelled);
+            var runtimeIds = _runtime.GetActive(combatantId)
+                .Select(execution => execution.InstanceId)
+                .ToHashSet();
+            active.RemoveAll(action => !runtimeIds.Contains(action.ActionInstanceId));
         }
     }
 
@@ -523,7 +517,7 @@ public sealed class CombatEncounterActionScheduler
         if (action.Kind is CombatScheduledActionKind.Dodge or CombatScheduledActionKind.Jump)
             return false;
 
-        return action.Execution.TryCancelAt(_runtime.CurrentTick, out _);
+        return GetRuntimeExecution(action).IsCancellableAt(_runtime.CurrentTick);
     }
 
     private static bool CanCoexist(ScheduledAction existing, PendingAction incoming)
@@ -607,7 +601,7 @@ public sealed class CombatEncounterActionScheduler
         active.Add(new ScheduledAction(
             pending.ActionInstanceId,
             pending.Kind,
-            CombatActionExecution.Start(pending.Definition, _runtime.CurrentTick),
+            pending.Definition,
             pending.Concurrency)
         {
             CombatantId = combatantId
@@ -620,12 +614,24 @@ public sealed class CombatEncounterActionScheduler
             throw new KeyNotFoundException($"Combatant '{combatantId}' is not registered in this encounter.");
     }
 
-    private static CombatScheduledActionSnapshot ToSnapshot(ScheduledAction action) =>
+    private CombatActionExecution GetCombatExecution(ScheduledAction action)
+    {
+        var runtimeExecution = GetRuntimeExecution(action);
+        return CombatActionExecution.Start(action.Definition, runtimeExecution.StartedAtTick)
+            .AdvanceTo(runtimeExecution.CurrentTick);
+    }
+
+    private ActionExecution GetRuntimeExecution(ScheduledAction action) =>
+        _runtime.GetActive(action.CombatantId)
+            .Single(execution => execution.InstanceId == action.ActionInstanceId)
+            .Execution;
+
+    private CombatScheduledActionSnapshot ToSnapshot(ScheduledAction action) =>
         new(
             action.ActionInstanceId,
             action.CombatantId,
             action.Kind,
-            action.Execution,
+            GetCombatExecution(action),
             action.Concurrency);
 
     /// <summary>
@@ -648,7 +654,7 @@ public sealed class CombatEncounterActionScheduler
     private sealed record ScheduledAction(
         long ActionInstanceId,
         CombatScheduledActionKind Kind,
-        CombatActionExecution Execution,
+        CombatActionTimelineDefinition Definition,
         CombatActionConcurrencyProfile Concurrency)
     {
         public EntityId CombatantId { get; init; }
