@@ -204,7 +204,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
 
         if (receipt.Status == CombatActionScheduleStatus.Replaced ||
             kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt ||
-            IsMovement(kind))
+            IsDefensive(kind) || IsMovement(kind))
         {
             actor.PendingAttack = null;
         }
@@ -240,7 +240,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
                     {
                         if (receipt.Status == CombatActionScheduleStatus.Replaced ||
                             command.Kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt ||
-                            IsMovement(command.Kind))
+                            IsDefensive(command.Kind) || IsMovement(command.Kind))
                             actor.PendingAttack = null;
                     }
                 }
@@ -281,6 +281,9 @@ public sealed class PlayerCombatActionAdmissionPolicy
 
         return actor;
     }
+
+    private static bool IsDefensive(CombatScheduledActionKind kind) =>
+        kind is CombatScheduledActionKind.Block or CombatScheduledActionKind.Dodge;
 
     private static bool IsMovement(CombatScheduledActionKind kind) =>
         kind is CombatScheduledActionKind.Dodge or
