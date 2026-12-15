@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Actions;
 using MythicalExodus.Domain.Primitives;
@@ -64,7 +65,8 @@ public sealed record CombatEncounterActionSchedulerState(
     long CurrentTick, long NextActionInstanceId,
     IReadOnlyList<CombatSchedulerCombatantState> Combatants,
     IReadOnlyList<CombatSchedulerActionState> ActiveActions,
-    IReadOnlyList<CombatSchedulerActionState> PendingActions);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<CombatSchedulerActionState>? PendingActions = null);
 
 /// <summary>
 /// Deterministic encounter-level scheduler for concurrent action timelines.
@@ -150,7 +152,7 @@ public sealed class CombatEncounterActionScheduler
                     action.Execution.StartedAtTick, action.Execution.CurrentTick)))
             .ToArray();
         return new CombatEncounterActionSchedulerState(
-            _currentTick, _nextActionInstanceId, combatants, active, Array.Empty<CombatSchedulerActionState>());
+            _currentTick, _nextActionInstanceId, combatants, active, PendingActions: null);
     }
 
     public static CombatEncounterActionScheduler RestoreState(CombatEncounterActionSchedulerState state)
