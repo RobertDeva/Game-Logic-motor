@@ -158,6 +158,10 @@ public sealed class CombatEncounterActionScheduler
     public IReadOnlyList<ActionTimelineEventOccurrence> GetPendingTimelineEvents() =>
         _runtime.GetPendingEvents();
 
+    /// <summary>Returns pending timeline markers grouped by action for atomic consumer processing.</summary>
+    public IReadOnlyList<ActionTimelineEventBatch> GetPendingTimelineEventBatches() =>
+        _runtime.GetPendingEventBatches();
+
     /// <summary>
     /// Acknowledges timeline markers only after the consumer has committed the
     /// complete pending marker group for each affected action.
