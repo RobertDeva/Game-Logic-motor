@@ -15,7 +15,9 @@ public sealed record ActionExecutionRuntimeEntry(
 public sealed record ActionExecutionRuntimeState(
     long CurrentTick,
     long NextInstanceId,
-    IReadOnlyList<ActionExecutionRuntimeEntry> ActiveExecutions);
+    IReadOnlyList<ActionExecutionRuntimeEntry> ActiveExecutions,
+    IReadOnlyList<ActionTimelineEventOccurrence>? PendingEvents = null,
+    long NextEventSequence = 1);
 
 /// <summary>Runtime view of an action owned by an actor.</summary>
 public sealed record ActiveActionExecution(
@@ -25,6 +27,7 @@ public sealed record ActiveActionExecution(
 
 /// <summary>A timeline marker emitted while advancing one concrete execution.</summary>
 public sealed record ActionTimelineEventOccurrence(
+    long Sequence,
     long InstanceId,
     EntityId ActorId,
     long Tick,
@@ -38,8 +41,11 @@ public sealed record ActionTimelineEventOccurrence(
 public sealed class ActionExecutionRuntime
 {
     private readonly Dictionary<EntityId, List<ActiveActionExecution>> _active = [];
+    private readonly HashSet<long> _reservedInstanceIds = [];
+    private readonly List<ActionTimelineEventOccurrence> _pendingEvents = [];
     private long _currentTick;
     private long _nextInstanceId = 1;
+    private long _nextEventSequence = 1;
 
     public ActionExecutionRuntime(long initialTick = 0)
     {
@@ -53,8 +59,7 @@ public sealed class ActionExecutionRuntime
     /// <summary>Restores the monotonic ID sequence before active executions are restored.</summary>
     public void RestoreNextInstanceId(long nextInstanceId)
     {
-        if (_active.Count != 0 || nextInstanceId <= 0 ||
-            _active.Values.SelectMany(items => items).Any())
+        if (_active.Count != 0 || _reservedInstanceIds.Count != 0 || nextInstanceId <= 0)
             throw new InvalidOperationException("The execution sequence can only be restored into an empty runtime.");
         if (nextInstanceId < _nextInstanceId)
             throw new ArgumentOutOfRangeException(nameof(nextInstanceId), "The execution sequence cannot move backwards.");
@@ -64,15 +69,31 @@ public sealed class ActionExecutionRuntime
     /// <summary>Reserves an execution identity for an external admission policy.</summary>
     public long ReserveInstanceId()
     {
-        var id = _nextInstanceId++;
+        var id = _nextInstanceId;
+        var next = checked(id + 1);
+        _reservedInstanceIds.Add(id);
+        _nextInstanceId = next;
         StateChanged?.Invoke();
         return id;
     }
 
+    /// <summary>
+    /// Starts an action as one runtime mutation: identity allocation, execution
+    /// creation and start-tick markers are committed together.
+    /// </summary>
     public long Start(EntityId actorId, ActionTimelineDefinition definition)
     {
-        var instanceId = ReserveInstanceId();
-        StartWithInstanceId(actorId, instanceId, definition);
+        ValidateActor(actorId);
+        ArgumentNullException.ThrowIfNull(definition);
+        var instanceId = _nextInstanceId;
+        var nextInstanceId = checked(instanceId + 1);
+        var execution = ActionExecution.Start(definition, _currentTick);
+        var startEvents = CreateOccurrences(instanceId, actorId, execution, _currentTick, _nextEventSequence);
+
+        AddActiveExecution(new ActiveActionExecution(instanceId, actorId, execution));
+        _nextInstanceId = nextInstanceId;
+        AppendPendingEvents(startEvents);
+        StateChanged?.Invoke();
         return instanceId;
     }
 
@@ -81,19 +102,17 @@ public sealed class ActionExecutionRuntime
     {
         ValidateActor(actorId);
         ArgumentNullException.ThrowIfNull(definition);
-        if (instanceId <= 0 || instanceId >= _nextInstanceId)
-            throw new ArgumentOutOfRangeException(nameof(instanceId), "The execution ID must already be reserved.");
+        if (instanceId <= 0 || !_reservedInstanceIds.Contains(instanceId))
+            throw new ArgumentOutOfRangeException(nameof(instanceId), "The execution ID must be reserved and not yet consumed.");
         if (_active.Values.SelectMany(items => items).Any(item => item.InstanceId == instanceId))
             throw new InvalidOperationException("The execution ID is already active.");
 
-        if (!_active.TryGetValue(actorId, out var executions))
-        {
-            executions = [];
-            _active.Add(actorId, executions);
-        }
+        var execution = ActionExecution.Start(definition, _currentTick);
+        var startEvents = CreateOccurrences(instanceId, actorId, execution, _currentTick, _nextEventSequence);
 
-        executions.Add(new ActiveActionExecution(
-            instanceId, actorId, ActionExecution.Start(definition, _currentTick)));
+        AddActiveExecution(new ActiveActionExecution(instanceId, actorId, execution));
+        _reservedInstanceIds.Remove(instanceId);
+        AppendPendingEvents(startEvents);
         StateChanged?.Invoke();
     }
 
@@ -117,12 +136,17 @@ public sealed class ActionExecutionRuntime
         if (execution.Phase is ActionExecutionPhase.Completed or ActionExecutionPhase.Cancelled)
             throw new InvalidDataException("A completed action cannot be restored as active.");
 
-        if (!_active.TryGetValue(actorId, out var executions))
+        AddActiveExecution(new ActiveActionExecution(instanceId, actorId, execution));
+    }
+
+    private void AddActiveExecution(ActiveActionExecution execution)
+    {
+        if (!_active.TryGetValue(execution.ActorId, out var executions))
         {
             executions = [];
-            _active.Add(actorId, executions);
+            _active.Add(execution.ActorId, executions);
         }
-        executions.Add(new ActiveActionExecution(instanceId, actorId, execution));
+        executions.Add(execution);
     }
 
     private static void ValidateActor(EntityId actorId)
@@ -169,54 +193,109 @@ public sealed class ActionExecutionRuntime
         ArgumentOutOfRangeException.ThrowIfNegative(tick);
         if (tick < _currentTick)
             throw new ArgumentOutOfRangeException(nameof(tick), "The shared action clock cannot move backwards.");
+        if (tick == _currentTick)
+            return Array.Empty<ActionTimelineEventOccurrence>();
 
+        // Build the complete candidate state before mutating the live runtime.
+        // A failure while calculating any action leaves every execution and the
+        // shared clock untouched.
+        var nextActive = new Dictionary<EntityId, List<ActiveActionExecution>>();
         var emitted = new List<ActionTimelineEventOccurrence>();
-        foreach (var pair in _active)
+        var nextEventSequence = _nextEventSequence;
+
+        foreach (var pair in _active.OrderBy(item => item.Key.Value))
         {
-            foreach (var active in pair.Value)
+            var nextActorExecutions = new List<ActiveActionExecution>();
+            foreach (var active in pair.Value.OrderBy(item => item.InstanceId))
             {
-                foreach (var marker in active.Execution.GetEventsCrossedByAdvance(
-                    active.Execution.CurrentTick, tick))
+                var crossed = active.Execution.GetEventsCrossedByAdvance(
+                    active.Execution.CurrentTick, tick);
+                foreach (var marker in crossed)
                 {
                     emitted.Add(new ActionTimelineEventOccurrence(
+                        nextEventSequence++,
                         active.InstanceId,
                         active.ActorId,
                         checked(active.Execution.StartedAtTick + marker.Tick),
                         marker));
                 }
+
+                var advanced = active.Execution.AdvanceTo(tick);
+                if (advanced.Phase is not (ActionExecutionPhase.Completed or ActionExecutionPhase.Cancelled))
+                    nextActorExecutions.Add(active with { Execution = advanced });
             }
+
+            if (nextActorExecutions.Count > 0)
+                nextActive.Add(pair.Key, nextActorExecutions);
         }
 
+        // Commit point: all potentially failing timeline calculations completed.
+        _active.Clear();
+        foreach (var pair in nextActive)
+            _active.Add(pair.Key, pair.Value);
         _currentTick = tick;
-        foreach (var pair in _active.ToArray())
-        {
-            for (var index = 0; index < pair.Value.Count; index++)
-            {
-                var current = pair.Value[index];
-                pair.Value[index] = current with
-                {
-                    Execution = current.Execution.AdvanceTo(tick)
-                };
-            }
-
-            pair.Value.RemoveAll(item => item.Execution.Phase is
-                ActionExecutionPhase.Completed or ActionExecutionPhase.Cancelled);
-            if (pair.Value.Count == 0)
-                _active.Remove(pair.Key);
-        }
-
+        _nextEventSequence = nextEventSequence;
+        _pendingEvents.AddRange(emitted);
         StateChanged?.Invoke();
-        return emitted.OrderBy(item => item.Tick).ThenBy(item => item.InstanceId).ToArray();
+        return emitted.AsReadOnly();
     }
 
-    /// <summary>Reads markers authored exactly at the current tick, including start-of-action markers.</summary>
+    /// <summary>Returns all unacknowledged timeline events in deterministic sequence order.</summary>
+    public IReadOnlyList<ActionTimelineEventOccurrence> GetPendingEvents() =>
+        _pendingEvents.OrderBy(item => item.Sequence).ToArray();
+
+    /// <summary>
+    /// Acknowledges a complete consumer transaction. All sequence IDs are validated
+    /// before any pending event is removed; partial acknowledgement is never allowed.
+    /// </summary>
+    public void AcknowledgeEvents(IReadOnlyCollection<long> sequences)
+    {
+        ArgumentNullException.ThrowIfNull(sequences);
+        if (sequences.Count == 0)
+            return;
+
+        var requested = sequences.ToHashSet();
+        if (requested.Count != sequences.Count ||
+            requested.Any(sequence => sequence <= 0) ||
+            requested.Count != _pendingEvents.Count(item => requested.Contains(item.Sequence)))
+            throw new InvalidOperationException("The acknowledgement must contain unique IDs for pending timeline events only.");
+
+        _pendingEvents.RemoveAll(item => requested.Contains(item.Sequence));
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Reads unacknowledged markers authored exactly at the current tick.
+    /// Acknowledged markers are not replayed by this read API.
+    /// </summary>
     public IReadOnlyList<ActionTimelineEventOccurrence> GetEventsAtCurrentTick() =>
-        _active.Values.SelectMany(items => items)
-            .SelectMany(active => active.Execution.GetEventsAt(_currentTick)
-                .Select(marker => new ActionTimelineEventOccurrence(
-                    active.InstanceId, active.ActorId, _currentTick, marker)))
-            .OrderBy(item => item.InstanceId)
+        _pendingEvents.Where(item => item.Tick == _currentTick)
+            .OrderBy(item => item.Sequence)
             .ToArray();
+
+    private List<ActionTimelineEventOccurrence> CreateOccurrences(
+        long instanceId,
+        EntityId actorId,
+        ActionExecution execution,
+        long tick,
+        long firstSequence)
+    {
+        var markers = execution.GetEventsAt(tick);
+        var occurrences = new List<ActionTimelineEventOccurrence>(markers.Count);
+        var sequence = firstSequence;
+        foreach (var marker in markers)
+            occurrences.Add(new ActionTimelineEventOccurrence(
+                sequence++, instanceId, actorId, tick, marker));
+        return occurrences;
+    }
+
+    private void AppendPendingEvents(IReadOnlyList<ActionTimelineEventOccurrence> events)
+    {
+        if (events.Count == 0)
+            return;
+        _pendingEvents.AddRange(events);
+        _nextEventSequence = checked(events[^1].Sequence + 1);
+    }
 
     public ActionExecutionRuntimeState CaptureState() =>
         new(
@@ -230,7 +309,9 @@ public sealed class ActionExecutionRuntime
                     item.Execution.Definition.ActionId.Value,
                     item.Execution.StartedAtTick,
                     item.Execution.CurrentTick))
-                .ToArray());
+                .ToArray(),
+            GetPendingEvents(),
+            _nextEventSequence);
 
     public static ActionExecutionRuntime RestoreState(
         ActionExecutionRuntimeState state,
@@ -238,12 +319,14 @@ public sealed class ActionExecutionRuntime
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(resolveDefinition);
-        if (state.CurrentTick < 0 || state.NextInstanceId <= 0 || state.ActiveExecutions is null)
+        if (state.CurrentTick < 0 || state.NextInstanceId <= 0 || state.ActiveExecutions is null ||
+            state.NextEventSequence <= 0)
             throw new InvalidDataException("The action runtime snapshot has an invalid clock, sequence or execution list.");
 
         var runtime = new ActionExecutionRuntime(state.CurrentTick)
         {
-            _nextInstanceId = state.NextInstanceId
+            _nextInstanceId = state.NextInstanceId,
+            _nextEventSequence = state.NextEventSequence
         };
         var usedIds = new HashSet<long>();
         foreach (var entry in state.ActiveExecutions.OrderBy(item => item.InstanceId))
@@ -269,6 +352,18 @@ public sealed class ActionExecutionRuntime
                 runtime._active.Add(actorId, actorExecutions);
             }
             actorExecutions.Add(new ActiveActionExecution(entry.InstanceId, actorId, execution));
+        }
+
+        var pendingEvents = state.PendingEvents ?? Array.Empty<ActionTimelineEventOccurrence>();
+        var pendingSequences = new HashSet<long>();
+        foreach (var pending in pendingEvents.OrderBy(item => item.Sequence))
+        {
+            if (pending is null || pending.Sequence <= 0 || pending.Sequence >= state.NextEventSequence ||
+                pending.InstanceId <= 0 || pending.ActorId == Guid.Empty || pending.Tick < 0 ||
+                pending.Tick > state.CurrentTick || pending.Event is null ||
+                !pendingSequences.Add(pending.Sequence))
+                throw new InvalidDataException("The action runtime snapshot contains an invalid or duplicated pending event.");
+            runtime._pendingEvents.Add(pending);
         }
 
         return runtime;
