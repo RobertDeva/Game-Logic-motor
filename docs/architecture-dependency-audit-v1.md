@@ -61,7 +61,7 @@ These immutable data types now live in `MythicalExodus.Domain.Combat`. The opera
 
 ### Corrected adapter placement
 
-`InMemoryCombatTemporalStateStore` was a concrete reference adapter embedded beside the Application-owned `ICombatTemporalStateStore` port. It has been moved to `Infrastructure.Persistence`; Application now contains only the temporal-store contract, while tests and runtime hosts consume the in-memory adapter through the same port as the durable stores. This keeps concrete storage implementations out of the Application layer.
+`InMemoryCombatTemporalStateStore` was a concrete reference adapter embedded beside the Application-owned `ICombatTemporalStateStore` port. It has been moved to `Infrastructure.Persistence`; Application now contains only the temporal-store contract, while tests, benchmark hosts and runtime hosts consume the in-memory adapter through the same port as the durable stores. This keeps concrete storage implementations out of the Application layer.
 
 ### Intentional Application ports used by Infrastructure
 
@@ -127,4 +127,6 @@ Persistence must eventually snapshot active scheduler executions and each actor 
 
 - Project-reference graph inspected from all production/test/benchmark project files.
 - Source ownership of the weapon pose-track model corrected.
-- Build and test validation is pending CI; no successful run is claimed in this document.
+- Full .NET 8 Release solution build passed in CI run #875.
+- Full automated test suite passed in CI run #875.
+- Performance benchmarks were still running when this document was last updated.
