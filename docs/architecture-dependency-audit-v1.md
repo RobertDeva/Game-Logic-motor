@@ -53,6 +53,12 @@ These immutable data types now live in `MythicalExodus.Domain.Combat`. The opera
 
 `ICombatantCombatStateSink` now belongs to `Application.Combat`, alongside the temporal state owner contract. The Calculations consumers depend on that port, while the Combat temporal store no longer imports the Calculations namespace. The calculation coordinator remains a consumer-dispatch mechanism and does not become the owner of combat persistence contracts.
 
+### Corrected Combat ↔ Persistence dependency
+
+`IGameSaveTransactionStore` previously lived in `Application.Persistence` but imported `Application.Combat` solely for `CombatTemporalState`. At the same time, `CombatantRegistrationService` in `Application.Combat` consumed that persistence port, creating an avoidable two-way dependency between those application areas.
+
+`CombatTemporalState` is an immutable, revisioned combat-domain state composed entirely of Domain types and now lives in `Domain.Combat`. Its temporal transition operation is public because the application temporal coordinator applies that domain transition. The persistence port now references `Domain.Combat`, not `Application.Combat`. The dependency direction is therefore one-way: Combat application orchestration may consume the persistence port, while the persistence contract no longer depends on the Combat application module.
+
 ### Intentional Application ports used by Infrastructure
 
 Infrastructure still references Application for:
