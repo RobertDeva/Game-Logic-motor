@@ -30,6 +30,7 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
         Assert.Equal(CombatActionScheduleStatus.Deferred, first.Status);
         Assert.Equal(CombatActionScheduleStatus.Deferred, latest.Status);
         Assert.Equal(1, policy.GetPendingAttackCount(player));
+        Assert.Equal(new[] { latest.ActionInstanceId }, scheduler.CaptureRuntimeState().ReservedInstanceIds);
 
         var restoredScheduler = CombatEncounterActionScheduler.RestoreState(scheduler.CaptureState());
         var restoredPolicy = PlayerCombatActionAdmissionPolicy.Restore(
@@ -42,6 +43,7 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
         Assert.Equal(latest.ActionInstanceId, active.ActionInstanceId);
         Assert.Equal(latestTimeline.ActionId, active.Execution.Definition.ActionId);
         Assert.Equal(0, restoredPolicy.GetPendingAttackCount(player));
+        Assert.Empty(restoredScheduler.CaptureRuntimeState().ReservedInstanceIds!);
     }
 
     [Fact]
@@ -146,6 +148,7 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
         Assert.Equal(CombatActionScheduleStatus.Deferred, latest.Status);
         var pending = Assert.Single(policy.CaptureState().Combatants);
         Assert.Equal(CombatScheduledActionKind.Interaction, pending.PendingCommand!.Kind);
+        Assert.Equal(new[] { latest.ActionInstanceId }, scheduler.CaptureRuntimeState().ReservedInstanceIds);
 
         var restoredScheduler = CombatEncounterActionScheduler.RestoreState(scheduler.CaptureState());
         var restoredPolicy = PlayerCombatActionAdmissionPolicy.Restore(
@@ -156,6 +159,7 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
         var active = Assert.Single(restoredScheduler.GetActiveActions(player));
         Assert.Equal(latest.ActionInstanceId, active.ActionInstanceId);
         Assert.Equal(CombatScheduledActionKind.Interaction, active.Kind);
+        Assert.Empty(restoredScheduler.CaptureRuntimeState().ReservedInstanceIds!);
     }
 
     [Fact]
@@ -193,6 +197,7 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
 
         legacyPolicy.ProcessAtCurrentInstant(restored);
         Assert.Equal(1, legacyPolicy.GetPendingCount(player));
+        Assert.Equal(new[] { 2L }, restored.CaptureRuntimeState().ReservedInstanceIds);
         Assert.Empty(restored.GetActiveActions(player));
 
         restored.SetCombatantActive(player, true);
@@ -202,6 +207,7 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
         var active = Assert.Single(restored.GetActiveActions(player));
         Assert.Equal(2L, active.ActionInstanceId);
         Assert.Equal("player.legacy-pending-attack", active.Execution.Definition.ActionId.Value);
+        Assert.Empty(restored.CaptureRuntimeState().ReservedInstanceIds!);
     }
 
     [Fact]
