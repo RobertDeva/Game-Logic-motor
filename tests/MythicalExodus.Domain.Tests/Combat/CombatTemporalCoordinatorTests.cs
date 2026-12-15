@@ -6,6 +6,7 @@ using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Resources;
 using MythicalExodus.Domain.Statistics;
+using MythicalExodus.Infrastructure.Persistence;
 
 namespace MythicalExodus.Domain.Tests.Combat;
 
