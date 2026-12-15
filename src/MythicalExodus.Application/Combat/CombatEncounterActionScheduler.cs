@@ -422,7 +422,7 @@ public sealed class CombatEncounterActionScheduler
     }
 
     /// <summary>Starts one action retained by the explicit legacy-save compatibility policy.</summary>
-    public CombatActionScheduleReceipt TryStartMigratedPendingAction(CombatSchedulerActionState state)
+    public CombatActionScheduleReceipt TryStartRetainedAction(CombatSchedulerActionState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (state.CombatantId == Guid.Empty || state.ActionInstanceId <= 0 ||
