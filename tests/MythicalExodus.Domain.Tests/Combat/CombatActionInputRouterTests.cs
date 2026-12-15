@@ -71,6 +71,31 @@ public sealed class CombatActionInputRouterTests
     }
 
     [Fact]
+    public void Immediate_player_input_cannot_cancel_a_committed_non_attack_action()
+    {
+        var (scheduler, router, player) = CreateRouter();
+        var committedAbility = new CombatActionTimelineDefinition(
+            new ActionId("player.committed-ability"),
+            durationTicks: 10,
+            recoveryTicks: 0,
+            activeWindows: [],
+            cancellationWindows: [new CombatActionTickWindow(0, 0)],
+            activePhaseStartsAtTick: 1);
+        scheduler.Schedule(player, CombatScheduledActionKind.Ability, committedAbility);
+
+        var blockTimeline = NonContactTimeline("player.block");
+        var receipt = router.SubmitImmediately(
+            new CombatActionRequest(blockTimeline.ActionId, player),
+            CombatScheduledActionKind.Block,
+            blockTimeline);
+
+        Assert.Equal(CombatActionScheduleStatus.Deferred, receipt.Status);
+        var active = Assert.Single(scheduler.GetActiveActions(player));
+        Assert.Equal(CombatScheduledActionKind.Ability, active.Kind);
+        Assert.Equal(0, scheduler.GetPendingActionCount(player));
+    }
+
+    [Fact]
     public void Block_press_is_interpreted_and_scheduled_once()
     {
         var (scheduler, router, player) = CreateRouter();
