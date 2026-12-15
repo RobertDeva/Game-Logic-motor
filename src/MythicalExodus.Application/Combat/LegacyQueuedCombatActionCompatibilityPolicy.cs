@@ -74,6 +74,9 @@ public sealed class LegacyQueuedCombatActionCompatibilityPolicy
         {
             foreach (var combatantId in _pending.Keys.OrderBy(id => id.Value).ToArray())
             {
+                if (!scheduler.IsCombatantActive(combatantId))
+                    continue;
+
                 var queue = _pending[combatantId];
                 while (queue.Count > 0)
                 {
