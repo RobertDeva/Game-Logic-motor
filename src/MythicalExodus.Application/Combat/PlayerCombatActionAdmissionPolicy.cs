@@ -48,6 +48,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
         ArgumentNullException.ThrowIfNull(state.Combatants);
         var schedulerState = scheduler.CaptureState();
         var actionIds = schedulerState.ActiveActions.Select(action => action.ActionInstanceId).ToHashSet();
+        var restoredReservations = new List<long>();
         foreach (var actor in state.Combatants)
         {
             if (actor is null || actor.CombatantId == Guid.Empty)
@@ -68,7 +69,14 @@ public sealed class PlayerCombatActionAdmissionPolicy
 
             policy._actors[actorId].PendingAttack = actor.PendingAttack;
             policy._actors[actorId].PendingCommand = actor.PendingCommand;
+            if (actor.PendingAttack is not null)
+                restoredReservations.Add(actor.PendingAttack.ActionInstanceId);
+            if (actor.PendingCommand is not null)
+                restoredReservations.Add(actor.PendingCommand.ActionInstanceId);
         }
+
+        foreach (var reservedId in restoredReservations.Order())
+            scheduler.RestoreReservedActionInstanceId(reservedId);
 
         return policy;
     }
