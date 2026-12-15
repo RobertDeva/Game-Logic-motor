@@ -114,6 +114,13 @@ public sealed class CombatEncounterActionScheduler
     public void EnsureReservedActionInstanceId(long actionInstanceId) =>
         _runtime.EnsureReservedInstanceId(actionInstanceId);
 
+    /// <summary>Releases an ID after its external pending action is discarded or replaced.</summary>
+    public bool ReleaseReservedActionInstanceId(long actionInstanceId)
+    {
+        EnsureExternalMutationAllowed();
+        return _runtime.ReleaseReservedInstanceId(actionInstanceId);
+    }
+
     /// <summary>Reserves a stable action ID for an external policy-owned deferred intent.</summary>
     public long ReserveActionInstanceId()
     {
