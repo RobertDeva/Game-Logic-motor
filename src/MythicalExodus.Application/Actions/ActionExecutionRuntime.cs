@@ -105,7 +105,8 @@ public sealed class ActionExecutionRuntime
     {
         var id = _nextInstanceId;
         var next = checked(id + 1);
-        _reservedInstanceIds.Add(id);
+        var nextReservations = new HashSet<long>(_reservedInstanceIds) { id };
+        _reservedInstanceIds = nextReservations;
         _nextInstanceId = next;
         StateChanged?.Invoke();
         return id;
@@ -125,9 +126,15 @@ public sealed class ActionExecutionRuntime
         var startEvents = CreateOccurrences(instanceId, actorId, execution, _currentTick, _nextEventSequence);
         var nextEventSequence = checked(_nextEventSequence + startEvents.Count);
 
-        AddActiveExecution(new ActiveActionExecution(instanceId, actorId, execution));
+        var nextActive = CloneActiveExecutions();
+        AddActiveExecution(nextActive, new ActiveActionExecution(instanceId, actorId, execution));
+        var nextPendingEvents = new List<ActionTimelineEventOccurrence>(_pendingEvents);
+        nextPendingEvents.AddRange(startEvents);
+
+        _active = nextActive;
+        _pendingEvents = nextPendingEvents;
         _nextInstanceId = nextInstanceId;
-        AppendPendingEvents(startEvents, nextEventSequence);
+        _nextEventSequence = nextEventSequence;
         StateChanged?.Invoke();
         return instanceId;
     }
@@ -146,9 +153,17 @@ public sealed class ActionExecutionRuntime
         var startEvents = CreateOccurrences(instanceId, actorId, execution, _currentTick, _nextEventSequence);
         var nextEventSequence = checked(_nextEventSequence + startEvents.Count);
 
-        AddActiveExecution(new ActiveActionExecution(instanceId, actorId, execution));
-        _reservedInstanceIds.Remove(instanceId);
-        AppendPendingEvents(startEvents, nextEventSequence);
+        var nextActive = CloneActiveExecutions();
+        AddActiveExecution(nextActive, new ActiveActionExecution(instanceId, actorId, execution));
+        var nextReservations = new HashSet<long>(_reservedInstanceIds);
+        nextReservations.Remove(instanceId);
+        var nextPendingEvents = new List<ActionTimelineEventOccurrence>(_pendingEvents);
+        nextPendingEvents.AddRange(startEvents);
+
+        _active = nextActive;
+        _reservedInstanceIds = nextReservations;
+        _pendingEvents = nextPendingEvents;
+        _nextEventSequence = nextEventSequence;
         StateChanged?.Invoke();
     }
 
@@ -172,15 +187,20 @@ public sealed class ActionExecutionRuntime
         if (execution.Phase is ActionExecutionPhase.Completed or ActionExecutionPhase.Cancelled)
             throw new InvalidDataException("A completed action cannot be restored as active.");
 
-        AddActiveExecution(new ActiveActionExecution(instanceId, actorId, execution));
+        AddActiveExecution(_active, new ActiveActionExecution(instanceId, actorId, execution));
     }
 
-    private void AddActiveExecution(ActiveActionExecution execution)
+    private Dictionary<EntityId, List<ActiveActionExecution>> CloneActiveExecutions() =>
+        _active.ToDictionary(pair => pair.Key, pair => new List<ActiveActionExecution>(pair.Value));
+
+    private static void AddActiveExecution(
+        Dictionary<EntityId, List<ActiveActionExecution>> target,
+        ActiveActionExecution execution)
     {
-        if (!_active.TryGetValue(execution.ActorId, out var executions))
+        if (!target.TryGetValue(execution.ActorId, out var executions))
         {
             executions = [];
-            _active.Add(execution.ActorId, executions);
+            target.Add(execution.ActorId, executions);
         }
         executions.Add(execution);
     }
