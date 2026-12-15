@@ -157,6 +157,12 @@ Cuando se ejecuta una acción defensiva, el ataque pendiente se descarta. La cat
 
 La regla de descarte no altera las reglas de COMBAT-002, COMBAT-003, COMBAT-004 y COMBAT-005 sobre bloqueo, bloqueo perfecto, esquiva, salto defensivo, contraataques contextuales, ventanas y compromiso.
 
+### 8.1 Prioridad de defensa frente a ataque pendiente (COMBAT-010-F)
+
+Cuando un ataque está ejecutándose y ya ha terminado su ventana válida de cancelación, una nueva acción defensiva no interrumpe ese ataque. La defensa queda seleccionada para ejecutarse inmediatamente después de que termine el ataque activo. El ataque que permanecía pendiente se descarta y no se ejecuta antes de la defensa.
+
+La recepción de la defensa no prolonga ni reabre la ventana de cancelación del ataque. Tampoco crea una excepción a las reglas de compromiso y cancelación de COMBAT-005. Si la defensa se recibe mientras todavía existe una ventana válida que autoriza cancelar el ataque, se aplican las reglas ya aprobadas para esa transición, incluida la eliminación del ataque pendiente conforme a COMBAT-010-B.
+
 ## 9. Prioridad de las reglas y relación con el scheduler
 
 Esta especificación gobierna la **política de entrada del jugador**. No reemplaza:
