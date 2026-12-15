@@ -194,9 +194,9 @@ public sealed class CombatEncounterActionScheduler
 
     public CombatantRole GetCombatantRole(EntityId combatantId)
     {
-        if (!_combatants.TryGetValue(combatantId, out var role))
+        if (!_combatants.TryGetValue(combatantId, out var state))
             throw new KeyNotFoundException($"Combatant '{combatantId}' is not registered in this encounter.");
-        return role;
+        return state.Role;
     }
 
     public void RegisterCombatant(EntityId combatantId, CombatantRole role)
@@ -245,8 +245,9 @@ public sealed class CombatEncounterActionScheduler
         CombatActionTimelineDefinition definition,
         CombatActionConcurrencyProfile? concurrency = null)
     {
-        if (!_combatants.TryGetValue(combatantId, out var role))
+        if (!_combatants.TryGetValue(combatantId, out var combatantState))
             throw new KeyNotFoundException($"Combatant '{combatantId}' is not registered in this encounter.");
+        var role = combatantState.Role;
         if (!Enum.IsDefined(kind))
             throw new ArgumentOutOfRangeException(nameof(kind));
         ArgumentNullException.ThrowIfNull(definition);
@@ -313,8 +314,9 @@ public sealed class CombatEncounterActionScheduler
         CombatActionTimelineDefinition definition,
         CombatActionConcurrencyProfile? concurrency = null)
     {
-        if (!_combatants.TryGetValue(combatantId, out var role))
+        if (!_combatants.TryGetValue(combatantId, out var combatantState))
             throw new KeyNotFoundException($"Combatant '{combatantId}' is not registered in this encounter.");
+        var role = combatantState.Role;
         if (!Enum.IsDefined(kind))
             throw new ArgumentOutOfRangeException(nameof(kind));
         ArgumentNullException.ThrowIfNull(definition);
