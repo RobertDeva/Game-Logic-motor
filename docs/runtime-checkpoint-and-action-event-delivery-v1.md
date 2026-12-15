@@ -15,7 +15,39 @@ The current headless combat composition root owns the consistency boundary for c
 - legacy and player admission-policy state;
 - authored weapon-motion asset identities.
 
-The checkpoint is persisted with the save document. JSON storage writes the complete versioned document through an atomic replacement; SQLite commits the document and revision in one transaction.
+The checkpoint is currently serialized inside the same versioned durable document used by the game-save stores. JSON storage atomically replaces that document; SQLite commits the document and revision in one transaction. The headless runtime loads this checkpoint during construction and restores active scheduler/action state from it.
+
+## SAVE-01 — safe player saves
+
+**Authoritative rule:** the player-resumable game state must not be saved while combat is active. Saving becomes available only after combat has ended and the player is in a safe state. If the process closes or is interrupted during combat, the next launch must recover the last safe player save, never resume from the middle of that combat.
+
+Internal runtime checkpoints used for deterministic simulation, tests, or diagnostics are a separate concern. They must not become player-resumable save points.
+
+### Current implementation gap
+
+SAVE-01 is **not yet enforced by the current persistence architecture**. The current runtime checkpoint is not merely diagnostic: it is stored in the game-save document and restored at startup. It can therefore restore active combat state.
+
+A simple guard around `SaveRuntimeCheckpoint` is not a sufficient fix. The same durable document also contains combat temporal state, logical time, committed impact identities, pending impact outbox entries, player records, wallets, and energy state. Runtime combat operations write to this shared document as part of their consistency and idempotency contracts. Disabling those writes without introducing a separate safe-save boundary would risk breaking combat processing and durable impact recovery; it would also not provide a previous safe snapshot to restore.
+
+### Required architecture before SAVE-01 can be marked implemented
+
+1. Introduce an explicit player-save lifecycle/boundary that knows whether combat is active and whether the player is in a safe state. Enforce it below the UI, at the application/persistence boundary.
+2. Keep the last safe, player-resumable save separate from operational combat persistence and diagnostic/runtime checkpoints.
+3. Do not load an operational combat checkpoint as a player save on normal game startup.
+4. On interruption during combat, restore the last safe player snapshot. Do not resume active actions, pending combat ticks, or a mid-combat world state.
+5. Preserve whatever internal durable journal is genuinely required for atomic impact processing, deduplication, and diagnostics, but isolate it from the player-resumable save lifecycle.
+6. Define how the post-combat safe state is committed atomically, including combatant resources, player progression, wallet, energies, and the relevant world state available at that stage.
+
+### Required tests
+
+- A save request during active combat is rejected and does not modify the last safe save.
+- A save request after combat has ended but before the player reaches a safe state is rejected.
+- A save is accepted only after combat has ended and the safe-state condition is satisfied.
+- Restart after simulated interruption during combat restores the previous safe save, not the operational combat checkpoint.
+- Operational checkpoint/journal recovery cannot expose a player-facing resume-from-combat path.
+- Existing impact idempotency, outbox, revision-conflict, and runtime determinism tests continue to pass.
+
+**Do not claim SAVE-01 complete until the separate safe-save boundary and these tests exist.** This document records the required direction and the verified gap; it does not pretend that the current code already enforces the rule.
 
 ## Decision: do not add a generic checkpoint coordinator yet
 
@@ -42,7 +74,7 @@ Delivery is **at least once**, not exactly once:
 - Therefore consumers must persist processed event sequence identities in the same transaction as their domain effects.
 - A failed batch stops the current dispatch pass; earlier successfully committed batches remain acknowledged, and later batches are not attempted.
 
-The runtime checkpoint already carries pending event batches, so a second outbox persistence mechanism is not required.
+The runtime checkpoint already carries pending event batches, so a second outbox persistence mechanism is not required. This operational delivery guarantee must be retained independently of the player-save rule above.
 
 ## Integration boundary
 
