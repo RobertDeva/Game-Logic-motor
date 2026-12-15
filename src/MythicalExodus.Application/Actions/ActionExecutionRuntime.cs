@@ -47,9 +47,9 @@ public sealed record ActionTimelineEventBatch(
 /// </summary>
 public sealed class ActionExecutionRuntime
 {
-    private readonly Dictionary<EntityId, List<ActiveActionExecution>> _active = [];
-    private readonly HashSet<long> _reservedInstanceIds = [];
-    private readonly List<ActionTimelineEventOccurrence> _pendingEvents = [];
+    private Dictionary<EntityId, List<ActiveActionExecution>> _active = [];
+    private HashSet<long> _reservedInstanceIds = [];
+    private List<ActionTimelineEventOccurrence> _pendingEvents = [];
     private long _currentTick;
     private long _nextInstanceId = 1;
     private long _nextEventSequence = 1;
