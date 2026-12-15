@@ -103,6 +103,80 @@ public sealed class SharedActionRuntimeTests
     }
 
     [Fact]
+    public void Pending_timeline_events_survive_restore_until_the_complete_action_group_is_acknowledged()
+    {
+        var actor = EntityId.New();
+        var definition = new ActionTimelineDefinition(
+            new ActionId("action.atomic-events"),
+            durationTicks: 10,
+            recoveryTicks: 0,
+            activePhaseStartsAtTick: 1,
+            events:
+            [
+                new ActionTimelineEvent("action.first-effect", 2),
+                new ActionTimelineEvent("action.second-effect", 4)
+            ]);
+        var runtime = new ActionExecutionRuntime();
+        var instanceId = runtime.Start(actor, definition);
+
+        runtime.AdvanceTo(4);
+        var pending = runtime.GetPendingEvents();
+        Assert.Equal(2, pending.Count);
+        Assert.All(pending, item => Assert.Equal(instanceId, item.InstanceId));
+
+        var restored = ActionExecutionRuntime.RestoreState(
+            runtime.CaptureState(),
+            id => id == definition.ActionId ? definition : throw new KeyNotFoundException(id.Value));
+        Assert.Equal(pending, restored.GetPendingEvents());
+
+        Assert.Throws<InvalidOperationException>(() =>
+            restored.AcknowledgeEvents([pending[0].Sequence]));
+        Assert.Equal(2, restored.GetPendingEvents().Count);
+
+        restored.AcknowledgeEvents(pending.Select(item => item.Sequence).ToArray());
+        Assert.Empty(restored.GetPendingEvents());
+        Assert.Empty(restored.GetEventsAtCurrentTick());
+    }
+
+    [Fact]
+    public void Timeline_advance_does_not_publish_partial_state_when_event_sequence_overflows()
+    {
+        var actor = EntityId.New();
+        var definition = new ActionTimelineDefinition(
+            new ActionId("action.sequence-overflow"),
+            durationTicks: 5,
+            recoveryTicks: 0,
+            activePhaseStartsAtTick: 1,
+            events: [new ActionTimelineEvent("action.marker", 1)]);
+        var initial = new ActionExecutionRuntime();
+        initial.Start(actor, definition);
+        var snapshot = initial.CaptureState() with { NextEventSequence = long.MaxValue };
+        var runtime = ActionExecutionRuntime.RestoreState(
+            snapshot,
+            id => id == definition.ActionId ? definition : throw new KeyNotFoundException(id.Value));
+
+        Assert.Throws<OverflowException>(() => runtime.AdvanceTo(1));
+
+        Assert.Equal(0, runtime.CurrentTick);
+        Assert.Equal(0, Assert.Single(runtime.GetActive(actor)).Execution.CurrentTick);
+        Assert.Empty(runtime.GetPendingEvents());
+    }
+
+    [Fact]
+    public void Completed_action_instance_ids_cannot_be_reused()
+    {
+        var runtime = new ActionExecutionRuntime();
+        var actor = EntityId.New();
+        var definition = Definition("action.non-reusable-id", 1, 0, 0);
+        var instanceId = runtime.Start(actor, definition);
+        runtime.AdvanceTo(1);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            runtime.StartWithInstanceId(actor, instanceId, definition));
+        Assert.Empty(runtime.GetActive(actor));
+    }
+
+    [Fact]
     public void Timeline_events_are_available_at_their_declared_tick()
     {
         var definition = new ActionTimelineDefinition(
