@@ -233,7 +233,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
              (kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt) ||
              IsDefensive(kind) || IsMovement(kind)))
         {
-            actor.PendingAttack = null;
+            SetPendingAttack(actor, null);
         }
     }
 
@@ -281,7 +281,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
                 if (attackReceipt.Status == CombatActionScheduleStatus.Deferred)
                     continue;
 
-                actor.PendingAttack = null;
+                SetPendingAttack(actor, null);
                 changed = true;
             }
         }
