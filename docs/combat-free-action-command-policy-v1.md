@@ -167,7 +167,7 @@ Esta especificación gobierna la **política de entrada del jugador**. No reempl
 - COMBAT-005: cancelación, compromiso, fases y concurrencia.
 - COMBAT-009: interpretación compartida de comandos defensivos.
 
-El documento `combat-encounter-action-scheduler-v1.md` describe actualmente una cola FIFO genérica cuando una acción no puede coexistir ni cancelar otra. Esa conducta no debe aplicarse como política de almacenamiento de comandos libres del jugador sin pasar antes por esta política: las acciones no combativas no deben convertirse en una cola FIFO y los ataques solo disponen de un espacio pendiente. El scheduler puede conservar mecanismos internos de planificación si son necesarios para ejecuciones ya aceptadas, NPC u otros procesos, pero no debe exponerlos como acumulación ilimitada de comandos del jugador.
+El documento `combat-encounter-action-scheduler-v1.md` describe el scheduler como coordinador de ejecuciones activas: no conserva solicitudes diferidas ni procesa una FIFO en `AdvanceTo`. La política `PlayerCombatActionAdmissionPolicy` implementa el selector de último comando y el único ataque pendiente. La única FIFO que permanece está aislada en `LegacyQueuedCombatActionCompatibilityPolicy` y solo migra comandos que ya estaban guardados en checkpoints de versiones anteriores; no recibe entradas nuevas.
 
 ## 10. Requisitos de integración y pruebas
 
