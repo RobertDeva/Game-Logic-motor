@@ -835,7 +835,7 @@ public sealed class HeadlessCombatRuntimeTests
                 recoveryTicks: 0,
                 activeWindows: [],
                 activePhaseStartsAtTick: 1);
-            var block = runtime.ActionInputs.SubmitBlockInput(
+            var block = runtime.PlayerActions.SubmitBlockInput(
                 defender.Id,
                 new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
                 perfectWindow: null,
@@ -850,7 +850,7 @@ public sealed class HeadlessCombatRuntimeTests
                 Array.Empty<CombatImpactResolutionRequest>());
             Assert.True(firstStep.IsSuccess);
 
-            var heldBlock = runtime.ActionInputs.SubmitBlockInput(
+            var heldBlock = runtime.PlayerActions.SubmitBlockInput(
                 defender.Id,
                 new CombatBlockInputFrame(PressedThisTick: false, IsHeld: true),
                 perfectWindow: null,
@@ -888,7 +888,7 @@ public sealed class HeadlessCombatRuntimeTests
                 recoveryTicks: 0,
                 activeWindows: [],
                 activePhaseStartsAtTick: 1);
-            runtime.ActionInputs.SubmitBlockInput(
+            runtime.PlayerActions.SubmitBlockInput(
                 defender.Id,
                 new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
                 perfectWindow: null,
@@ -903,7 +903,7 @@ public sealed class HeadlessCombatRuntimeTests
                 Array.Empty<CombatImpactResolutionRequest>());
             Assert.True(firstStep.IsSuccess);
 
-            var released = runtime.ActionInputs.SubmitBlockInput(
+            var released = runtime.PlayerActions.SubmitBlockInput(
                 defender.Id,
                 new CombatBlockInputFrame(PressedThisTick: false, IsHeld: false),
                 perfectWindow: null,
@@ -962,7 +962,7 @@ public sealed class HeadlessCombatRuntimeTests
                 recoveryTicks: 0,
                 activeWindows: [],
                 activePhaseStartsAtTick: 1);
-            var block = runtime.ActionInputs.SubmitBlockInput(
+            var block = runtime.PlayerActions.SubmitBlockInput(
                 defenderId,
                 new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
                 new CombatPerfectBlockWindow(runtime.Now.Tick, runtime.Now.Tick),
@@ -1043,7 +1043,7 @@ public sealed class HeadlessCombatRuntimeTests
                 recoveryTicks: 0,
                 activeWindows: [],
                 activePhaseStartsAtTick: 1);
-            runtime.ActionInputs.SubmitBlockInput(
+            runtime.PlayerActions.SubmitBlockInput(
                 secondPlayer.Id,
                 new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
                 perfectWindow: null,
@@ -1059,7 +1059,7 @@ public sealed class HeadlessCombatRuntimeTests
                 Array.Empty<CombatImpactResolutionRequest>());
             Assert.True(setupStep.IsSuccess);
 
-            var heldBlock = runtime.ActionInputs.SubmitBlockInput(
+            var heldBlock = runtime.PlayerActions.SubmitBlockInput(
                 secondPlayer.Id,
                 new CombatBlockInputFrame(PressedThisTick: false, IsHeld: true),
                 perfectWindow: null,
@@ -1089,17 +1089,19 @@ public sealed class HeadlessCombatRuntimeTests
                 runtime.CreateImpactContext(secondPlayer.Id).Value.Resources.Posture.Current;
             Assert.True(secondPostureAfterBlock < initialSecond.Resources.Posture.Current);
 
-            runtime.ActionInputs.SubmitBlockInput(
+            runtime.PlayerActions.SubmitBlockInput(
                 secondPlayer.Id,
                 new CombatBlockInputFrame(PressedThisTick: false, IsHeld: false),
                 perfectWindow: null,
                 blockTimeline: blockTimeline);
 
-            var counterAttack = runtime.Actions.TryScheduleImmediately(
-                secondPlayer.Id,
+            var counterAttackTimeline = CreateActionTimeline(
+                "second-player.counterattack", openTick: 1, closeTick: 2);
+            var counterAttack = runtime.PlayerActions.Submit(
+                new CombatActionRequest(counterAttackTimeline.ActionId, secondPlayer.Id),
                 CombatScheduledActionKind.Offensive,
-                CreateActionTimeline("second-player.counterattack", openTick: 1, closeTick: 2));
-            Assert.Equal(CombatActionScheduleStatus.Queued, counterAttack.Status);
+                counterAttackTimeline);
+            Assert.Equal(CombatActionScheduleStatus.Deferred, counterAttack.Status);
 
             var counterWindup = runtime.AdvanceAndProcess(
                 SimulationDuration.FromTicks(1),
