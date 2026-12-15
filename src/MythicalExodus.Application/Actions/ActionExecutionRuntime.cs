@@ -75,8 +75,11 @@ public sealed class ActionExecutionRuntime
     /// <summary>Releases an identity when its external pending intent is discarded or replaced.</summary>
     public bool ReleaseReservedInstanceId(long instanceId)
     {
-        if (!_reservedInstanceIds.Remove(instanceId))
+        if (!_reservedInstanceIds.Contains(instanceId))
             return false;
+        var nextReservations = new HashSet<long>(_reservedInstanceIds);
+        nextReservations.Remove(instanceId);
+        _reservedInstanceIds = nextReservations;
         StateChanged?.Invoke();
         return true;
     }
@@ -219,8 +222,11 @@ public sealed class ActionExecutionRuntime
     /// <summary>Ends every active execution owned by an actor when its runtime context is removed.</summary>
     public int CancelAllForActor(EntityId actorId)
     {
-        if (!_active.Remove(actorId, out var executions))
+        if (!_active.TryGetValue(actorId, out var executions))
             return 0;
+        var nextActive = CloneActiveExecutions();
+        nextActive.Remove(actorId);
+        _active = nextActive;
         StateChanged?.Invoke();
         return executions.Count;
     }
@@ -232,9 +238,12 @@ public sealed class ActionExecutionRuntime
         var index = executions.FindIndex(item => item.InstanceId == instanceId);
         if (index < 0 || !executions[index].Execution.TryCancelAt(_currentTick, out _))
             return false;
-        executions.RemoveAt(index);
-        if (executions.Count == 0)
-            _active.Remove(actorId);
+        var nextActive = CloneActiveExecutions();
+        var nextExecutions = nextActive[actorId];
+        nextExecutions.RemoveAt(index);
+        if (nextExecutions.Count == 0)
+            nextActive.Remove(actorId);
+        _active = nextActive;
         StateChanged?.Invoke();
         return true;
     }
@@ -288,12 +297,13 @@ public sealed class ActionExecutionRuntime
         }
 
         // Commit point: all potentially failing timeline calculations completed.
-        _active.Clear();
-        foreach (var pair in nextActive)
-            _active.Add(pair.Key, pair.Value);
+        var nextPendingEvents = new List<ActionTimelineEventOccurrence>(_pendingEvents);
+        nextPendingEvents.AddRange(emitted);
+
+        _active = nextActive;
         _currentTick = tick;
         _nextEventSequence = nextEventSequence;
-        _pendingEvents.AddRange(emitted);
+        _pendingEvents = nextPendingEvents;
         StateChanged?.Invoke();
         return emitted.AsReadOnly();
     }
@@ -346,7 +356,10 @@ public sealed class ActionExecutionRuntime
                     "Timeline events for one action must be acknowledged as a complete pending group.");
         }
 
-        _pendingEvents.RemoveAll(item => requested.Contains(item.Sequence));
+        var nextPendingEvents = _pendingEvents
+            .Where(item => !requested.Contains(item.Sequence))
+            .ToList();
+        _pendingEvents = nextPendingEvents;
         StateChanged?.Invoke();
     }
 
