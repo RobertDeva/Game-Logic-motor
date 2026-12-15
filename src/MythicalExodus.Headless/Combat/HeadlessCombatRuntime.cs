@@ -108,6 +108,8 @@ public sealed class HeadlessCombatRuntime
 
             if (checkpointSchemaVersion >= 3 && checkpoint.ActionRuntime is null)
                 throw new InvalidDataException("Schema 3 and later checkpoints must include the generic action runtime snapshot.");
+            if (checkpointSchemaVersion >= 4 && checkpoint.ActionRuntime!.ReservedInstanceIds is null)
+                throw new InvalidDataException("Schema 4 checkpoints must include externally reserved action identities.");
             if (checkpoint.Scheduler.Combatants is null || checkpoint.Scheduler.ActiveActions is null)
                 throw new InvalidDataException("The persisted scheduler snapshot is missing its combatant or active-action collections.");
             if (checkpoint.Scheduler.Combatants.Any(combatant => combatant is null) ||
@@ -134,6 +136,13 @@ public sealed class HeadlessCombatRuntime
                 .Where(id => id.HasValue).Select(id => id!.Value).ToArray() ?? Array.Empty<long>();
             if (pendingActionIds.Intersect(playerPendingIds).Any())
                 throw new InvalidDataException("Legacy and player admission policies cannot own the same pending action identifier.");
+            if (checkpointSchemaVersion >= 4)
+            {
+                var expectedReservations = pendingActionIds.Concat(playerPendingIds).Order().ToArray();
+                var persistedReservations = checkpoint.ActionRuntime!.ReservedInstanceIds!.Order().ToArray();
+                if (!expectedReservations.SequenceEqual(persistedReservations))
+                    throw new InvalidDataException("The generic runtime reserved IDs must exactly match all pending external policy intents.");
+            }
             if (pendingActionIds.Any(id => id <= 0 || id >= checkpoint.Scheduler.NextActionInstanceId || activeActionIds.Contains(id)))
                 throw new InvalidDataException("The legacy pending-action migration contains an invalid, active, or out-of-sequence action identifier.");
             if (legacyPendingActions.Any(action => !checkpoint.Scheduler.Combatants.Any(combatant => combatant.CombatantId == action.CombatantId)))
@@ -169,8 +178,11 @@ public sealed class HeadlessCombatRuntime
                 : CombatEncounterActionScheduler.RestoreState(schedulerSnapshot, checkpoint.ActionRuntime);
             _playerActionAdmission = PlayerCombatActionAdmissionPolicy.Restore(
                 _actionScheduler, checkpoint.PlayerActionAdmission);
-            foreach (var reservedActionId in pendingActionIds.Order())
-                _actionScheduler.RestoreReservedActionInstanceId(reservedActionId);
+            if (checkpointSchemaVersion < 4)
+            {
+                foreach (var reservedActionId in pendingActionIds.Order())
+                    _actionScheduler.RestoreReservedActionInstanceId(reservedActionId);
+            }
             _spatialSimulation = CombatSpatialSimulation.RestoreState(checkpoint.Spatial);
             _weaponImpactLedger = CombatWeaponImpactLedger.RestoreState(checkpoint.WeaponImpactLedger);
             _contactRearmTracker = CombatContactRearmTracker.RestoreState(checkpoint.ContactRearm);
