@@ -156,7 +156,11 @@ public sealed class CombatEncounterActionScheduler
     public long CurrentTick => _runtime.CurrentTick;
 
     /// <summary>The shared generic runtime used by this combat adapter.</summary>
-    internal ActionExecutionRuntime SharedRuntime => _runtime;
+    /// <summary>
+    /// Composition-root access to the neutral runtime. Gameplay input must still
+    /// pass through the owning subsystem's admission policy, never directly here.
+    /// </summary>
+    public ActionExecutionRuntime SharedRuntime => _runtime;
 
     /// <summary>Returns unacknowledged generic timeline markers for the combat adapter to consume.</summary>
     public IReadOnlyList<ActionTimelineEventOccurrence> GetPendingTimelineEvents() =>
