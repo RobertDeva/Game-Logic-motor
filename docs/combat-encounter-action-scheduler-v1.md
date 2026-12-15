@@ -54,10 +54,11 @@ Las acciones no incluidas en la tabla no se consideran concurrentes por defecto.
 3. Una acción de Dodge o Jump no se cancela mediante este scheduler.
 4. Los enemigos no utilizan la cancelación reactiva del jugador: una acción enemiga comprometida conserva su ejecución.
 5. El scheduler no retiene comandos diferidos. `TryScheduleImmediately` intenta iniciar la acción y devuelve `Deferred` cuando no puede hacerlo; la política del actor decide si conserva, sustituye o descarta la intención.
-6. `AdvanceTo` solo avanza ejecuciones activas y elimina las completadas. Nunca procesa ni inicia solicitudes anteriores.
-7. La admisión del jugador se realiza mediante `HeadlessCombatRuntime.PlayerActions`, que implementa COMBAT-010: un ataque pendiente reemplazable y un único comando no ofensivo más reciente por combatiente.
-8. Los NPC/enemigos no reciben una FIFO implícita. Cada IA futura deberá aportar su propia política.
-9. La API `Schedule` fue retirada. El campo `PendingActions` nullable del DTO se conserva únicamente para leer el formato antiguo y se omite en las capturas nuevas.
+6. La compatibilidad ataque/movimiento es direccional: el movimiento debe estar activo antes de recibirse el ataque. Un ataque nuevo puede coexistir con `Dodge`, `Jump`, `Run` o `HookTraversal` si su perfil lo autoriza; iniciar el movimiento después de un ataque activo no crea coexistencia inversa (el movimiento puede cancelar dentro de la ventana válida o quedar diferido).
+7. `AdvanceTo` solo avanza ejecuciones activas y elimina las completadas. Nunca procesa ni inicia solicitudes anteriores.
+8. La admisión del jugador se realiza mediante `HeadlessCombatRuntime.PlayerActions`, que implementa COMBAT-010: un ataque pendiente reemplazable y un único comando no ofensivo más reciente por combatiente.
+9. Los NPC/enemigos no reciben una FIFO implícita. Cada IA futura deberá aportar su propia política.
+10. La API `Schedule` fue retirada. El campo `PendingActions` nullable del DTO se conserva únicamente para leer el formato antiguo y se omite en las capturas nuevas.
 
 ### Migración de checkpoints antiguos
 
