@@ -417,7 +417,7 @@ public sealed class HeadlessCombatRuntime
             SchemaVersion: 4,
             LegacyQueuedActions: _legacyQueuedActions.CaptureState(),
             PlayerActionAdmission: _playerActionAdmission.CaptureState(),
-            ActionRuntime: _actionScheduler.CaptureRuntimeState());
+            ActionRuntime: _actionRuntime.CaptureState());
         _runtimeCheckpointStore.SaveRuntimeCheckpoint(JsonSerializer.Serialize(checkpoint), completedInstant);
     }
 
