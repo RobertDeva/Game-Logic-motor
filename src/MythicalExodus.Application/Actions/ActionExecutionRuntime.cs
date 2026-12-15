@@ -69,7 +69,8 @@ public sealed class ActionExecutionRuntime
         if (instanceId <= 0 || instanceId >= _nextInstanceId ||
             _active.Values.SelectMany(items => items).Any(item => item.InstanceId == instanceId))
             throw new InvalidDataException("The pending action ID is invalid or already active.");
-        _reservedInstanceIds.Add(instanceId);
+        var nextReservations = new HashSet<long>(_reservedInstanceIds) { instanceId };
+        _reservedInstanceIds = nextReservations;
     }
 
     /// <summary>Releases an identity when its external pending intent is discarded or replaced.</summary>
