@@ -40,6 +40,30 @@ public sealed class CombatEncounterActionSchedulerTests
     }
 
     [Fact]
+    public void Deactivating_one_combatant_clears_only_that_instances_action_state()
+    {
+        var scheduler = new CombatEncounterActionScheduler();
+        var first = EntityId.New();
+        var second = EntityId.New();
+        scheduler.RegisterCombatant(first, CombatantRole.Player);
+        scheduler.RegisterCombatant(second, CombatantRole.Enemy);
+
+        var firstAction = scheduler.Schedule(
+            first, CombatScheduledActionKind.Offensive, AttackTimeline("first.attack"));
+        var secondAction = scheduler.Schedule(
+            second, CombatScheduledActionKind.Offensive, AttackTimeline("second.attack"));
+
+        scheduler.SetCombatantActive(first, false);
+        scheduler.AdvanceTo(3);
+
+        Assert.Empty(scheduler.GetActiveActions(first));
+        var surviving = Assert.Single(scheduler.GetActiveActions(second));
+        Assert.Equal(secondAction.ActionInstanceId, surviving.ActionInstanceId);
+        Assert.Equal(3L, surviving.Execution.CurrentTick);
+        Assert.NotEqual(firstAction.ActionInstanceId, surviving.ActionInstanceId);
+    }
+
+    [Fact]
     public void Compatible_offensive_action_runs_concurrently_with_dodge_without_cancelling_it()
     {
         var scheduler = CreateScheduler(CombatantRole.Player, out var player);
