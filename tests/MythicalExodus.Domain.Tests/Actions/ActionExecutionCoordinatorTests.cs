@@ -12,10 +12,10 @@ public sealed class ActionExecutionCoordinatorTests
         var runtime = new ActionExecutionRuntime(initialTick: 12);
         var actor = EntityId.New();
         var definition = Timeline("generic.test.admitted");
-        var coordinator = new ActionExecutionCoordinator(runtime, new FixedAdmissionPolicy(
-            ActionAdmissionDecision.Admit()));
+        var coordinator = new ActionExecutionCoordinator(runtime);
 
-        var result = coordinator.Submit(new ActionExecutionRequest(actor, definition));
+        var result = coordinator.Submit(new ActionExecutionRequest(actor, definition), new FixedAdmissionPolicy(
+            ActionAdmissionDecision.Admit()));
 
         Assert.Equal(ActionAdmissionDisposition.Admit, result.Disposition);
         Assert.Equal(1, result.InstanceId);
@@ -34,10 +34,10 @@ public sealed class ActionExecutionCoordinatorTests
         var runtime = new ActionExecutionRuntime(initialTick: 7);
         var actor = EntityId.New();
         var before = runtime.CaptureState();
-        var coordinator = new ActionExecutionCoordinator(runtime, new FixedAdmissionPolicy(
-            new ActionAdmissionDecision(disposition, "Policy decision.")));
+        var coordinator = new ActionExecutionCoordinator(runtime);
 
-        var result = coordinator.Submit(new ActionExecutionRequest(actor, Timeline("generic.test.not-admitted")));
+        var result = coordinator.Submit(new ActionExecutionRequest(actor, Timeline("generic.test.not-admitted")), new FixedAdmissionPolicy(
+            new ActionAdmissionDecision(disposition, "Policy decision.")));
 
         Assert.Equal(disposition, result.Disposition);
         Assert.Null(result.InstanceId);
@@ -59,11 +59,11 @@ public sealed class ActionExecutionCoordinatorTests
         var runtime = new ActionExecutionRuntime();
         var actor = EntityId.New();
         var policy = new MutableAdmissionPolicy();
-        var coordinator = new ActionExecutionCoordinator(runtime, policy);
+        var coordinator = new ActionExecutionCoordinator(runtime);
         var request = new ActionExecutionRequest(actor, Timeline("generic.test.policy-change"));
 
         policy.Decision = ActionAdmissionDecision.Defer("Wait for traversal to finish.");
-        var deferred = coordinator.Submit(request);
+        var deferred = coordinator.Submit(request, policy);
         Assert.Equal(ActionAdmissionDisposition.Defer, deferred.Disposition);
         Assert.Empty(runtime.GetActive(actor));
 
@@ -78,10 +78,10 @@ public sealed class ActionExecutionCoordinatorTests
     {
         var runtime = new ActionExecutionRuntime();
         var policy = new CountingAdmissionPolicy();
-        var coordinator = new ActionExecutionCoordinator(runtime, policy);
+        var coordinator = new ActionExecutionCoordinator(runtime);
 
         Assert.Throws<ArgumentException>(() => coordinator.Submit(
-            new ActionExecutionRequest(default, Timeline("generic.test.invalid-actor"))));
+            new ActionExecutionRequest(default, Timeline("generic.test.invalid-actor")), policy));
         Assert.Equal(0, policy.CallCount);
         Assert.Equal(1, runtime.CaptureState().NextInstanceId);
     }
