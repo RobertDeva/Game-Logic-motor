@@ -59,7 +59,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
                 throw new InvalidDataException("The player admission-policy snapshot references an unregistered, non-player, or duplicated combatant.");
 
             ValidatePending(actor.PendingAttack, CombatScheduledActionKind.Offensive, schedulerState.NextActionInstanceId, actionIds);
-            ValidatePending(actor.PendingCommand, expectedKind: null, schedulerState.NextActionInstanceId, actionIds);
+            ValidatePending(actor.PendingCommand, null, schedulerState.NextActionInstanceId, actionIds);
             if ((actor.PendingAttack is not null && actor.PendingAttack.CombatantId != actor.CombatantId) ||
                 (actor.PendingCommand is not null && actor.PendingCommand.CombatantId != actor.CombatantId))
                 throw new InvalidDataException("A pending player intent belongs to a different combatant.");
@@ -183,7 +183,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
             else
             {
                 actor.PendingCommand = pending;
-                if (kind is CombatScheduledActionKind.Block or CombatScheduledActionKind.Dodge &&
+                if ((kind is CombatScheduledActionKind.Block or CombatScheduledActionKind.Dodge) &&
                     _scheduler.GetActiveActions(actorId).Any(action =>
                         action.Kind == CombatScheduledActionKind.Offensive &&
                         !action.Execution.IsCancellableAt(_scheduler.CurrentTick)))
@@ -203,7 +203,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
             actor.PendingCommand = null;
 
         if (receipt.Status == CombatActionScheduleStatus.Replaced ||
-            kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt ||
+            (kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt) ||
             IsDefensive(kind) || IsMovement(kind))
         {
             actor.PendingAttack = null;
@@ -239,7 +239,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
                         CombatActionScheduleStatus.StartedConcurrently or CombatActionScheduleStatus.Replaced)
                     {
                         if (receipt.Status == CombatActionScheduleStatus.Replaced ||
-                            command.Kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt ||
+                            (command.Kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt) ||
                             IsDefensive(command.Kind) || IsMovement(command.Kind))
                             actor.PendingAttack = null;
                     }
