@@ -2,7 +2,7 @@ name: .NET
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, refactor/combat-scheduler-neutral-admission-v1 ]
   pull_request:
     branches: [ main, feature/combat-player-input-admission-v1 ]
 
