@@ -437,7 +437,9 @@ public sealed class CombatEncounterActionScheduler
         }
 
         if (role == CombatantRole.Player &&
-            conflicts.All(existing => IsPlayerCancellationAllowed(existing)))
+            conflicts.All(existing =>
+                existing.Kind == CombatScheduledActionKind.Offensive &&
+                IsPlayerCancellationAllowed(existing)))
         {
             foreach (var conflict in conflicts)
             {
