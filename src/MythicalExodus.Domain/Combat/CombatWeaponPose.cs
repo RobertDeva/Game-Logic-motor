@@ -1,4 +1,4 @@
-using MythicalExodus.Domain.Combat;
+namespace MythicalExodus.Domain.Combat;
 
 /// <summary>
 /// Immutable weapon-local pose value.
