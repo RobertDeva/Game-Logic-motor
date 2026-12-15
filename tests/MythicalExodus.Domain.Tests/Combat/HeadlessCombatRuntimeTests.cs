@@ -247,7 +247,21 @@ public sealed class HeadlessCombatRuntimeTests
                 Array.Empty<CombatImpactResolutionRequest>());
             Assert.True(firstStep.IsSuccess);
 
+            var persistedCheckpoint = new JsonCombatTemporalStateStore(path).LoadRuntimeCheckpoint();
+            using (var checkpointDocument = JsonDocument.Parse(persistedCheckpoint!))
+            {
+                var root = checkpointDocument.RootElement;
+                Assert.Equal(3, root.GetProperty("SchemaVersion").GetInt32());
+                var genericRuntime = root.GetProperty("ActionRuntime");
+                Assert.Equal(2L, genericRuntime.GetProperty("CurrentTick").GetInt64());
+                Assert.Equal(3L, genericRuntime.GetProperty("NextInstanceId").GetInt64());
+                Assert.Single(genericRuntime.GetProperty("ActiveExecutions").EnumerateArray());
+            }
+
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var restoredGenericRuntime = restored.Actions.CaptureRuntimeState();
+            Assert.Equal(2L, restoredGenericRuntime.CurrentTick);
+            Assert.Single(restoredGenericRuntime.ActiveExecutions);
             Assert.Equal(1, restored.PlayerActions.GetPendingAttackCount(player.Id));
             Assert.Equal(2L, restored.Actions.CurrentTick);
 
