@@ -1,4 +1,5 @@
 using MythicalExodus.Domain.Actions;
+using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 
 namespace MythicalExodus.Application.Combat;
