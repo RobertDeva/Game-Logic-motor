@@ -30,8 +30,7 @@ El scheduler mantiene un único reloj para el encuentro. No crea un reloj ni sch
 - `Deferred` significa que el scheduler no retuvo la intención.
 - `AdvanceTo` solo avanza las ejecuciones activas y elimina las completadas/canceladas. Nunca inicia una solicitud anterior.
 - `TryStartRetainedAction` permite que una política externa reintente una intención que ella misma conserva, manteniendo el ID reservado por el scheduler.
-- `Schedule` queda como alias obsoleto de admisión inmediata para compatibilidad de código fuente; ya no encola.
-- Los accesos heredados `GetPendingActionCount` y `HasActiveOrPendingAction` no exponen una cola real; el primero devuelve cero y ambos quedan obsoletos.
+- La API heredada `Schedule`, `GetPendingActionCount` y `HasActiveOrPendingAction` fue retirada. Los consumidores deben usar `TryScheduleImmediately`, consultar acciones activas o conservar sus propias intenciones en una política externa.
 
 El DTO `CombatEncounterActionSchedulerState` conserva el campo serializado `PendingActions` únicamente como campo de compatibilidad con checkpoints anteriores. Las capturas nuevas lo escriben vacío. `RestoreState` rechaza un snapshot que todavía incluya pendientes: el host debe migrarlos primero a una política explícita.
 
@@ -124,7 +123,7 @@ Un checkpoint de versión futura desconocida falla de forma explícita. Un check
 
 - No se crea una política de IA para NPC/enemigos sin una decisión de comportamiento aprobada.
 - La FIFO heredada solo existe como puente de migración para partidas antiguas.
-- `Schedule` y los métodos de consulta de pendientes permanecen obsoletos temporalmente para evitar una ruptura de API innecesaria; no poseen estado ni comportamiento FIFO.
+- La API ambigua de planificación y las consultas de pendientes del scheduler fueron retiradas; el DTO conserva únicamente el campo wire heredado necesario para migrar saves.
 - Esta refactorización no declara completo el combate jugable ni añade locomoción libre, navegación o nuevas reglas de movimiento.
 - No se modifica COMBAT-010-A..F.
 
