@@ -13,9 +13,10 @@ public sealed record CombatBlockInputSubmission(
     CombatActionScheduleReceipt? ScheduleReceipt);
 
 /// <summary>
-/// Bridges normalized player combat commands to the encounter action scheduler.
-/// It does not read devices, validate geometric contact, apply effects or own
-/// action content; adapters supply approved timelines and compatibility data.
+/// Bridges normalized player combat commands to immediate action admission.
+/// It does not retain deferred commands: the caller's player-input policy owns
+/// pending/replacement decisions. The shared scheduler owns active executions only.
+/// Adapters supply approved timelines and compatibility data.
 /// </summary>
 public sealed class CombatActionInputRouter
 {
@@ -42,7 +43,7 @@ public sealed class CombatActionInputRouter
                 "The command action identifier must match its authored timeline.",
                 nameof(timeline));
 
-        return _scheduler.Schedule(request.ActorId, kind, timeline, concurrency);
+        return _scheduler.TryScheduleImmediately(request.ActorId, kind, timeline, concurrency);
     }
 
     /// <summary>
