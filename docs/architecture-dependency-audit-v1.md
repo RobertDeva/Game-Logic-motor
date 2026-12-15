@@ -108,9 +108,14 @@ CombatActionExecution / Domain timeline
 Combat impact and simulation coordinators
 ```
 
-The scheduler must not own actor-specific command retention or choose a universal FIFO policy. The current branch has already moved player-router submissions to immediate admission and grouped active execution state under each combatant. However, legacy `Schedule()`, `PendingActions`, and `ProcessAllPending()` remain as a compatibility path. Therefore, scheduler neutrality is **not yet complete** and must not be described as complete.
+The scheduler now owns only the shared logical clock, combatant registration/activity, and active action executions. `AdvanceTo` never retries deferred requests. `TryScheduleImmediately` is the normal admission API; the obsolete `Schedule` alias delegates to it and does not enqueue. The old `PendingActions` member remains only in the scheduler-state DTO as an empty legacy wire field so older JSON can be read by the host migration path.
 
-Persistence must eventually snapshot active scheduler executions and each actor policy's pending state together. The legacy `PendingActions` checkpoint field must not be silently discarded. Migration must either preserve it in an explicit compatibility policy or reject it with a clear, actionable migration error.
+Actor-specific state is outside the scheduler:
+- `PlayerCombatActionAdmissionPolicy` implements COMBAT-010 with one pending attack and one latest non-offensive command per player combatant.
+- `LegacyQueuedCombatActionCompatibilityPolicy` preserves FIFO requests found in pre-v2 runtime checkpoints only. It is not used for new commands or as a default NPC/enemy policy.
+- Both policy snapshots are persisted in the same runtime checkpoint as active scheduler executions. Scheduler notifications can be batched so a policy transition and its corresponding active-action transition are checkpointed together.
+
+The headless host migrates unversioned/version-1 checkpoints by extracting `Scheduler.PendingActions`, validating action IDs and actor references, and restoring them into the explicit legacy compatibility policy. New checkpoints use runtime-checkpoint schema 2, store policy snapshots at the checkpoint root, and keep scheduler pending state empty. A direct scheduler restore rejects legacy pending state until the host has migrated it. No saved action is silently dropped.
 
 ## 4. Rules for future changes
 
@@ -127,6 +132,6 @@ Persistence must eventually snapshot active scheduler executions and each actor 
 
 - Project-reference graph inspected from all production/test/benchmark project files.
 - Source ownership of the weapon pose-track model corrected.
-- Full .NET 8 Release solution build passed in CI run #875.
-- Full automated test suite passed in CI run #875.
-- Performance benchmarks were still running when this document was last updated.
+- Previous dependency-only refactor passed a full .NET 8 Release build and test suite in CI run #875.
+- Scheduler/admission/persistence refactor validation is pending the CI run for the latest branch head.
+- Do not treat the previous CI result as validation of the new policy and migration code.
