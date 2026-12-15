@@ -404,15 +404,6 @@ public sealed class ActionExecutionRuntime
         return occurrences;
     }
 
-    private void AppendPendingEvents(
-        IReadOnlyList<ActionTimelineEventOccurrence> events,
-        long nextEventSequence)
-    {
-        if (events.Count > 0)
-            _pendingEvents.AddRange(events);
-        _nextEventSequence = nextEventSequence;
-    }
-
     public ActionExecutionRuntimeState CaptureState() =>
         new(
             _currentTick,
