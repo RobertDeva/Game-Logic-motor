@@ -76,6 +76,7 @@ public sealed class CombatEncounterActionScheduler
 
     private long _currentTick;
     private long _nextActionInstanceId = 1;
+    private int _stateChangedSuppressionDepth;
 
     public CombatEncounterActionScheduler(long initialTick = 0)
     {
@@ -93,6 +94,45 @@ public sealed class CombatEncounterActionScheduler
     {
         if (_externalMutationAllowed is not null && !_externalMutationAllowed())
             throw new InvalidOperationException("The action scheduler is locked while a durable combat tick is pending.");
+    }
+
+    /// <summary>Reserves a stable action ID for an external policy-owned deferred intent.</summary>
+    public long ReserveActionInstanceId()
+    {
+        EnsureExternalMutationAllowed();
+        return _nextActionInstanceId++;
+    }
+
+    /// <summary>
+    /// Batches scheduler and external admission-policy mutations into one
+    /// checkpoint notification. The caller must notify after updating its state.
+    /// </summary>
+    public IDisposable SuppressStateChangedNotifications()
+    {
+        _stateChangedSuppressionDepth++;
+        return new StateChangedSuppression(this);
+    }
+
+    /// <summary>Publishes one checkpoint notification after an atomic policy transition.</summary>
+    public void NotifyStateChanged() => RaiseStateChanged();
+
+    private void RaiseStateChanged()
+    {
+        if (_stateChangedSuppressionDepth == 0)
+            StateChanged?.Invoke();
+    }
+
+    private sealed class StateChangedSuppression(CombatEncounterActionScheduler owner) : IDisposable
+    {
+        private CombatEncounterActionScheduler? _owner = owner;
+
+        public void Dispose()
+        {
+            if (_owner is null)
+                return;
+            _owner._stateChangedSuppressionDepth--;
+            _owner = null;
+        }
     }
 
     public long CurrentTick => _currentTick;
@@ -200,7 +240,7 @@ public sealed class CombatEncounterActionScheduler
         if (!_combatants.TryAdd(combatantId, new CombatantActionState(role)))
             throw new InvalidOperationException($"Combatant '{combatantId}' is already registered.");
 
-        StateChanged?.Invoke();
+        RaiseStateChanged();
     }
 
     /// <summary>Removes active executions when a combatant leaves the active encounter.</summary>
@@ -211,13 +251,13 @@ public sealed class CombatEncounterActionScheduler
         if (isActive)
         {
             _combatants[combatantId].IsInactive = false;
-            StateChanged?.Invoke();
+            RaiseStateChanged();
             return;
         }
 
         _combatants[combatantId].IsInactive = true;
         _combatants[combatantId].ActiveActions.Clear();
-        StateChanged?.Invoke();
+        RaiseStateChanged();
     }
 
     /// <summary>
@@ -260,7 +300,7 @@ public sealed class CombatEncounterActionScheduler
 
         if (_combatants[combatantId].IsInactive)
         {
-            StateChanged?.Invoke();
+            RaiseStateChanged();
             return new CombatActionScheduleReceipt(
                 pending.ActionInstanceId,
                 CombatActionScheduleStatus.Rejected,
@@ -273,7 +313,7 @@ public sealed class CombatEncounterActionScheduler
             .ToArray();
         if (conflicts.Any(existing => existing.Kind != CombatScheduledActionKind.Offensive))
         {
-            StateChanged?.Invoke();
+            RaiseStateChanged();
             return new CombatActionScheduleReceipt(
                 pending.ActionInstanceId,
                 CombatActionScheduleStatus.Deferred,
@@ -285,7 +325,7 @@ public sealed class CombatEncounterActionScheduler
         if (result.Status == CombatActionScheduleStatus.Queued)
             result = result with { Status = CombatActionScheduleStatus.Deferred };
 
-        StateChanged?.Invoke();
+        RaiseStateChanged();
         return result;
     }
 
@@ -316,7 +356,7 @@ public sealed class CombatEncounterActionScheduler
         _currentTick = tick;
         AdvanceActiveActionsToCurrentTick();
 
-        StateChanged?.Invoke();
+        RaiseStateChanged();
         return _combatants.Keys
             .OrderBy(id => id.Value)
             .SelectMany(GetActiveActions)
@@ -446,7 +486,7 @@ public sealed class CombatEncounterActionScheduler
                 "The legacy action owner is inactive.");
 
         var receipt = TryStart(combatantId, combatant.Role, pending);
-        StateChanged?.Invoke();
+        RaiseStateChanged();
         return receipt.Status == CombatActionScheduleStatus.Queued
             ? receipt with { Status = CombatActionScheduleStatus.Deferred }
             : receipt;
