@@ -57,14 +57,20 @@ public sealed class ActionTimelineDefinition
         if (activePhaseStartsAtTick < 0 || activePhaseStartsAtTick >= durationTicks)
             throw new ArgumentOutOfRangeException(nameof(activePhaseStartsAtTick));
 
-        _events = (events ?? []).OrderBy(item => item.Tick).ToArray();
-        if (_events.Any(item => item is null || item.Tick >= checked(durationTicks + recoveryTicks)))
+        var suppliedEvents = (events ?? []).ToArray();
+        if (suppliedEvents.Any(item => item is null))
+            throw new ArgumentException("Timeline events cannot contain null entries.", nameof(events));
+        _events = suppliedEvents.OrderBy(item => item.Tick).ToArray();
+        if (_events.Any(item => item.Tick >= checked(durationTicks + recoveryTicks)))
             throw new ArgumentException("Timeline events must be non-null and inside the complete action duration.", nameof(events));
         if (_events.GroupBy(item => item.EventId, StringComparer.Ordinal).Any(group => group.Count() > 1))
             throw new ArgumentException("Timeline event identifiers must be unique.", nameof(events));
 
-        _cancellationWindows = (cancellationWindows ?? []).OrderBy(item => item.OpensAtTick).ToArray();
-        if (_cancellationWindows.Any(item => item is null ||
+        var suppliedCancellationWindows = (cancellationWindows ?? []).ToArray();
+        if (suppliedCancellationWindows.Any(item => item is null))
+            throw new ArgumentException("Cancellation windows cannot contain null entries.", nameof(cancellationWindows));
+        _cancellationWindows = suppliedCancellationWindows.OrderBy(item => item.OpensAtTick).ToArray();
+        if (_cancellationWindows.Any(item =>
             item.OpensAtTick >= durationTicks || item.ClosesAtTick >= durationTicks))
             throw new ArgumentException("Cancellation windows must be inside the action movement duration.", nameof(cancellationWindows));
         for (var i = 1; i < _cancellationWindows.Length; i++)
