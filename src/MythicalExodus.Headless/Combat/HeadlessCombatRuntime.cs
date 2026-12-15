@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Security.Cryptography;
 using MythicalExodus.Application.Calculations;
+using MythicalExodus.Application.Actions;
 using MythicalExodus.Application.Characters;
 using MythicalExodus.Application.Economy;
 using MythicalExodus.Application.Resources;
@@ -29,6 +30,7 @@ public sealed class HeadlessCombatRuntime
 {
     private readonly ManualGameClock _clock;
     private readonly decimal _ticksPerSecond;
+    private readonly ActionExecutionRuntime _actionRuntime;
     private readonly CombatEncounterActionScheduler _actionScheduler;
     private readonly LegacyQueuedCombatActionCompatibilityPolicy _legacyQueuedActions;
     private readonly PlayerCombatActionAdmissionPolicy _playerActionAdmission;
@@ -91,7 +93,8 @@ public sealed class HeadlessCombatRuntime
         var checkpointJson = _runtimeCheckpointStore.LoadRuntimeCheckpoint();
         if (string.IsNullOrWhiteSpace(checkpointJson))
         {
-            _actionScheduler = new CombatEncounterActionScheduler(_clock.Now.Tick);
+            _actionRuntime = new ActionExecutionRuntime(_clock.Now.Tick);
+            _actionScheduler = new CombatEncounterActionScheduler(_actionRuntime);
             _legacyQueuedActions = new LegacyQueuedCombatActionCompatibilityPolicy();
             _playerActionAdmission = new PlayerCombatActionAdmissionPolicy(_actionScheduler);
             _spatialSimulation = new CombatSpatialSimulation(_clock.Now.Tick);
@@ -176,6 +179,7 @@ public sealed class HeadlessCombatRuntime
             _actionScheduler = checkpoint.ActionRuntime is null
                 ? CombatEncounterActionScheduler.RestoreState(schedulerSnapshot)
                 : CombatEncounterActionScheduler.RestoreState(schedulerSnapshot, checkpoint.ActionRuntime);
+            _actionRuntime = _actionScheduler.SharedRuntime;
             _playerActionAdmission = PlayerCombatActionAdmissionPolicy.Restore(
                 _actionScheduler, checkpoint.PlayerActionAdmission);
             if (checkpointSchemaVersion < 4)
@@ -390,7 +394,7 @@ public sealed class HeadlessCombatRuntime
             _weaponMotionAssets.Values.OrderBy(asset => asset.AssetId, StringComparer.Ordinal).ToArray(),
             _pendingTickJournal,
             SchemaVersion: 4,
-            ActionRuntime: _actionScheduler.CaptureRuntimeState(),
+            ActionRuntime: _actionRuntime.CaptureState(),
             LegacyQueuedActions: _legacyQueuedActions.CaptureState(),
             PlayerActionAdmission: _playerActionAdmission.CaptureState());
         _runtimeCheckpointStore.SaveRuntimeCheckpoint(JsonSerializer.Serialize(checkpoint));
