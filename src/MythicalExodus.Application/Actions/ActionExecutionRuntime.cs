@@ -31,6 +31,7 @@ public sealed record ActionTimelineEventOccurrence(
     long Sequence,
     long InstanceId,
     Guid ActorId,
+    string ActionId,
     long Tick,
     ActionTimelineEvent Event);
 
@@ -38,6 +39,7 @@ public sealed record ActionTimelineEventOccurrence(
 public sealed record ActionTimelineEventBatch(
     long InstanceId,
     Guid ActorId,
+    string ActionId,
     IReadOnlyList<ActionTimelineEventOccurrence> Events);
 
 /// <summary>
@@ -259,7 +261,7 @@ public sealed class ActionExecutionRuntime
         // A failure while calculating any action leaves every execution and the
         // shared clock untouched.
         var nextActive = new Dictionary<EntityId, List<ActiveActionExecution>>();
-        var crossedEvents = new List<(long InstanceId, Guid ActorId, long Tick, ActionTimelineEvent Event)>();
+        var crossedEvents = new List<(long InstanceId, Guid ActorId, string ActionId, long Tick, ActionTimelineEvent Event)>();
         var nextEventSequence = _nextEventSequence;
 
         foreach (var pair in _active.OrderBy(item => item.Key.Value))
@@ -274,6 +276,7 @@ public sealed class ActionExecutionRuntime
                     crossedEvents.Add((
                         active.InstanceId,
                         active.ActorId.Value,
+                        active.Execution.Definition.ActionId.Value,
                         checked(active.Execution.StartedAtTick + marker.Tick),
                         marker));
                 }
@@ -297,7 +300,7 @@ public sealed class ActionExecutionRuntime
                 var sequence = nextEventSequence;
                 nextEventSequence = checked(nextEventSequence + 1);
                 return new ActionTimelineEventOccurrence(
-                    sequence, item.InstanceId, item.ActorId, item.Tick, item.Event);
+                    sequence, item.InstanceId, item.ActorId, item.ActionId, item.Tick, item.Event);
             })
             .ToArray();
 
@@ -324,7 +327,7 @@ public sealed class ActionExecutionRuntime
             {
                 var events = group.OrderBy(item => item.Sequence).ToArray();
                 return new ActionTimelineEventBatch(
-                    group.Key, events[0].ActorId, Array.AsReadOnly(events));
+                    group.Key, events[0].ActorId, events[0].ActionId, Array.AsReadOnly(events));
             })
             .OrderBy(batch => batch.Events[0].Sequence)
             .ToArray();
@@ -389,7 +392,7 @@ public sealed class ActionExecutionRuntime
         foreach (var marker in markers)
         {
             occurrences.Add(new ActionTimelineEventOccurrence(
-                sequence, instanceId, actorId.Value, tick, marker));
+                sequence, instanceId, actorId.Value, execution.Definition.ActionId.Value, tick, marker));
             sequence = checked(sequence + 1);
         }
         return occurrences;
@@ -467,7 +470,7 @@ public sealed class ActionExecutionRuntime
         {
             if (pending is null || pending.Sequence <= 0 || pending.Sequence >= state.NextEventSequence ||
                 pending.InstanceId <= 0 || pending.InstanceId >= state.NextInstanceId ||
-                pending.ActorId == Guid.Empty || pending.Tick < 0 ||
+                pending.ActorId == Guid.Empty || string.IsNullOrWhiteSpace(pending.ActionId) || pending.Tick < 0 ||
                 pending.Tick > state.CurrentTick || pending.Event is null ||
                 string.IsNullOrWhiteSpace(pending.Event.EventId) || pending.Event.Tick < 0 ||
                 runtime._reservedInstanceIds.Contains(pending.InstanceId) ||
