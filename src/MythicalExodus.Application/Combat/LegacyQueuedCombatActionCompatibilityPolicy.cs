@@ -68,21 +68,29 @@ public sealed class LegacyQueuedCombatActionCompatibilityPolicy
     public void ProcessAtCurrentInstant(CombatEncounterActionScheduler scheduler)
     {
         ArgumentNullException.ThrowIfNull(scheduler);
+        var changed = false;
 
-        foreach (var combatantId in _pending.Keys.OrderBy(id => id.Value).ToArray())
+        using (scheduler.SuppressStateChangedNotifications())
         {
-            var queue = _pending[combatantId];
-            while (queue.Count > 0)
+            foreach (var combatantId in _pending.Keys.OrderBy(id => id.Value).ToArray())
             {
-                var receipt = scheduler.TryStartRetainedAction(queue.Peek());
-                if (receipt.Status == CombatActionScheduleStatus.Deferred)
-                    break;
+                var queue = _pending[combatantId];
+                while (queue.Count > 0)
+                {
+                    var receipt = scheduler.TryStartRetainedAction(queue.Peek());
+                    if (receipt.Status == CombatActionScheduleStatus.Deferred)
+                        break;
 
-                queue.Dequeue();
+                    queue.Dequeue();
+                    changed = true;
+                }
+
+                if (queue.Count == 0)
+                    _pending.Remove(combatantId);
             }
-
-            if (queue.Count == 0)
-                _pending.Remove(combatantId);
         }
+
+        if (changed)
+            scheduler.NotifyStateChanged();
     }
 }
