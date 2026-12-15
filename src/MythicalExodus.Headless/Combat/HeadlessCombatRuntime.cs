@@ -384,7 +384,8 @@ public sealed class HeadlessCombatRuntime
             _weaponMotionAssets.Values.OrderBy(asset => asset.AssetId, StringComparer.Ordinal).ToArray(),
             _pendingTickJournal,
             SchemaVersion: 2,
-            LegacyQueuedActions: _legacyQueuedActions.CaptureState());
+            LegacyQueuedActions: _legacyQueuedActions.CaptureState(),
+            PlayerActionAdmission: _playerActionAdmission.CaptureState());
         _runtimeCheckpointStore.SaveRuntimeCheckpoint(JsonSerializer.Serialize(checkpoint), completedInstant);
     }
 
@@ -898,6 +899,7 @@ public sealed class HeadlessCombatRuntime
             _spatialSimulation.AdvanceOneTick(tick, _actionScheduler.GetAllActiveActions());
             _actionScheduler.AdvanceTo(tick);
             _legacyQueuedActions.ProcessAtCurrentInstant(_actionScheduler);
+            _playerActionAdmission.ProcessAtCurrentInstant();
         }
 
         var activeActionIds = _actionScheduler.GetAllActiveActions()
