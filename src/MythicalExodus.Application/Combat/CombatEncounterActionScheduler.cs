@@ -33,7 +33,6 @@ public enum CombatActionScheduleStatus
     Started = 0,
     StartedConcurrently = 1,
     Replaced = 2,
-    Queued = 3,
     Rejected = 4,
     Deferred = 5
 }
@@ -332,9 +331,6 @@ public sealed class CombatEncounterActionScheduler
         }
 
         var result = TryStart(combatantId, role, pending);
-        if (result.Status == CombatActionScheduleStatus.Queued)
-            result = result with { Status = CombatActionScheduleStatus.Deferred };
-
         RaiseStateChanged();
         return result;
     }
@@ -488,9 +484,7 @@ public sealed class CombatEncounterActionScheduler
 
         var receipt = TryStart(combatantId, combatant.Role, pending);
         RaiseStateChanged();
-        return receipt.Status == CombatActionScheduleStatus.Queued
-            ? receipt with { Status = CombatActionScheduleStatus.Deferred }
-            : receipt;
+        return receipt;
     }
 
     private void AdvanceActiveActionsToCurrentTick()
