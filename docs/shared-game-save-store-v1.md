@@ -6,6 +6,8 @@ El documento versionado compartido conserva los dominios que deben participar en
 
 El documento contiene estado de combate temporal, personajes, wallets de Almas, estados de energía, IDs de impactos comprometidos y outbox. No es todavía un guardado integral del mundo.
 
+**Advertencia de alcance:** este documento describe el agregado durable actual de la implementación. No demuestra que exista una separación entre el último guardado seguro del jugador y el estado operativo de combate. Esa separación es obligatoria para cumplir SAVE-01 y sigue pendiente.
+
 ## 1. Puertos y propiedad
 
 El runtime comparte el mismo agregado durable a través de puertos distintos:
@@ -60,6 +62,23 @@ No incluye todavía equipo, inventario, habilidades, heridas, efectos, compañer
 
 La primera versión no implementa listado, borrado, duplicación de slots, cloud sync, sincronización entre dispositivos ni resolución automática de conflictos. El compare-and-swap detecta escritores obsoletos; no hace merge.
 
-## 6. Validación
+## 6. SAVE-01 — separación pendiente del guardado seguro
 
-Las pruebas de persistencia cubren reconstrucción de runtime, slots, transacciones, control de revisión y migración desde JSON legado. Esto no demuestra guardado integral del mundo ni sincronización distribuida.
+SAVE-01 establece que no se puede guardar un estado recuperable por el jugador durante un combate. El guardado solo se habilita cuando el combate ha terminado y el jugador se encuentra en un estado seguro. Si el juego se interrumpe durante un combate, el siguiente inicio debe recuperar el último guardado seguro.
+
+La implementación descrita en este documento todavía mezcla en el mismo documento durable el estado de combate y el estado de partida. Además, HeadlessCombatRuntime restaura su checkpoint operativo al arrancar. Por tanto, el agregado actual no puede tratarse todavía como el contrato final de guardado seguro del jugador.
+
+La solución debe separar:
+- **Guardado seguro del jugador:** snapshot recuperable que solo se actualiza después de terminar el combate y alcanzar un estado seguro.
+- **Persistencia operativa de combate:** estado interno requerido por consistencia, transacciones, idempotencia y recuperación técnica. No debe ofrecer una opción de continuar la partida desde mitad del combate.
+- **Checkpoint diagnóstico/de simulación:** snapshot interno opcional para pruebas o diagnóstico, sin autoridad para reemplazar el último guardado seguro.
+
+No basta con bloquear el método que escribe el checkpoint: también se deben separar o coordinar los cambios de estado temporal, reloj, outbox de impactos y progreso persistido para que una interrupción no convierta un estado de combate en el último guardado recuperable.
+
+La implementación debe incorporar un guard de guardado en la capa de aplicación/persistencia, un snapshot seguro independiente, una ruta de restauración que cargue exclusivamente ese snapshot al iniciar una partida y pruebas que cubran intentos de guardado durante combate, guardado en estado seguro e interrupción/reinicio durante combate.
+
+**Estado:** decisión de diseño registrada; implementación SAVE-01 pendiente. No declarar el sistema de guardado terminado hasta que la separación y las pruebas anteriores estén implementadas.
+
+## 7. Validación
+
+Las pruebas de persistencia cubren reconstrucción de runtime, slots, transacciones, control de revisión y migración desde JSON legado. Esto no demuestra guardado integral del mundo, sincronización distribuida ni cumplimiento de SAVE-01.
