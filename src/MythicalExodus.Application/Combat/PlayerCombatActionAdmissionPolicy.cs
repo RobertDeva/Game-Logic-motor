@@ -112,6 +112,10 @@ public sealed class PlayerCombatActionAdmissionPolicy
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(timeline);
+        if (request.ActionId != timeline.ActionId)
+            throw new ArgumentException("The command action identifier must match its authored timeline.", nameof(timeline));
+        if (!Enum.IsDefined(kind))
+            throw new ArgumentOutOfRangeException(nameof(kind));
         var actor = GetPlayerActor(request.ActorId);
         CombatActionScheduleReceipt receipt;
 
