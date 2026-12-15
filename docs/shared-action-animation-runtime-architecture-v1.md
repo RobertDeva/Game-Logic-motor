@@ -93,7 +93,7 @@ La adaptación debe preservar las reglas ya aprobadas y la semántica de los che
 
 ## 7. Persistencia
 
-El runtime compartido captura su reloj, secuencia de IDs, ejecuciones activas, reservas de IDs pertenecientes a políticas externas y outbox de marcadores temporales pendientes. El host valida que las reservas persistidas coincidan exactamente con las intenciones pendientes de cada política.
+El host posee una única instancia de `ActionExecutionRuntime` e inyecta esa misma instancia en el adaptador de combate; los futuros adaptadores temporales se conectarán a esa instancia, no crearán relojes propios. El runtime captura su reloj, secuencia de IDs, ejecuciones activas, reservas de IDs pertenecientes a políticas externas y outbox de marcadores temporales pendientes. El host valida que las reservas persistidas coincidan exactamente con las intenciones pendientes de cada política.
 
 Cada política conserva su propio estado pendiente en su snapshot. El host/compositor reúne runtime y políticas en un checkpoint atómico. Los eventos solo se reconocen después de que el consumidor haya confirmado todos los efectos correspondientes a su lote.
 
@@ -139,11 +139,12 @@ Cada fase debe dejar la rama compilable y preservar el comportamiento existente.
 
 La atomicidad no significa que el runtime pueda revertir arbitrariamente efectos externos. Significa que cada transición lógica se prepara por completo antes de publicarse y que los resultados temporales no se pierden si el consumidor falla.
 
-- **Inicio:** valida actor, definición, ID y marcadores de tick inicial antes de publicar la ejecución. El ID consumido no puede reutilizarse después de completar o cancelar la acción.
-- **Avance:** calcula en memoria candidata todas las ejecuciones y todos los marcadores del intervalo. Solo después de terminar correctamente esos cálculos publica el nuevo reloj, las ejecuciones supervivientes y el outbox. Un fallo previo al punto de commit deja intacto el estado anterior.
+- **Inicio:** valida actor, definición, ID y marcadores de tick inicial antes de publicar la ejecución. La ejecución, los marcadores iniciales, la secuencia y el consumo de la reserva se preparan en colecciones candidatas y se publican juntos. El ID consumido no puede reutilizarse después de completar o cancelar la acción.
+- **Avance:** calcula en memoria candidata todas las ejecuciones y todos los marcadores del intervalo, incluyendo las nuevas colecciones de estado. Solo después de terminar correctamente esos cálculos intercambia las referencias del estado, publicando conjuntamente el nuevo reloj, las ejecuciones supervivientes y el outbox. Un fallo previo al punto de commit deja intacto el estado anterior.
 - **Eventos:** cada marcador tiene una secuencia monotónica. Los marcadores del inicio y los cruzados por avances se guardan como pendientes y se incluyen en el snapshot. Un reintento puede volver a entregarlos; por eso el contrato es al menos una vez y exige deduplicación por secuencia.
 - **Reconocimiento:** se validan todas las secuencias antes de retirar ninguna. Los eventos pendientes de una misma acción se reconocen como grupo, no parcialmente. `GetPendingEventBatches` entrega directamente esos grupos al consumidor.
 - **Consumidores:** reciben grupos mediante `GetPendingEventBatches` y deben procesar los efectos de cada grupo mediante reducers puros sobre estado inmutable o una transacción durable verificable. Solo después de confirmar esa transacción deben reconocer los eventos mediante `AcknowledgeEvents`. El runtime no promete rollback de mutaciones externas ni exactamente-una-vez en sistemas ajenos.
+- **Reservas:** cuando una política sustituye, descarta o rechaza una intención pendiente, libera su ID reservado. El checkpoint schema 4 valida que no existan reservas huérfanas ni intenciones pendientes sin reserva.
 - **Acciones independientes:** el fallo al preparar una acción no debe publicar parcialmente esa acción. La política de consumidor decide si el fallo aborta también otras acciones concurrentes; el runtime no inventa esa política.
 
 El outbox se incorpora al checkpoint schema 4. El snapshot de esquemas anteriores puede migrarse, pero no puede reconstruir marcadores pendientes que nunca fueron persistidos.
