@@ -68,9 +68,26 @@ public sealed class ActionExecutionCoordinatorTests
         Assert.Empty(runtime.GetActive(actor));
 
         policy.Decision = ActionAdmissionDecision.Admit();
-        var admitted = coordinator.Submit(request);
+        var admitted = coordinator.Submit(request, policy);
         Assert.Equal(ActionAdmissionDisposition.Admit, admitted.Disposition);
         Assert.Single(runtime.GetActive(actor));
+    }
+
+    [Fact]
+    public void Subsystem_admitted_action_consumes_its_reserved_identity_through_coordinator()
+    {
+        var runtime = new ActionExecutionRuntime();
+        var actor = EntityId.New();
+        var reservedId = runtime.ReserveInstanceId();
+        var coordinator = new ActionExecutionCoordinator(runtime);
+
+        coordinator.StartAdmitted(
+            new ActionExecutionRequest(actor, Timeline("generic.test.reserved-start")),
+            reservedId);
+
+        var active = Assert.Single(runtime.GetActive(actor));
+        Assert.Equal(reservedId, active.InstanceId);
+        Assert.Empty(runtime.CaptureState().ReservedInstanceIds!);
     }
 
     [Fact]
