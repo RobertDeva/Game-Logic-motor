@@ -173,7 +173,7 @@ public sealed class HeadlessCombatRuntimeTests
             using var document = JsonDocument.Parse(saved!);
             var root = document.RootElement;
             Assert.Equal(2, root.GetProperty("SchemaVersion").GetInt32());
-            Assert.Empty(root.GetProperty("Scheduler").GetProperty("PendingActions").EnumerateArray());
+            Assert.False(root.GetProperty("Scheduler").TryGetProperty("PendingActions", out _));
             Assert.Empty(root.GetProperty("LegacyQueuedActions").GetProperty("PendingActions").EnumerateArray());
 
             var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
