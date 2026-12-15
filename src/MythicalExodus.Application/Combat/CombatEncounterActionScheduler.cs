@@ -302,18 +302,15 @@ public sealed class CombatEncounterActionScheduler
 
     private static ActionTimelineDefinition ToSharedDefinition(CombatActionTimelineDefinition definition)
     {
-        var events = definition.ActiveWindows.SelectMany((window, index) => new[]
-        {
-            new ActionTimelineEvent($"combat.contact-window.{index}.open", window.OpensAtTick),
-            new ActionTimelineEvent($"combat.contact-window.{index}.close", window.ClosesAtTick)
-        });
+        // Contact windows remain combat metadata and are evaluated by the combat
+        // projection. They are not generic events: no timeline event is queued unless
+        // a real consumer has authored a corresponding synchronization marker.
         return new ActionTimelineDefinition(
             definition.ActionId,
             definition.DurationTicks,
             definition.RecoveryTicks,
             definition.ActivePhaseStartsAtTick,
-            events,
-            definition.CancellationWindows.Select(window =>
+            cancellationWindows: definition.CancellationWindows.Select(window =>
                 new ActionTickWindow(window.OpensAtTick, window.ClosesAtTick)));
     }
 
