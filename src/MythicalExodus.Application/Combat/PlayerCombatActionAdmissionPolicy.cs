@@ -76,7 +76,7 @@ public sealed class PlayerCombatActionAdmissionPolicy
         }
 
         foreach (var reservedId in restoredReservations.Order())
-            scheduler.RestoreReservedActionInstanceId(reservedId);
+            scheduler.EnsureReservedActionInstanceId(reservedId);
 
         return policy;
     }
