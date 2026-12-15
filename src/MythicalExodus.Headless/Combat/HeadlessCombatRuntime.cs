@@ -108,8 +108,14 @@ public sealed class HeadlessCombatRuntime
 
             if (checkpoint.Scheduler.Combatants is null || checkpoint.Scheduler.ActiveActions is null)
                 throw new InvalidDataException("The persisted scheduler snapshot is missing its combatant or active-action collections.");
-            if (checkpoint.PlayerActionAdmission is { Combatants: null })
-                throw new InvalidDataException("The persisted player admission-policy snapshot is missing its combatant collection.");
+            if (checkpoint.Scheduler.Combatants.Any(combatant => combatant is null) ||
+                checkpoint.Scheduler.ActiveActions.Any(action => action is null))
+                throw new InvalidDataException("The persisted scheduler snapshot contains a null combatant or active action.");
+            if (checkpoint.LegacyQueuedActions is { PendingActions: null })
+                throw new InvalidDataException("The legacy admission-policy snapshot is missing its pending-action collection.");
+            if (checkpoint.PlayerActionAdmission is { Combatants: null } ||
+                checkpoint.PlayerActionAdmission?.Combatants.Any(actor => actor is null) == true)
+                throw new InvalidDataException("The persisted player admission-policy snapshot contains a missing or null combatant collection.");
 
             var legacyPendingActions = checkpointSchemaVersion == 1
                 ? checkpoint.Scheduler.PendingActions ?? Array.Empty<CombatSchedulerActionState>()
