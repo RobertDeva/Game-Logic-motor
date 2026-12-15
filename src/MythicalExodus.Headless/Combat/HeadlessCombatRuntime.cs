@@ -31,6 +31,7 @@ public sealed class HeadlessCombatRuntime
     private readonly decimal _ticksPerSecond;
     private readonly CombatEncounterActionScheduler _actionScheduler;
     private readonly LegacyQueuedCombatActionCompatibilityPolicy _legacyQueuedActions;
+    private readonly PlayerCombatActionAdmissionPolicy _playerActionAdmission;
     private readonly ICombatRuntimeCheckpointStore _runtimeCheckpointStore;
     private int _checkpointSuppressionDepth;
     private readonly CombatActionInputRouter _actionInputs;
@@ -92,6 +93,7 @@ public sealed class HeadlessCombatRuntime
         {
             _actionScheduler = new CombatEncounterActionScheduler(_clock.Now.Tick);
             _legacyQueuedActions = new LegacyQueuedCombatActionCompatibilityPolicy();
+            _playerActionAdmission = new PlayerCombatActionAdmissionPolicy(_actionScheduler);
             _spatialSimulation = new CombatSpatialSimulation(_clock.Now.Tick);
             _weaponImpactLedger = new CombatWeaponImpactLedger();
             _contactRearmTracker = new CombatContactRearmTracker();
@@ -112,6 +114,11 @@ public sealed class HeadlessCombatRuntime
 
             var activeActionIds = checkpoint.Scheduler.ActiveActions.Select(action => action.ActionInstanceId).ToHashSet();
             var pendingActionIds = legacyPendingActions.Select(action => action.ActionInstanceId).ToArray();
+            var playerPendingIds = checkpoint.PlayerActionAdmission?.Combatants
+                .SelectMany(actor => new[] { actor.PendingAttack?.ActionInstanceId, actor.PendingCommand?.ActionInstanceId })
+                .Where(id => id.HasValue).Select(id => id!.Value).ToArray() ?? Array.Empty<long>();
+            if (pendingActionIds.Intersect(playerPendingIds).Any())
+                throw new InvalidDataException("Legacy and player admission policies cannot own the same pending action identifier.");
             if (pendingActionIds.Any(id => id <= 0 || id >= checkpoint.Scheduler.NextActionInstanceId || activeActionIds.Contains(id)))
                 throw new InvalidDataException("The legacy pending-action migration contains an invalid, active, or out-of-sequence action identifier.");
             if (legacyPendingActions.Any(action => !checkpoint.Scheduler.Combatants.Any(combatant => combatant.CombatantId == action.CombatantId)))
@@ -143,8 +150,14 @@ public sealed class HeadlessCombatRuntime
                     throw new InvalidDataException("The pending temporal tick does not match its scheduler and clock checkpoints.");
             }
             _actionScheduler = CombatEncounterActionScheduler.RestoreState(schedulerSnapshot);
+            _playerActionAdmission = PlayerCombatActionAdmissionPolicy.Restore(
+                _actionScheduler, checkpoint.PlayerActionAdmission);
             foreach (var inactiveCombatant in checkpoint.Scheduler.Combatants.Where(combatant => combatant.IsInactive))
-                _legacyQueuedActions.DiscardForCombatant(new EntityId(inactiveCombatant.CombatantId));
+            {
+                var inactiveId = new EntityId(inactiveCombatant.CombatantId);
+                _legacyQueuedActions.DiscardForCombatant(inactiveId);
+                _playerActionAdmission.DiscardForCombatant(inactiveId);
+            }
             _spatialSimulation = CombatSpatialSimulation.RestoreState(checkpoint.Spatial);
             _weaponImpactLedger = CombatWeaponImpactLedger.RestoreState(checkpoint.WeaponImpactLedger);
             _contactRearmTracker = CombatContactRearmTracker.RestoreState(checkpoint.ContactRearm);
@@ -162,6 +175,7 @@ public sealed class HeadlessCombatRuntime
                 _spatialSimulation.AdvanceOneTick(tick, _actionScheduler.GetAllActiveActions());
                 _actionScheduler.AdvanceTo(tick);
                 _legacyQueuedActions.ProcessAtCurrentInstant(_actionScheduler);
+                _playerActionAdmission.ProcessAtCurrentInstant();
             }
         }
         _actionScheduler.SetExternalMutationGuard(() =>
@@ -326,7 +340,8 @@ public sealed class HeadlessCombatRuntime
         IReadOnlyList<WeaponMotionAssetIdentity>? WeaponMotionAssets = null,
         PendingCombatTickJournal? PendingTickJournal = null,
         int? SchemaVersion = null,
-        LegacyQueuedCombatActionPolicyState? LegacyQueuedActions = null);
+        LegacyQueuedCombatActionPolicyState? LegacyQueuedActions = null,
+        PlayerCombatActionAdmissionPolicyState? PlayerActionAdmission = null);
 
     private void EnsureNoPendingTickRosterMutation()
     {
@@ -349,7 +364,8 @@ public sealed class HeadlessCombatRuntime
             _weaponMotionAssets.Values.OrderBy(asset => asset.AssetId, StringComparer.Ordinal).ToArray(),
             _pendingTickJournal,
             SchemaVersion: 2,
-            LegacyQueuedActions: _legacyQueuedActions.CaptureState());
+            LegacyQueuedActions: _legacyQueuedActions.CaptureState(),
+            PlayerActionAdmission: _playerActionAdmission.CaptureState());
         _runtimeCheckpointStore.SaveRuntimeCheckpoint(JsonSerializer.Serialize(checkpoint));
     }
 
@@ -390,6 +406,9 @@ public sealed class HeadlessCombatRuntime
 
     /// <summary>Normalized combat command input routed into the encounter scheduler.</summary>
     public CombatActionInputRouter ActionInputs => _actionInputs;
+
+    /// <summary>COMBAT-010 player admission policy with separately persisted pending intents.</summary>
+    public PlayerCombatActionAdmissionPolicy PlayerActions => _playerActionAdmission;
 
     /// <summary>Authoritative decimal spatial state and root-motion simulation.</summary>
     public CombatSpatialSimulation Spatial => _spatialSimulation;
@@ -510,6 +529,7 @@ public sealed class HeadlessCombatRuntime
         if (!_stateStore.GetActiveCombatants().Any(state => state.EntityId == definition.EntityId))
         {
             _legacyQueuedActions.DiscardForCombatant(definition.EntityId);
+            _playerActionAdmission.DiscardForCombatant(definition.EntityId);
             using (SuppressRuntimeCheckpointPersistence())
                 _actionScheduler.SetCombatantActive(definition.EntityId, isActive: false);
             PersistRuntimeCheckpointIfAllowed();
@@ -577,6 +597,8 @@ public sealed class HeadlessCombatRuntime
         _combatantRegistration.SetActive(entityId, isActive, Now);
         if (!isActive)
             _legacyQueuedActions.DiscardForCombatant(entityId);
+        if (!isActive)
+            _playerActionAdmission.DiscardForCombatant(entityId);
         if (_actionScheduler.IsRegistered(entityId))
             _actionScheduler.SetCombatantActive(entityId, isActive);
     }
