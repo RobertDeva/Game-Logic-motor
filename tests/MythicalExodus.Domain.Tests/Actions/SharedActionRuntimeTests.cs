@@ -236,6 +236,32 @@ public sealed class SharedActionRuntimeTests
     }
 
     [Fact]
+    public void Failed_action_start_does_not_consume_reserved_id_or_publish_start_markers()
+    {
+        var actor = EntityId.New();
+        var definition = new ActionTimelineDefinition(
+            new ActionId("action.start-sequence-overflow"),
+            durationTicks: 5,
+            recoveryTicks: 0,
+            activePhaseStartsAtTick: 1,
+            events: [new ActionTimelineEvent("action.start-marker", 0)]);
+        var initial = new ActionExecutionRuntime();
+        var reservedId = initial.ReserveInstanceId();
+        var snapshot = initial.CaptureState() with { NextEventSequence = long.MaxValue };
+        var runtime = ActionExecutionRuntime.RestoreState(
+            snapshot,
+            id => id == definition.ActionId ? definition : throw new KeyNotFoundException(id.Value));
+
+        Assert.Throws<OverflowException>(() =>
+            runtime.StartWithInstanceId(actor, reservedId, definition));
+
+        Assert.Empty(runtime.GetActive(actor));
+        Assert.Equal(new[] { reservedId }, runtime.CaptureState().ReservedInstanceIds);
+        Assert.Empty(runtime.GetPendingEvents());
+        Assert.Equal(long.MaxValue, runtime.CaptureState().NextEventSequence);
+    }
+
+    [Fact]
     public void Timeline_advance_does_not_publish_partial_state_when_event_sequence_overflows()
     {
         var actor = EntityId.New();
