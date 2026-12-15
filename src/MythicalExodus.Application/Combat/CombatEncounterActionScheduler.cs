@@ -232,6 +232,12 @@ public sealed class CombatEncounterActionScheduler
                 !usedIds.Add(item.ActionInstanceId))
                 throw new InvalidDataException("The persisted action scheduler contains an invalid active action.");
             var definition = RestoreDefinition(item);
+            if (sharedRuntimeState is null)
+            {
+                runtime.RestoreExecution(
+                    id, item.ActionInstanceId, ToSharedDefinition(definition),
+                    item.StartedAtTick.Value, item.CurrentTick.Value);
+            }
             var genericExecution = runtime.GetActive(id).SingleOrDefault(active => active.InstanceId == item.ActionInstanceId);
             if (genericExecution is null ||
                 genericExecution.Execution.Definition.ActionId.Value != item.ActionId ||
