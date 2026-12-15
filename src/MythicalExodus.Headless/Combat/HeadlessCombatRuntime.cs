@@ -415,9 +415,6 @@ public sealed class HeadlessCombatRuntime
 
     public SimulationInstant Now => _clock.Now;
 
-    /// <summary>Generic action runtime shared by temporal adapters hosted in this composition root.</summary>
-    public MythicalExodus.Application.Actions.ActionExecutionRuntime ActionRuntime => _actionScheduler.SharedRuntime;
-
     /// <summary>Combat adapter sharing the host's deterministic logical clock and generic action runtime.</summary>
     public CombatEncounterActionScheduler Actions => _actionScheduler;
 
