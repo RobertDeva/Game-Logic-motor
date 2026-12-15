@@ -97,6 +97,25 @@ public sealed class CombatActionConcurrencyOrderTests
         Assert.Empty(attackFirst.GetActiveActions(secondPlayer));
     }
 
+    [Fact]
+    public void Hook_traversal_does_not_start_during_an_attack_that_started_first()
+    {
+        var scheduler = CreateScheduler(out var player);
+        scheduler.TryScheduleImmediately(
+            player,
+            CombatScheduledActionKind.Offensive,
+            Contact("hook-compatible-attack"),
+            new CombatActionConcurrencyProfile(IsHookCompatible: true));
+
+        var hook = scheduler.TryScheduleImmediately(
+            player,
+            CombatScheduledActionKind.HookTraversal,
+            NonContact("hook-traversal"));
+
+        Assert.Equal(CombatActionScheduleStatus.Deferred, hook.Status);
+        Assert.Single(scheduler.GetActiveActions(player));
+    }
+
     private static CombatEncounterActionScheduler CreateScheduler(out EntityId player)
     {
         var scheduler = new CombatEncounterActionScheduler();
