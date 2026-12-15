@@ -81,6 +81,7 @@ public sealed class CombatEncounterActionScheduler
 {
     private readonly Dictionary<EntityId, CombatantActionState> _combatants = [];
     private readonly ActionExecutionRuntime _runtime;
+    private readonly ActionExecutionCoordinator _executionCoordinator;
     private int _stateChangedSuppressionDepth;
 
     public CombatEncounterActionScheduler(long initialTick = 0)
@@ -92,6 +93,7 @@ public sealed class CombatEncounterActionScheduler
     public CombatEncounterActionScheduler(ActionExecutionRuntime runtime)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
+        _executionCoordinator = new ActionExecutionCoordinator(_runtime);
     }
 
     public event Action? StateChanged;
@@ -687,8 +689,9 @@ public sealed class CombatEncounterActionScheduler
 
     private void StartAction(EntityId combatantId, List<ScheduledAction> active, PendingAction pending)
     {
-        _runtime.StartWithInstanceId(
-            combatantId, pending.ActionInstanceId, ToSharedDefinition(pending.Definition));
+        _executionCoordinator.StartAdmitted(
+            new ActionExecutionRequest(combatantId, ToSharedDefinition(pending.Definition)),
+            pending.ActionInstanceId);
         active.Add(new ScheduledAction(
             pending.ActionInstanceId,
             pending.Kind,
