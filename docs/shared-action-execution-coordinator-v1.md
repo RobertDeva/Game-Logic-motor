@@ -22,7 +22,9 @@ Introduce the missing application boundary between subsystem requests and the sh
 - `Defer`: the coordinator does not start or retain it; the policy is responsible for retaining or discarding the intent.
 - `Reject`: the coordinator does not start or retain it.
 
-The coordinator never creates a FIFO, retries deferred requests, chooses priorities, cancels existing actions, or interprets action kinds.
+The coordinator never creates a FIFO, retries deferred requests, chooses priorities, cancels existing actions, or interprets action kinds. Policies are supplied per submission, so the coordinator does not own or cache subsystem policy state.
+
+For subsystem adapters that already performed an atomic admission decision and reserved an action identity, `StartAdmitted` routes that approved start through the same coordinator while consuming the reserved identity. This keeps admission ownership in the subsystem and execution ownership in the shared runtime.
 
 ## Atomicity
 
@@ -32,7 +34,7 @@ An admission policy should make `Evaluate` a decision-only operation. If it need
 
 ## Combat integration boundary
 
-Combat remains the first concrete subsystem and keeps COMBAT-010, combat action kinds, compatibility rules, cancellation rules and player input semantics in its existing combat application types. This initial contract is deliberately additive: the current combat path is not silently rerouted through a generic policy abstraction until a dedicated adapter can preserve its current semantics and checkpoint atomicity.
+Combat remains the first concrete subsystem and keeps COMBAT-010, combat action kinds, compatibility rules, cancellation rules and player input semantics in its existing combat application types. The combat scheduler now routes the final admitted start through `ActionExecutionCoordinator.StartAdmitted`; it still performs the combat-specific admission checks and updates its combat metadata under the existing notification/checkpoint boundary. Thus combat uses the shared execution boundary without moving COMBAT-010 into generic code.
 
 ## Non-goals
 
