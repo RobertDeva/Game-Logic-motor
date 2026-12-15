@@ -1,6 +1,6 @@
 # Neutralización de la admisión del scheduler — plan de refactorización v1
 
-**Estado:** auditoría inicial completada; implementación pendiente.
+**Estado:** auditoría completada; primera etapa de aislamiento por combatiente y admisión inmediata del router implementada parcialmente. La retirada total de FIFO y la migración de persistencia siguen pendientes.
 **Base:** `feature/combat-player-input-admission-v1` en `030217e1ed38abfd9f3bc6df04f82babc0fe33b0`.
 **Alcance:** retirar del scheduler la política implícita de espera FIFO y dejar la selección/admisión de comandos en políticas explícitas.
 
@@ -32,6 +32,15 @@ En la rama auditada:
 9. `docs/combat-free-action-command-policy-v1.md` establece que solo ataques fuertes/débiles tienen una plaza pendiente y que las demás acciones no deben acumularse en FIFO.
 
 La implementación actual, por tanto, contradice la separación de responsabilidades ya descrita en la documentación funcional.
+
+## 2.1 Cambios implementados en esta rama
+
+1. El estado mutable de cada combatiente quedó encapsulado en `CombatantActionState`, que agrupa rol, actividad, ejecuciones activas y solicitudes heredadas en transición. El scheduler mantiene un único reloj compartido; no se crea un scheduler por actor.
+2. `CombatActionInputRouter.Submit()` utiliza admisión inmediata. Una solicitud diferida del jugador no se almacena en la FIFO del scheduler.
+3. Se añadió una prueba que comprueba que el router del jugador devuelve `Deferred` sin retener el comando cuando existe una acción comprometida.
+4. Las pruebas previas ya cubren dos combatientes avanzando ejecuciones independientes sobre el mismo reloj de encuentro.
+
+**Límite actual:** `Schedule()` y el procesamiento FIFO heredado todavía existen para consumidores antiguos. `CombatEncounterActionSchedulerState` conserva `PendingActions`; no se ha eliminado ni migrado ese formato. Por tanto, esta rama todavía no cumple el criterio final de scheduler neutral.
 
 ## 3. API objetivo del scheduler
 
