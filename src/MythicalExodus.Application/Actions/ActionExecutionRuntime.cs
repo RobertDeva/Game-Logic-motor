@@ -33,6 +33,12 @@ public sealed record ActionTimelineEventOccurrence(
     long Tick,
     ActionTimelineEvent Event);
 
+/// <summary>All currently pending timeline markers for one action instance.</summary>
+public sealed record ActionTimelineEventBatch(
+    long InstanceId,
+    Guid ActorId,
+    IReadOnlyList<ActionTimelineEventOccurrence> Events);
+
 /// <summary>
 /// Shared deterministic runtime for admitted action executions. It owns the
 /// logical clock and active instances only. It does not admit, queue, prioritize,
@@ -256,6 +262,19 @@ public sealed class ActionExecutionRuntime
     /// <summary>Returns all unacknowledged timeline events in deterministic sequence order.</summary>
     public IReadOnlyList<ActionTimelineEventOccurrence> GetPendingEvents() =>
         _pendingEvents.OrderBy(item => item.Sequence).ToArray();
+
+    /// <summary>Groups the durable outbox by action so consumers can process each action atomically.</summary>
+    public IReadOnlyList<ActionTimelineEventBatch> GetPendingEventBatches() =>
+        _pendingEvents
+            .GroupBy(item => item.InstanceId)
+            .Select(group =>
+            {
+                var events = group.OrderBy(item => item.Sequence).ToArray();
+                return new ActionTimelineEventBatch(
+                    group.Key, events[0].ActorId, Array.AsReadOnly(events));
+            })
+            .OrderBy(batch => batch.Events[0].Sequence)
+            .ToArray();
 
     /// <summary>
     /// Acknowledges a complete consumer transaction. All sequence IDs are validated
