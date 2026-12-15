@@ -47,6 +47,12 @@ There are no project-reference cycles in the current graph. All projects target 
 
 These immutable data types now live in `MythicalExodus.Domain.Combat`. The operation that transforms a local pose using `CombatantSpatialState` remains an Application extension, because the authoritative spatial snapshot is an application runtime concern. The JSON catalog now maps authored data directly to Domain models, and Application request types consume those models. This removes the unnecessary Infrastructure-to-Application model dependency without moving runtime orchestration into Domain.
 
+### Corrected Application submodule dependency
+
+`ICombatTemporalStateStore` previously imported `Application.Calculations` only to inherit `ICombatantCombatStateSink`, while the calculation consumers imported the temporal store from `Application.Combat`. That created an avoidable two-way conceptual dependency between the Combat and Calculations areas.
+
+`ICombatantCombatStateSink` now belongs to `Application.Combat`, alongside the temporal state owner contract. The Calculations consumers depend on that port, while the Combat temporal store no longer imports the Calculations namespace. The calculation coordinator remains a consumer-dispatch mechanism and does not become the owner of combat persistence contracts.
+
 ### Intentional Application ports used by Infrastructure
 
 Infrastructure still references Application for:
