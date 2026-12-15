@@ -53,6 +53,8 @@ El contenido de animación puede declarar eventos en ticks o tiempos normalizado
 
 Un evento temporal no aplica por sí mismo daño, movimiento, consumo de recursos ni mutaciones del mundo. El subsistema propietario valida y ejecuta el efecto correspondiente.
 
+El runtime devuelve todos los marcadores cruzados al avanzar, incluso si el consumidor avanza varios ticks de una vez. Los marcadores del tick inicial pueden consultarse inmediatamente después de iniciar la acción. Así, un adaptador de presentación puede sincronizar cues de animación sin que el runtime reproduzca ni interprete recursos gráficos.
+
 No se duplicará el sistema de movimiento de armas existente. Primero se identificarán sus modelos de movimiento/pose y se conectarán mediante un adaptador compatible.
 
 ## 5. Políticas externas de admisión y concurrencia
@@ -110,11 +112,11 @@ Los esquemas de runtime checkpoint y de guardado de partida continúan siendo ve
 ## 9. Secuencia de migración
 
 1. **Inventario y contratos:** localizar todas las dependencias actuales del scheduler, timelines, acciones, poses y datos de animación. Identificar qué es realmente transversal y qué es combate.
-2. **Núcleo temporal genérico:** introducir reloj, timeline, ejecución, ciclo de vida, IDs y snapshot sin conceptos de combate.
-3. **Runtime compartido:** trasladar la coordinación de ejecuciones activas y recursos/canales neutrales. No incluir admisión ni FIFO.
-4. **Adaptador de combate:** migrar el scheduler actual a un adaptador de combate sobre el runtime compartido; conservar COMBAT-010 y las reglas de concurrencia aprobadas.
-5. **Animación:** conectar los datos de movimiento/pose actuales a eventos/timelines lógicos compartidos, sin acoplar el núcleo a renderizado.
-6. **Persistencia y migración:** adaptar snapshots y checkpoints manteniendo compatibilidad con versiones anteriores.
+2. **Núcleo temporal genérico:** introducir reloj, timeline, ejecución, ciclo de vida, IDs y snapshot sin conceptos de combate. **Base implementada.**
+3. **Runtime compartido:** trasladar la coordinación de ejecuciones activas y recursos/canales neutrales. No incluir admisión ni FIFO. **Reloj, IDs, ejecuciones activas, cancelación, snapshots y emisión de marcadores temporales implementados.**
+4. **Adaptador de combate:** migrar el scheduler actual a un adaptador de combate sobre el runtime compartido; conservar COMBAT-010 y las reglas de concurrencia aprobadas. **El runtime compartido ya es la fuente de verdad de las ejecuciones activas; el adaptador conserva únicamente los metadatos y reglas de combate.**
+5. **Animación:** conectar los datos de movimiento/pose actuales a eventos/timelines lógicos compartidos, sin acoplar el núcleo a renderizado. **Pendiente la adaptación de los tracks de pose existentes y el contrato concreto del adaptador de presentación.**
+6. **Persistencia y migración:** adaptar snapshots y checkpoints manteniendo compatibilidad con versiones anteriores. **La captura/restauración del scheduler reconstruye las ejecuciones genéricas; pendiente incorporar el snapshot genérico como sección explícita del checkpoint de runtime y probar migración integral.**
 7. **Validación:** pruebas de contrato del runtime genérico, pruebas de adaptación de combate, restauración y migración; compilación Release y suite completa. No declarar finalizado hasta que CI valide el HEAD final.
 
 Cada fase debe dejar la rama compilable y preservar el comportamiento existente. No se fusionará el PR sin autorización explícita.
