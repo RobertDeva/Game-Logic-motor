@@ -197,7 +197,7 @@ public sealed class CombatEncounterActionScheduler
         return scheduler;
     }
 
-    private static CombatSchedulerActionState CaptureAction(
+    internal static CombatSchedulerActionState CaptureAction(
         long actionId, EntityId combatantId, CombatScheduledActionKind kind,
         CombatActionTimelineDefinition definition, CombatActionConcurrencyProfile concurrency,
         long? startedAt, long? currentTick)
