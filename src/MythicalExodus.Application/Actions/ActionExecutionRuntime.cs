@@ -43,11 +43,30 @@ public sealed class ActionExecutionRuntime
     public event Action? StateChanged;
     public long CurrentTick => _currentTick;
 
+    /// <summary>Reserves an execution identity for an external admission policy.</summary>
+    public long ReserveInstanceId()
+    {
+        var id = _nextInstanceId++;
+        StateChanged?.Invoke();
+        return id;
+    }
+
     public long Start(EntityId actorId, ActionTimelineDefinition definition)
     {
-        if (actorId.Value == Guid.Empty)
-            throw new ArgumentException("A valid actor identifier is required.", nameof(actorId));
+        var instanceId = ReserveInstanceId();
+        StartWithInstanceId(actorId, instanceId, definition);
+        return instanceId;
+    }
+
+    /// <summary>Starts an explicitly admitted execution with an identity reserved by this runtime.</summary>
+    public void StartWithInstanceId(EntityId actorId, long instanceId, ActionTimelineDefinition definition)
+    {
+        ValidateActor(actorId);
         ArgumentNullException.ThrowIfNull(definition);
+        if (instanceId <= 0 || instanceId >= _nextInstanceId)
+            throw new ArgumentOutOfRangeException(nameof(instanceId), "The execution ID must already be reserved.");
+        if (_active.Values.SelectMany(items => items).Any(item => item.InstanceId == instanceId))
+            throw new InvalidOperationException("The execution ID is already active.");
 
         if (!_active.TryGetValue(actorId, out var executions))
         {
@@ -55,11 +74,43 @@ public sealed class ActionExecutionRuntime
             _active.Add(actorId, executions);
         }
 
-        var instanceId = _nextInstanceId++;
         executions.Add(new ActiveActionExecution(
             instanceId, actorId, ActionExecution.Start(definition, _currentTick)));
         StateChanged?.Invoke();
-        return instanceId;
+    }
+
+    /// <summary>Restores an active execution from a domain adapter using the shared clock and identity.</summary>
+    public void RestoreExecution(
+        EntityId actorId,
+        long instanceId,
+        ActionTimelineDefinition definition,
+        long startedAtTick,
+        long currentTick)
+    {
+        ValidateActor(actorId);
+        ArgumentNullException.ThrowIfNull(definition);
+        if (instanceId <= 0 || startedAtTick < 0 || currentTick < startedAtTick ||
+            currentTick > _currentTick || instanceId >= _nextInstanceId)
+            throw new InvalidDataException("The restored action execution identity or ticks are invalid.");
+        if (_active.Values.SelectMany(items => items).Any(item => item.InstanceId == instanceId))
+            throw new InvalidDataException("The restored action execution ID is duplicated.");
+
+        var execution = ActionExecution.Start(definition, startedAtTick).AdvanceTo(currentTick);
+        if (execution.Phase is ActionExecutionPhase.Completed or ActionExecutionPhase.Cancelled)
+            throw new InvalidDataException("A completed action cannot be restored as active.");
+
+        if (!_active.TryGetValue(actorId, out var executions))
+        {
+            executions = [];
+            _active.Add(actorId, executions);
+        }
+        executions.Add(new ActiveActionExecution(instanceId, actorId, execution));
+    }
+
+    private static void ValidateActor(EntityId actorId)
+    {
+        if (actorId.Value == Guid.Empty)
+            throw new ArgumentException("A valid actor identifier is required.", nameof(actorId));
     }
 
     public IReadOnlyList<ActiveActionExecution> GetActive(EntityId actorId) =>
