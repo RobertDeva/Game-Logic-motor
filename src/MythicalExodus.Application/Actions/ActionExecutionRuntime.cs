@@ -17,7 +17,8 @@ public sealed record ActionExecutionRuntimeState(
     long NextInstanceId,
     IReadOnlyList<ActionExecutionRuntimeEntry> ActiveExecutions,
     IReadOnlyList<ActionTimelineEventOccurrence>? PendingEvents = null,
-    long NextEventSequence = 1);
+    long NextEventSequence = 1,
+    IReadOnlyList<long>? ReservedInstanceIds = null);
 
 /// <summary>Runtime view of an action owned by an actor.</summary>
 public sealed record ActiveActionExecution(
@@ -372,7 +373,8 @@ public sealed class ActionExecutionRuntime
                     item.Execution.CurrentTick))
                 .ToArray(),
             GetPendingEvents(),
-            _nextEventSequence);
+            _nextEventSequence,
+            _reservedInstanceIds.Order().ToArray());
 
     public static ActionExecutionRuntime RestoreState(
         ActionExecutionRuntimeState state,
@@ -413,6 +415,14 @@ public sealed class ActionExecutionRuntime
                 runtime._active.Add(actorId, actorExecutions);
             }
             actorExecutions.Add(new ActiveActionExecution(entry.InstanceId, actorId, execution));
+        }
+
+        var reservedIds = state.ReservedInstanceIds ?? Array.Empty<long>();
+        foreach (var reservedId in reservedIds)
+        {
+            if (reservedId <= 0 || reservedId >= state.NextInstanceId ||
+                usedIds.Contains(reservedId) || !runtime._reservedInstanceIds.Add(reservedId))
+                throw new InvalidDataException("The action runtime snapshot contains an invalid, active or duplicated reserved identity.");
         }
 
         var pendingEvents = state.PendingEvents ?? Array.Empty<ActionTimelineEventOccurrence>();
