@@ -392,7 +392,7 @@ public sealed class ActionExecutionRuntime
         foreach (var pending in pendingEvents.OrderBy(item => item.Sequence))
         {
             if (pending is null || pending.Sequence <= 0 || pending.Sequence >= state.NextEventSequence ||
-                pending.InstanceId <= 0 || pending.ActorId == Guid.Empty || pending.Tick < 0 ||
+                pending.InstanceId <= 0 || pending.ActorId.Value == Guid.Empty || pending.Tick < 0 ||
                 pending.Tick > state.CurrentTick || pending.Event is null ||
                 !pendingSequences.Add(pending.Sequence))
                 throw new InvalidDataException("The action runtime snapshot contains an invalid or duplicated pending event.");
