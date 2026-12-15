@@ -206,9 +206,14 @@ public sealed class PlayerCombatActionAdmissionPolicy
         else
             actor.PendingCommand = null;
 
-        if (receipt.Status == CombatActionScheduleStatus.Replaced ||
-            (kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt) ||
-            IsDefensive(kind) || IsMovement(kind))
+        var actionStarted = receipt.Status is
+            CombatActionScheduleStatus.Started or
+            CombatActionScheduleStatus.StartedConcurrently or
+            CombatActionScheduleStatus.Replaced;
+        if (actionStarted &&
+            (receipt.Status == CombatActionScheduleStatus.Replaced ||
+             (kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt) ||
+             IsDefensive(kind) || IsMovement(kind)))
         {
             actor.PendingAttack = null;
         }
