@@ -140,8 +140,9 @@ La suite actual comprueba mecanismos importantes, pero no contiene todavía prue
 8. acción no ofensiva activa que no puede ser interrumpida por otro comando;
 9. selector global latest-wins para acciones no combativas;
 10. caminar continuo, direcciones opuestas y separación respecto a colas discretas;
-11. persistencia/restauración de la cola de ataque pendiente si se decide que forma parte del checkpoint autoritativo;
-12. restricciones contextuales de escalada, pared, gancho, balanceo y estado aéreo.
+11. prioridad defensiva sobre un ataque pendiente cuando el ataque activo ya salió de su ventana de cancelación (COMBAT-010-F): el activo termina, el pendiente se descarta y la defensa se ejecuta después;
+12. persistencia/restauración de la cola de ataque pendiente si se decide que forma parte del checkpoint autoritativo;
+13. restricciones contextuales de escalada, pared, gancho, balanceo y estado aéreo.
 
 Los casos 11 y 12 requieren revisar primero los contratos de persistencia y movimiento existentes; no se inventarán datos ni reglas espaciales para completar pruebas.
 
@@ -155,7 +156,7 @@ Se detectaron las siguientes inconsistencias:
 4. Los parámetros espaciales aún no definidos deben mantenerse como trabajo de diseño/movimiento, no como ambigüedad de la política de comandos.
 5. `docs/architecture.md` y `docs/architecture-audit.md` conservan como referencia principal el commit `0633c3e`, anterior al HEAD auditado.
 
-La especificación de comandos seguirá marcada como **aprobada y pendiente de integración** hasta que el comportamiento esté implementado y probado. Corregir la documentación no debe presentarse como implementación.
+La especificación de comandos, incluidas las aclaraciones COMBAT-010-A a COMBAT-010-F, seguirá marcada como **aprobada y pendiente de integración** hasta que el comportamiento esté implementado y probado. Corregir la documentación no debe presentarse como implementación.
 
 ## 8. Orden de trabajo posterior a esta auditoría
 
