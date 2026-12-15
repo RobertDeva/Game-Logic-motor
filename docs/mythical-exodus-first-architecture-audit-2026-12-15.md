@@ -41,7 +41,7 @@ La solución mantiene las capas actuales:
 | `MythicalExodus.Infrastructure` | Persistencia SQLite, catálogos y adaptadores concretos | Application y Domain |
 | `MythicalExodus.Headless` | Composición del runtime y host sin gráficos | Application e Infrastructure |
 | `MythicalExodus.Domain.Tests` | Pruebas unitarias, de integración, límites y persistencia | Domain, Application, Infrastructure y Headless |
-| `MythicalExodus.Performance` | Benchmarks del núcleo y de operaciones integradas | Revisar sus referencias concretas antes de cualquier extracción |
+| `MythicalExodus.Performance` | Benchmarks del núcleo y de operaciones integradas | Domain, Application e Infrastructure |
 
 `Directory.Build.props` fija .NET 8, C# 12, nullable, implicit usings, warnings-as-errors y compilación determinista.
 
