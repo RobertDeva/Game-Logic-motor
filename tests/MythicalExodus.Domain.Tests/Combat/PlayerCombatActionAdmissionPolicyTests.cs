@@ -225,6 +225,26 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
     }
 
     [Fact]
+    public void Attack_received_after_hook_traversal_started_can_start_concurrently()
+    {
+        var scheduler = CreateScheduler(out var player);
+        var policy = new PlayerCombatActionAdmissionPolicy(scheduler);
+        scheduler.TryScheduleImmediately(
+            player, CombatScheduledActionKind.HookTraversal,
+            Timeline("player.hook-traversal"));
+
+        var attackTimeline = Timeline("player.hook-traversal-attack");
+        var attack = policy.Submit(
+            new CombatActionRequest(attackTimeline.ActionId, player),
+            CombatScheduledActionKind.Offensive,
+            attackTimeline,
+            new CombatActionConcurrencyProfile(IsHookCompatible: true));
+
+        Assert.Equal(CombatActionScheduleStatus.StartedConcurrently, attack.Status);
+        Assert.Equal(2, scheduler.GetActiveActions(player).Count);
+    }
+
+    [Fact]
     public void Attack_pending_before_movement_starts_is_discarded_instead_of_auto_executing_during_movement()
     {
         var scheduler = CreateScheduler(out var player);
