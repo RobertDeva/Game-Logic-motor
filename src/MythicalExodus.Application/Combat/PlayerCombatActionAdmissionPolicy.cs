@@ -1,0 +1,309 @@
+using MythicalExodus.Domain.Actions;
+using MythicalExodus.Domain.Primitives;
+
+namespace MythicalExodus.Application.Combat;
+
+/// <summary>One player combatant's externally owned pending command state.</summary>
+public sealed record PlayerCombatantAdmissionState(
+    Guid CombatantId,
+    CombatSchedulerActionState? PendingAttack,
+    CombatSchedulerActionState? PendingCommand);
+
+/// <summary>Durable state for COMBAT-010 player admission policies.</summary>
+public sealed record PlayerCombatActionAdmissionPolicyState(
+    IReadOnlyList<PlayerCombatantAdmissionState> Combatants);
+
+/// <summary>
+/// Implements COMBAT-010 outside the shared encounter scheduler:
+/// one replaceable pending attack, one latest non-offensive command, command
+/// priority over attacks, and no automatic admission from the scheduler itself.
+/// </summary>
+public sealed class PlayerCombatActionAdmissionPolicy
+{
+    private sealed class ActorState
+    {
+        public CombatSchedulerActionState? PendingAttack { get; set; }
+        public CombatSchedulerActionState? PendingCommand { get; set; }
+    }
+
+    private readonly CombatEncounterActionScheduler _scheduler;
+    private readonly CombatActionInputRouter _router;
+    private readonly Dictionary<EntityId, ActorState> _actors = [];
+
+    public PlayerCombatActionAdmissionPolicy(CombatEncounterActionScheduler scheduler)
+    {
+        _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
+        _router = new CombatActionInputRouter(scheduler);
+    }
+
+    public static PlayerCombatActionAdmissionPolicy Restore(
+        CombatEncounterActionScheduler scheduler,
+        PlayerCombatActionAdmissionPolicyState? state)
+    {
+        var policy = new PlayerCombatActionAdmissionPolicy(scheduler);
+        if (state is null)
+            return policy;
+
+        ArgumentNullException.ThrowIfNull(state.Combatants);
+        var actionIds = new HashSet<long>();
+        foreach (var actor in state.Combatants)
+        {
+            if (actor is null || actor.CombatantId == Guid.Empty)
+                throw new InvalidDataException("The player admission-policy snapshot contains an invalid combatant.");
+            var actorId = new EntityId(actor.CombatantId);
+            if (!scheduler.IsRegistered(actorId) ||
+                scheduler.GetCombatantRole(actorId) != CombatantRole.Player ||
+                !policy._actors.TryAdd(actorId, new ActorState()))
+                throw new InvalidDataException("The player admission-policy snapshot references an unregistered, non-player, or duplicated combatant.");
+
+            ValidatePending(actor.PendingAttack, CombatScheduledActionKind.Offensive, actionIds);
+            ValidatePending(actor.PendingCommand, expectedKind: null, actionIds);
+            if (actor.PendingCommand?.Kind == CombatScheduledActionKind.Offensive)
+                throw new InvalidDataException("An offensive action cannot occupy the non-offensive command slot.");
+
+            policy._actors[actorId].PendingAttack = actor.PendingAttack;
+            policy._actors[actorId].PendingCommand = actor.PendingCommand;
+        }
+
+        return policy;
+    }
+
+    private static void ValidatePending(
+        CombatSchedulerActionState? action,
+        CombatScheduledActionKind? expectedKind,
+        ISet<long> actionIds)
+    {
+        if (action is null)
+            return;
+        if (action.ActionInstanceId <= 0 || action.CombatantId == Guid.Empty ||
+            !Enum.IsDefined(action.Kind) || action.StartedAtTick is not null ||
+            action.CurrentTick is not null || string.IsNullOrWhiteSpace(action.ActionId) ||
+            action.Concurrency is null || !actionIds.Add(action.ActionInstanceId) ||
+            (expectedKind is not null && action.Kind != expectedKind))
+            throw new InvalidDataException("The player admission-policy snapshot contains an invalid or duplicated pending intent.");
+    }
+
+    public PlayerCombatActionAdmissionPolicyState CaptureState() =>
+        new(_actors.OrderBy(pair => pair.Key.Value)
+            .Select(pair => new PlayerCombatantAdmissionState(
+                pair.Key.Value, pair.Value.PendingAttack, pair.Value.PendingCommand))
+            .ToArray());
+
+    public int GetPendingAttackCount(EntityId combatantId) =>
+        GetActor(combatantId).PendingAttack is null ? 0 : 1;
+
+    public bool HasPendingCommand(EntityId combatantId) =>
+        GetActor(combatantId).PendingCommand is not null;
+
+    public void DiscardForCombatant(EntityId combatantId) =>
+        _actors.Remove(combatantId);
+
+    public CombatActionScheduleReceipt Submit(
+        CombatActionRequest request,
+        CombatScheduledActionKind kind,
+        CombatActionTimelineDefinition timeline,
+        CombatActionConcurrencyProfile? concurrency = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(timeline);
+        var actor = GetPlayerActor(request.ActorId);
+
+        using var notifications = _scheduler.SuppressStateChangedNotifications();
+        CombatActionScheduleReceipt receipt;
+        if (kind == CombatScheduledActionKind.Offensive && actor.PendingCommand is not null)
+        {
+            var actionId = _scheduler.ReserveActionInstanceId();
+            actor.PendingAttack = CreatePendingState(
+                actionId, request.ActorId, kind, timeline, concurrency);
+            receipt = new CombatActionScheduleReceipt(
+                actionId, CombatActionScheduleStatus.Deferred, null,
+                "A higher-priority non-offensive player command is already pending.");
+        }
+        else
+        {
+            receipt = _router.Submit(request, kind, timeline, concurrency);
+            ApplySubmissionResult(actor, request.ActorId, kind, timeline, concurrency, receipt);
+        }
+
+        _scheduler.NotifyStateChanged();
+        return receipt;
+    }
+
+    public CombatBlockInputSubmission SubmitBlockInput(
+        EntityId combatantId,
+        CombatBlockInputFrame input,
+        CombatPerfectBlockWindow? perfectWindow,
+        CombatActionTimelineDefinition blockTimeline,
+        CombatActionConcurrencyProfile? concurrency = null)
+    {
+        var actor = GetPlayerActor(combatantId);
+        using var notifications = _scheduler.SuppressStateChangedNotifications();
+        var submission = _router.SubmitBlockInput(
+            combatantId, input, perfectWindow, blockTimeline, concurrency);
+        if (submission.ScheduleReceipt is { } receipt)
+            ApplySubmissionResult(
+                actor,
+                combatantId,
+                CombatScheduledActionKind.Block,
+                blockTimeline,
+                concurrency,
+                receipt);
+
+        if (submission.ScheduleReceipt is not null)
+            _scheduler.NotifyStateChanged();
+        return submission;
+    }
+
+    private void ApplySubmissionResult(
+        ActorState actor,
+        EntityId actorId,
+        CombatScheduledActionKind kind,
+        CombatActionTimelineDefinition timeline,
+        CombatActionConcurrencyProfile? concurrency,
+        CombatActionScheduleReceipt receipt)
+    {
+        if (receipt.Status == CombatActionScheduleStatus.Deferred)
+        {
+            var pending = CreatePendingState(receipt.ActionInstanceId, actorId, kind, timeline, concurrency);
+            if (kind == CombatScheduledActionKind.Offensive)
+            {
+                actor.PendingAttack = pending;
+            }
+            else
+            {
+                actor.PendingCommand = pending;
+                if (kind is CombatScheduledActionKind.Block or CombatScheduledActionKind.Dodge &&
+                    _scheduler.GetActiveActions(actorId).Any(action =>
+                        action.Kind == CombatScheduledActionKind.Offensive &&
+                        !action.Execution.IsCancellableAt(_scheduler.CurrentTick)))
+                {
+                    // COMBAT-010-F: defense received after the attack's valid
+                    // cancellation window supersedes and discards the queued attack.
+                    actor.PendingAttack = null;
+                }
+            }
+
+            return;
+        }
+
+        if (kind == CombatScheduledActionKind.Offensive)
+            actor.PendingAttack = null;
+        else
+            actor.PendingCommand = null;
+
+        if (receipt.Status == CombatActionScheduleStatus.Replaced ||
+            kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt ||
+            IsMovement(kind))
+        {
+            actor.PendingAttack = null;
+        }
+    }
+
+    /// <summary>
+    /// Retries this policy's own retained intents after the scheduler has advanced.
+    /// Non-offensive commands are considered before attacks. Deferred intents remain
+    /// in this policy; the scheduler never retains them.
+    /// </summary>
+    public void ProcessAtCurrentInstant()
+    {
+        var changed = false;
+        using var notifications = _scheduler.SuppressStateChangedNotifications();
+
+        foreach (var pair in _actors.OrderBy(pair => pair.Key.Value).ToArray())
+        {
+            var actorId = pair.Key;
+            var actor = pair.Value;
+            if (!_scheduler.IsRegistered(actorId))
+                throw new InvalidDataException("A player admission policy references a combatant that is no longer registered.");
+
+            if (actor.PendingCommand is { } command)
+            {
+                var receipt = _scheduler.TryStartRetainedAction(command);
+                if (receipt.Status == CombatActionScheduleStatus.Deferred)
+                    continue;
+
+                actor.PendingCommand = null;
+                changed = true;
+                if (receipt.Status is CombatActionScheduleStatus.Started or
+                    CombatActionScheduleStatus.StartedConcurrently or CombatActionScheduleStatus.Replaced)
+                {
+                    if (receipt.Status == CombatActionScheduleStatus.Replaced ||
+                        command.Kind is CombatScheduledActionKind.Ability or CombatScheduledActionKind.CombatArt ||
+                        IsMovement(command.Kind))
+                        actor.PendingAttack = null;
+                }
+            }
+
+            if (actor.PendingAttack is not { } attack)
+                continue;
+
+            var attackReceipt = _scheduler.TryStartRetainedAction(attack);
+            if (attackReceipt.Status == CombatActionScheduleStatus.Deferred)
+                continue;
+
+            actor.PendingAttack = null;
+            changed = true;
+        }
+
+        if (changed)
+            _scheduler.NotifyStateChanged();
+    }
+
+    private ActorState GetActor(EntityId combatantId)
+    {
+        if (!_actors.TryGetValue(combatantId, out var actor))
+            throw new KeyNotFoundException($"No player admission policy is registered for combatant '{combatantId}'.");
+        return actor;
+    }
+
+    private ActorState GetPlayerActor(EntityId combatantId)
+    {
+        if (!_scheduler.IsRegistered(combatantId) ||
+            _scheduler.GetCombatantRole(combatantId) != CombatantRole.Player)
+            throw new InvalidOperationException("The player admission policy can only submit commands for a registered player combatant.");
+        if (!_actors.TryGetValue(combatantId, out var actor))
+        {
+            actor = new ActorState();
+            _actors.Add(combatantId, actor);
+        }
+
+        return actor;
+    }
+
+    private static bool IsMovement(CombatScheduledActionKind kind) =>
+        kind is CombatScheduledActionKind.Dodge or
+            CombatScheduledActionKind.Jump or
+            CombatScheduledActionKind.Run;
+
+    private static CombatSchedulerActionState CreatePendingState(
+        long actionId,
+        EntityId actorId,
+        CombatScheduledActionKind kind,
+        CombatActionTimelineDefinition timeline,
+        CombatActionConcurrencyProfile? concurrency)
+    {
+        var rootMotion = timeline.RootMotion?.Keyframes.Select(keyframe =>
+            new CombatSchedulerRootMotionKeyframeState(
+                keyframe.Tick,
+                keyframe.CumulativeDisplacement.X,
+                keyframe.CumulativeDisplacement.Y,
+                keyframe.CumulativeDisplacement.Z)).ToArray();
+
+        return new CombatSchedulerActionState(
+            actionId,
+            actorId.Value,
+            kind,
+            timeline.ActionId.Value,
+            timeline.DurationTicks,
+            timeline.RecoveryTicks,
+            timeline.ActivePhaseStartsAtTick,
+            timeline.ActiveWindows.Select(window =>
+                new[] { window.OpensAtTick, window.ClosesAtTick }).ToArray(),
+            timeline.CancellationWindows.Select(window =>
+                new[] { window.OpensAtTick, window.ClosesAtTick }).ToArray(),
+            rootMotion,
+            concurrency ?? new CombatActionConcurrencyProfile(),
+            StartedAtTick: null,
+            CurrentTick: null);
+    }
+}
