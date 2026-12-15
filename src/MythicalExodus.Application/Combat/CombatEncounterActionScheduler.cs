@@ -223,6 +223,12 @@ public sealed class CombatEncounterActionScheduler
     public bool IsRegistered(EntityId combatantId) =>
         _combatants.ContainsKey(combatantId);
 
+    public bool IsCombatantActive(EntityId combatantId)
+    {
+        EnsureRegistered(combatantId);
+        return !_combatants[combatantId].IsInactive;
+    }
+
     public CombatantRole GetCombatantRole(EntityId combatantId)
     {
         if (!_combatants.TryGetValue(combatantId, out var state))
