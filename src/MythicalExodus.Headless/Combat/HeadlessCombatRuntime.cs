@@ -152,12 +152,6 @@ public sealed class HeadlessCombatRuntime
             _actionScheduler = CombatEncounterActionScheduler.RestoreState(schedulerSnapshot);
             _playerActionAdmission = PlayerCombatActionAdmissionPolicy.Restore(
                 _actionScheduler, checkpoint.PlayerActionAdmission);
-            foreach (var inactiveCombatant in checkpoint.Scheduler.Combatants.Where(combatant => combatant.IsInactive))
-            {
-                var inactiveId = new EntityId(inactiveCombatant.CombatantId);
-                _legacyQueuedActions.DiscardForCombatant(inactiveId);
-                _playerActionAdmission.DiscardForCombatant(inactiveId);
-            }
             _spatialSimulation = CombatSpatialSimulation.RestoreState(checkpoint.Spatial);
             _weaponImpactLedger = CombatWeaponImpactLedger.RestoreState(checkpoint.WeaponImpactLedger);
             _contactRearmTracker = CombatContactRearmTracker.RestoreState(checkpoint.ContactRearm);
@@ -529,8 +523,6 @@ public sealed class HeadlessCombatRuntime
         PersistRuntimeCheckpointIfAllowed();
         if (!_stateStore.GetActiveCombatants().Any(state => state.EntityId == definition.EntityId))
         {
-            _legacyQueuedActions.DiscardForCombatant(definition.EntityId);
-            _playerActionAdmission.DiscardForCombatant(definition.EntityId);
             using (SuppressRuntimeCheckpointPersistence())
                 _actionScheduler.SetCombatantActive(definition.EntityId, isActive: false);
             PersistRuntimeCheckpointIfAllowed();
