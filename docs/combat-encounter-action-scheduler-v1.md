@@ -21,6 +21,8 @@ El tiempo se expresa en ticks enteros. El scheduler no utiliza reloj de pared ni
 - `Consumable`: uso animado de consumible.
 - `Run`: carrera.
 - `Interaction`: interacción no combativa representada como acción discreta no ofensiva; su selección sigue la política de último comando COMBAT-010.
+- `Traversal`: desplazamiento discreto no compatible con ataques simultáneos por defecto.
+- `HookTraversal`: desplazamiento con gancho; un ataque nuevo puede coexistir cuando su perfil declara `IsHookCompatible`.
 
 Cada ejecución conserva su identificador de instancia, combatiente propietario, tipo, línea temporal y perfil de compatibilidad. Las instancias de distintos combatientes avanzan en el mismo tick de encuentro sin compartir su estado interno.
 
