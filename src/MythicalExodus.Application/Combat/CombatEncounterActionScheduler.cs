@@ -14,7 +14,8 @@ public enum CombatScheduledActionKind
     Ability = 4,
     CombatArt = 5,
     Consumable = 6,
-    Run = 7
+    Run = 7,
+    Interaction = 8
 }
 
 /// <summary>
