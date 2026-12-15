@@ -24,6 +24,25 @@ public sealed class CombatActionInputRouterTests
     }
 
     [Fact]
+    public void Player_submit_defers_without_retaining_the_command_when_an_action_is_committed()
+    {
+        var (scheduler, router, player) = CreateRouter();
+        var committed = NonContactTimeline("player.committed-ability");
+        scheduler.Schedule(player, CombatScheduledActionKind.Ability, committed);
+
+        var attack = ContactTimeline("player.attack");
+        var receipt = router.Submit(
+            new CombatActionRequest(attack.ActionId, player),
+            CombatScheduledActionKind.Offensive,
+            attack);
+
+        Assert.Equal(CombatActionScheduleStatus.Deferred, receipt.Status);
+        Assert.Equal(0, scheduler.GetPendingActionCount(player));
+        Assert.Equal(CombatScheduledActionKind.Ability,
+            Assert.Single(scheduler.GetActiveActions(player)).Kind);
+    }
+
+    [Fact]
     public void Command_action_identifier_must_match_its_authored_timeline()
     {
         var (_, router, player) = CreateRouter();
