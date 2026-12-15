@@ -56,6 +56,15 @@ public sealed class ActionExecutionRuntime
     public event Action? StateChanged;
     public long CurrentTick => _currentTick;
 
+    /// <summary>Restores an identity retained by an external admission policy.</summary>
+    public void RestoreReservedInstanceId(long instanceId)
+    {
+        if (instanceId <= 0 || instanceId >= _nextInstanceId ||
+            _active.Values.SelectMany(items => items).Any(item => item.InstanceId == instanceId) ||
+            !_reservedInstanceIds.Add(instanceId))
+            throw new InvalidDataException("The restored reserved action ID is invalid, active or duplicated.");
+    }
+
     /// <summary>Restores the monotonic ID sequence before active executions are restored.</summary>
     public void RestoreNextInstanceId(long nextInstanceId)
     {
