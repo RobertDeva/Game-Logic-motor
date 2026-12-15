@@ -58,6 +58,7 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
             activePhaseStartsAtTick: 2);
         scheduler.TryScheduleImmediately(
             player, CombatScheduledActionKind.Offensive, activeAttack);
+        scheduler.AdvanceTo(4);
 
         var pendingAttackTimeline = Timeline("player.pending-attack");
         var pendingAttack = policy.Submit(
@@ -67,7 +68,6 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
         Assert.Equal(CombatActionScheduleStatus.Deferred, pendingAttack.Status);
         Assert.Equal(1, policy.GetPendingAttackCount(player));
 
-        scheduler.AdvanceTo(4);
         var blockTimeline = Timeline("player.block");
         var defense = policy.Submit(
             new CombatActionRequest(blockTimeline.ActionId, player),
