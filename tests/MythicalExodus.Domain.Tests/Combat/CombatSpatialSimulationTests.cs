@@ -74,7 +74,7 @@ public sealed class CombatSpatialSimulationTests
             new CombatRootMotionKeyframe(0, CombatVector3.Zero),
             new CombatRootMotionKeyframe(2, new CombatVector3(0m, 0m, 1m))
         ]);
-        var first = scheduler.Schedule(
+        var first = scheduler.TryScheduleImmediately(
             id,
             CombatScheduledActionKind.Offensive,
             new CombatActionTimelineDefinition(
@@ -82,7 +82,7 @@ public sealed class CombatSpatialSimulationTests
                 2, 0, [], activePhaseStartsAtTick: 0, rootMotion: profile),
             new CombatActionConcurrencyProfile(IsDodgeCompatible: true));
 
-        var second = scheduler.Schedule(
+        var second = scheduler.TryScheduleImmediately(
             id,
             CombatScheduledActionKind.Dodge,
             new CombatActionTimelineDefinition(
