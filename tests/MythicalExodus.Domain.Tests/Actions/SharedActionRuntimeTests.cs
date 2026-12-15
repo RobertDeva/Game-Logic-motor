@@ -123,6 +123,9 @@ public sealed class SharedActionRuntimeTests
         var pending = runtime.GetPendingEvents();
         Assert.Equal(2, pending.Count);
         Assert.All(pending, item => Assert.Equal(instanceId, item.InstanceId));
+        var batch = Assert.Single(runtime.GetPendingEventBatches());
+        Assert.Equal(instanceId, batch.InstanceId);
+        Assert.Equal(pending.Select(item => item.Sequence), batch.Events.Select(item => item.Sequence));
 
         var restored = ActionExecutionRuntime.RestoreState(
             runtime.CaptureState(),
