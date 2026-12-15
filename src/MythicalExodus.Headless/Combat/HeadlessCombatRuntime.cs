@@ -143,6 +143,8 @@ public sealed class HeadlessCombatRuntime
                     throw new InvalidDataException("The pending temporal tick does not match its scheduler and clock checkpoints.");
             }
             _actionScheduler = CombatEncounterActionScheduler.RestoreState(schedulerSnapshot);
+            foreach (var inactiveCombatant in checkpoint.Scheduler.Combatants.Where(combatant => combatant.IsInactive))
+                _legacyQueuedActions.DiscardForCombatant(new EntityId(inactiveCombatant.CombatantId));
             _spatialSimulation = CombatSpatialSimulation.RestoreState(checkpoint.Spatial);
             _weaponImpactLedger = CombatWeaponImpactLedger.RestoreState(checkpoint.WeaponImpactLedger);
             _contactRearmTracker = CombatContactRearmTracker.RestoreState(checkpoint.ContactRearm);
@@ -507,6 +509,7 @@ public sealed class HeadlessCombatRuntime
         PersistRuntimeCheckpointIfAllowed();
         if (!_stateStore.GetActiveCombatants().Any(state => state.EntityId == definition.EntityId))
         {
+            _legacyQueuedActions.DiscardForCombatant(definition.EntityId);
             using (SuppressRuntimeCheckpointPersistence())
                 _actionScheduler.SetCombatantActive(definition.EntityId, isActive: false);
             PersistRuntimeCheckpointIfAllowed();
