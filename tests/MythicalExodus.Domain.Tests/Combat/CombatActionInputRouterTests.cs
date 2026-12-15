@@ -35,6 +35,42 @@ public sealed class CombatActionInputRouterTests
     }
 
     [Fact]
+    public void Immediate_submission_starts_without_using_the_scheduler_fifo()
+    {
+        var (scheduler, router, player) = CreateRouter();
+        var timeline = NonContactTimeline("player.immediate");
+
+        var receipt = router.SubmitImmediately(
+            new CombatActionRequest(timeline.ActionId, player),
+            CombatScheduledActionKind.Block,
+            timeline);
+
+        Assert.Equal(CombatActionScheduleStatus.Started, receipt.Status);
+        Assert.Equal(0, scheduler.GetPendingActionCount(player));
+        Assert.Equal(receipt.ActionInstanceId, Assert.Single(scheduler.GetActiveActions(player)).ActionInstanceId);
+    }
+
+    [Fact]
+    public void Deferred_immediate_submission_is_not_added_to_the_scheduler_fifo()
+    {
+        var (scheduler, router, player) = CreateRouter();
+        scheduler.Schedule(
+            player,
+            CombatScheduledActionKind.Ability,
+            NonContactTimeline("player.committed-ability"));
+
+        var timeline = ContactTimeline("player.attack");
+        var receipt = router.SubmitImmediately(
+            new CombatActionRequest(timeline.ActionId, player),
+            CombatScheduledActionKind.Offensive,
+            timeline);
+
+        Assert.Equal(CombatActionScheduleStatus.Deferred, receipt.Status);
+        Assert.Equal(0, scheduler.GetPendingActionCount(player));
+        Assert.Single(scheduler.GetActiveActions(player));
+    }
+
+    [Fact]
     public void Block_press_is_interpreted_and_scheduled_once()
     {
         var (scheduler, router, player) = CreateRouter();
