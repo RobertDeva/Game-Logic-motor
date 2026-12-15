@@ -44,16 +44,21 @@ Las acciones no incluidas en la tabla no se consideran concurrentes por defecto.
 - La coexistencia de una acción ofensiva con Dodge no cancela el desplazamiento de esquiva.
 - La coexistencia durante Jump no se altera automáticamente por el aterrizaje; la ejecución conserva su propia línea temporal.
 
-## Cancelación, compromiso y cola
+## Cancelación, compromiso y admisión
 
 1. Una acción conflictiva puede reemplazarse para un jugador solo cuando su línea temporal declara una ventana de cancelación válida en Startup o Active.
 2. La cancelación nunca se acepta durante Recovery.
 3. Una acción de Dodge o Jump no se cancela mediante este scheduler.
 4. Los enemigos no utilizan la cancelación reactiva del jugador: una acción enemiga comprometida conserva su ejecución.
-5. **La cola FIFO genérica de esta versión no define la política de entrada del jugador para acciones libres.** La política aprobada en COMBAT-010 y detallada en `combat-free-action-command-policy-v1.md` permite un único ataque fuerte/débil pendiente y conserva solo el comando más reciente para las demás acciones; caminar es continuo e independiente.
-6. Las solicitudes prohibidas expresamente —por ejemplo, consumible durante salto o esquiva— se rechazan en vez de convertirse en una acción concurrente.
+5. El scheduler no retiene comandos diferidos. `TryScheduleImmediately` intenta iniciar la acción y devuelve `Deferred` cuando no puede hacerlo; la política del actor decide si conserva, sustituye o descarta la intención.
+6. `AdvanceTo` solo avanza ejecuciones activas y elimina las completadas. Nunca procesa ni inicia solicitudes anteriores.
+7. La admisión del jugador se realiza mediante `HeadlessCombatRuntime.PlayerActions`, que implementa COMBAT-010: un ataque pendiente reemplazable y un único comando no ofensivo más reciente por combatiente.
+8. Los NPC/enemigos no reciben una FIFO implícita. Cada IA futura deberá aportar su propia política.
+9. `Schedule` permanece únicamente como alias obsoleto de admisión inmediata. No encola. El campo `PendingActions` del DTO del scheduler se conserva vacío para compatibilidad de lectura/escritura del formato antiguo.
 
-La regla FIFO descrita en versiones anteriores queda como comportamiento heredado del scheduler y **no debe utilizarse para acumular comandos libres del jugador**. La integración debe separar la selección de comandos de entrada de la planificación temporal de acciones ya aceptadas. Cualquier uso de colas internas para NPC u otros procesos debe quedar separado de la política de entrada del jugador.
+### Migración de checkpoints antiguos
+
+Los checkpoints internos versión 1 podían contener `Scheduler.PendingActions`. El host los extrae y conserva en `LegacyQueuedCombatActionCompatibilityPolicy`, que reproduce temporalmente el orden guardado y conserva los IDs de instancia. Esa FIFO es exclusivamente un puente de migración; no recibe comandos nuevos. Los checkpoints versión 2 guardan la política de jugador y la política heredada en el nivel raíz del checkpoint, mientras el scheduler conserva solo acciones activas.
 
 No se inventan ventanas de cancelación ni duraciones de transición. Si el contenido no declara una ventana, la acción no puede reemplazarse mediante cancelación.
 
@@ -72,7 +77,10 @@ Los movimientos de arma existentes siguen derivando el inicio de Active de su pr
 - Ataque ofensivo compatible durante Dodge, en ambos órdenes de solicitud.
 - Bloqueo aéreo compatible durante Jump, en ambos órdenes de solicitud.
 - Rechazo de consumible durante Jump.
-- Cola FIFO que inicia una acción al terminar Jump.
+- Acción incompatible diferida sin retención en el scheduler ni inicio automático al terminar Jump.
+- Política COMBAT-010: sustitución del ataque pendiente, prioridad de habilidades especiales y descarte defensivo COMBAT-010-F.
+- Persistencia/restauración de pendientes del jugador fuera del scheduler.
+- Migración de checkpoints antiguos con FIFO a la política de compatibilidad, conservando IDs y orden.
 - Cancelación de jugador dentro de una ventana expresamente declarada.
 - Compromiso enemigo que impide cancelar una acción iniciada.
 - Rechazo de cancelación durante Recovery.
