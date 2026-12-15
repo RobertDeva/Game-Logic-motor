@@ -24,7 +24,7 @@ public sealed class CombatActionConcurrencyOrderTests
     }
 
     [Fact]
-    public void Dodge_can_start_concurrently_when_compatible_offensive_action_is_already_active()
+    public void Dodge_does_not_start_concurrently_when_the_offensive_action_started_first()
     {
         var scheduler = CreateScheduler(out var player);
         scheduler.TryScheduleImmediately(
@@ -35,8 +35,12 @@ public sealed class CombatActionConcurrencyOrderTests
 
         var dodge = scheduler.TryScheduleImmediately(player, CombatScheduledActionKind.Dodge, NonContact("dodge"));
 
-        Assert.Equal(CombatActionScheduleStatus.StartedConcurrently, dodge.Status);
-        Assert.Equal(2, scheduler.GetActiveActions(player).Count);
+        Assert.Equal(CombatActionScheduleStatus.Deferred, dodge.Status);
+        Assert.Single(scheduler.GetActiveActions(player));
+
+        scheduler.AdvanceTo(12);
+
+        Assert.Empty(scheduler.GetActiveActions(player));
     }
 
     [Fact]
@@ -65,7 +69,7 @@ public sealed class CombatActionConcurrencyOrderTests
     }
 
     [Fact]
-    public void Run_compatibility_is_independent_of_submission_order()
+    public void Run_compatibility_only_allows_attack_input_after_run_has_started()
     {
         var runFirst = CreateScheduler(out var firstPlayer);
         runFirst.TryScheduleImmediately(firstPlayer, CombatScheduledActionKind.Run, NonContact("run"));
@@ -85,8 +89,12 @@ public sealed class CombatActionConcurrencyOrderTests
             new CombatActionConcurrencyProfile(IsRunCompatible: true));
         var run = attackFirst.TryScheduleImmediately(secondPlayer, CombatScheduledActionKind.Run, NonContact("run"));
 
-        Assert.Equal(CombatActionScheduleStatus.StartedConcurrently, run.Status);
-        Assert.Equal(2, attackFirst.GetActiveActions(secondPlayer).Count);
+        Assert.Equal(CombatActionScheduleStatus.Deferred, run.Status);
+        Assert.Single(attackFirst.GetActiveActions(secondPlayer));
+
+        attackFirst.AdvanceTo(12);
+
+        Assert.Empty(attackFirst.GetActiveActions(secondPlayer));
     }
 
     private static CombatEncounterActionScheduler CreateScheduler(out EntityId player)
