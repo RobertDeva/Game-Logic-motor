@@ -1,6 +1,5 @@
 using MythicalExodus.Application.Time;
 using MythicalExodus.Domain.Combat;
-using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 
 namespace MythicalExodus.Application.Combat;
