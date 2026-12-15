@@ -45,7 +45,7 @@ El DTO `CombatEncounterActionSchedulerState` conserva el campo serializado `Pend
 - Los comandos no ofensivos pendientes tienen prioridad sobre el ataque pendiente.
 - Al comenzar una habilidad especial/arte de combate, se descarta el ataque pendiente.
 - Al comenzar una acción defensiva o un desplazamiento discreto, se descarta el ataque pendiente.
-- Un ataque recibido antes de que comience el desplazamiento no se ejecuta automáticamente durante ese movimiento.
+- Un ataque recibido antes de que comience el desplazamiento no se ejecuta automáticamente durante ese movimiento. Los desplazamientos discretos se representan mediante `Dodge`, `Jump`, `Run` o `Traversal`; el gancho usa `HookTraversal` y el perfil `IsHookCompatible`.
 - Una nueva entrada de ataque recibida después de que el movimiento compatible ya comenzó puede admitirse concurrentemente según el perfil de compatibilidad.
 - Si una defensa llega cuando el ataque activo ya salió de su ventana válida de cancelación, la defensa queda como siguiente comando prioritario y el ataque pendiente se descarta (COMBAT-010-F).
 - Si una acción cancela válidamente el ataque activo, también se descarta el ataque pendiente.
