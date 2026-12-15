@@ -258,6 +258,7 @@ public sealed class HeadlessCombatRuntimeTests
                 Assert.Single(genericRuntime.GetProperty("ActiveExecutions").EnumerateArray());
                 var pendingEvents = genericRuntime.GetProperty("PendingEvents");
                 Assert.Empty(pendingEvents.EnumerateArray());
+                Assert.Equal(2L, Assert.Single(genericRuntime.GetProperty("ReservedInstanceIds").EnumerateArray()).GetInt64());
             }
 
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
@@ -265,6 +266,7 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(2L, restoredGenericRuntime.CurrentTick);
             Assert.Single(restoredGenericRuntime.ActiveExecutions);
             Assert.Empty(restoredGenericRuntime.PendingEvents!);
+            Assert.Equal(new[] { pending.ActionInstanceId }, restoredGenericRuntime.ReservedInstanceIds);
             Assert.Equal(1, restored.PlayerActions.GetPendingAttackCount(player.Id));
             Assert.Equal(2L, restored.Actions.CurrentTick);
 
@@ -277,6 +279,7 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(new ActionId("player.persisted-pending-attack"), active.Execution.Definition.ActionId);
             Assert.Equal(12L, active.Execution.StartedAtTick);
             Assert.Equal(0, restored.PlayerActions.GetPendingAttackCount(player.Id));
+            Assert.Empty(restored.Actions.CaptureRuntimeState().ReservedInstanceIds!);
         }
         finally
         {
