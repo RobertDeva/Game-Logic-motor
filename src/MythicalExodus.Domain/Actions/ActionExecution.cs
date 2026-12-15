@@ -28,7 +28,7 @@ public sealed record ActionExecution
     public long StartedAtTick { get; }
     public long CurrentTick { get; }
     public bool IsCancelled { get; }
-    public int ElapsedTicks => checked((int)(CurrentTick - StartedAtTick));
+    public long ElapsedTicks => CurrentTick - StartedAtTick;
     public ActionExecutionPhase Phase => GetPhase(CurrentTick);
 
     public static ActionExecution Start(ActionTimelineDefinition definition, long tick)
@@ -52,10 +52,11 @@ public sealed record ActionExecution
     {
         if (IsCancelled || tick < CurrentTick)
             return false;
-        var elapsed = checked((int)(tick - StartedAtTick));
+        var elapsed = tick - StartedAtTick;
         var phase = GetPhase(tick);
         return (phase is ActionExecutionPhase.Startup or ActionExecutionPhase.Active) &&
-               Definition.CancellationWindows.Any(window => window.Contains(elapsed));
+               Definition.CancellationWindows.Any(window =>
+                   elapsed >= window.OpensAtTick && elapsed <= window.ClosesAtTick);
     }
 
     public bool TryCancelAt(long tick, out ActionExecution? cancelled)
@@ -73,7 +74,7 @@ public sealed record ActionExecution
     {
         if (tick < StartedAtTick || tick > CurrentTick)
             throw new ArgumentOutOfRangeException(nameof(tick));
-        var elapsed = checked((int)(tick - StartedAtTick));
+        var elapsed = tick - StartedAtTick;
         return Definition.Events.Where(item => item.Tick == elapsed).ToArray();
     }
 
@@ -82,8 +83,8 @@ public sealed record ActionExecution
     {
         if (fromTickExclusive < StartedAtTick || toTickInclusive < fromTickExclusive)
             throw new ArgumentOutOfRangeException(nameof(fromTickExclusive));
-        var fromElapsed = checked((int)(fromTickExclusive - StartedAtTick));
-        var toElapsed = checked((int)(toTickInclusive - StartedAtTick));
+        var fromElapsed = fromTickExclusive - StartedAtTick;
+        var toElapsed = toTickInclusive - StartedAtTick;
         return Definition.Events
             .Where(item => item.Tick > fromElapsed && item.Tick <= toElapsed)
             .ToArray();
