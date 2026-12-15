@@ -178,6 +178,37 @@ public sealed class SharedActionRuntimeTests
     }
 
     [Fact]
+    public void Timeline_events_are_sequenced_by_absolute_tick_before_actor_identity()
+    {
+        var firstActor = new EntityId(Guid.Parse("00000000-0000-0000-0000-000000000001"));
+        var secondActor = new EntityId(Guid.Parse("00000000-0000-0000-0000-000000000002"));
+        var laterEvent = new ActionTimelineDefinition(
+            new ActionId("action.later-event"),
+            durationTicks: 8,
+            recoveryTicks: 0,
+            activePhaseStartsAtTick: 1,
+            events: [new ActionTimelineEvent("action.tick-four", 4)]);
+        var earlierEvent = new ActionTimelineDefinition(
+            new ActionId("action.earlier-event"),
+            durationTicks: 8,
+            recoveryTicks: 0,
+            activePhaseStartsAtTick: 1,
+            events: [new ActionTimelineEvent("action.tick-three", 2)]);
+        var runtime = new ActionExecutionRuntime();
+        runtime.Start(firstActor, laterEvent);
+        runtime.AdvanceTo(1);
+        runtime.Start(secondActor, earlierEvent);
+
+        var emitted = runtime.AdvanceTo(4);
+
+        Assert.Equal(new long[] { 3, 4 }, emitted.Select(item => item.Tick));
+        Assert.Equal(
+            new[] { secondActor.Value, firstActor.Value },
+            emitted.Select(item => item.ActorId));
+        Assert.True(emitted[0].Sequence < emitted[1].Sequence);
+    }
+
+    [Fact]
     public void Completed_action_keeps_unacknowledged_events_until_consumer_commit()
     {
         var actor = EntityId.New();
