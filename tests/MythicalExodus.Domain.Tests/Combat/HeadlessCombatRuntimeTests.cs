@@ -188,6 +188,55 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
+    public void Player_admission_policy_pending_intents_survive_a_runtime_checkpoint_restart()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(), PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+
+            runtime.Actions.TryScheduleImmediately(
+                player.Id,
+                CombatScheduledActionKind.Ability,
+                CreateActionTimeline("player.persisted-commitment"));
+            var pendingTimeline = CreateActionTimeline("player.persisted-pending-attack");
+            var pending = runtime.PlayerActions.Submit(
+                new CombatActionRequest(pendingTimeline.ActionId, player.Id),
+                CombatScheduledActionKind.Offensive,
+                pendingTimeline);
+            Assert.Equal(CombatActionScheduleStatus.Deferred, pending.Status);
+
+            var firstStep = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(2),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(firstStep.IsSuccess);
+
+            var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            Assert.Equal(1, restored.PlayerActions.GetPendingAttackCount(player.Id));
+            Assert.Equal(2L, restored.Actions.CurrentTick);
+
+            var resumed = restored.AdvanceAndProcess(
+                SimulationDuration.FromTicks(10),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(resumed.IsSuccess);
+            var active = Assert.Single(restored.Actions.GetActiveActions(player.Id));
+            Assert.Equal(pending.ActionInstanceId, active.ActionInstanceId);
+            Assert.Equal(new ActionId("player.persisted-pending-attack"), active.Execution.Definition.ActionId);
+            Assert.Equal(12L, active.Execution.StartedAtTick);
+            Assert.Equal(0, restored.PlayerActions.GetPendingAttackCount(player.Id));
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Headless_runtime_advances_actions_for_two_real_player_characters_on_one_clock()
     {
         var path = CreateTemporaryPath();
