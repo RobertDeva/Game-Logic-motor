@@ -1,6 +1,6 @@
 # Núcleo compartido de acciones y animaciones — arquitectura v1
 
-**Estado:** runtime genérico integrado como fuente temporal del adaptador de combate; checkpoint genérico de host integrado en fase inicial.
+**Estado:** runtime genérico integrado como fuente temporal del adaptador de combate; checkpoint host schema 4 con outbox durable de eventos temporales y avance transaccional del runtime.
 **Rama de trabajo:** `refactor/combat-scheduler-neutral-admission-v1`
 **Alcance:** Mythical Exodus primero; diseño reutilizable para el framework multijuegos.
 
@@ -93,9 +93,9 @@ La adaptación debe preservar las reglas ya aprobadas y la semántica de los che
 
 ## 7. Persistencia
 
-El runtime compartido captura únicamente su reloj, secuencia de IDs y ejecuciones activas genéricas.
+El runtime compartido captura su reloj, secuencia de IDs, ejecuciones activas y outbox de marcadores temporales pendientes. La secuencia de eventos y sus ocurrencias no reconocidas forman parte del checkpoint.
 
-Cada política conserva su propio estado pendiente en su snapshot. El host/compositor reúne runtime y políticas en un checkpoint atómico.
+Cada política conserva su propio estado pendiente en su snapshot. El host/compositor reúne runtime y políticas en un checkpoint atómico. Los eventos solo se reconocen después de que el consumidor haya confirmado todos los efectos correspondientes a su lote.
 
 La migración de checkpoints antiguos debe conservar IDs, orden y significado. La FIFO heredada solo existe como puente de migración para estados antiguos; no se convierte en una política genérica nueva.
 
@@ -118,7 +118,7 @@ Los esquemas de runtime checkpoint y de guardado de partida continúan siendo ve
 3. **Runtime compartido:** trasladar la coordinación de ejecuciones activas y recursos/canales neutrales. No incluir admisión ni FIFO. **Reloj, IDs, ejecuciones activas, cancelación, snapshots y emisión de marcadores temporales implementados.**
 4. **Adaptador de combate:** migrar el scheduler actual a un adaptador de combate sobre el runtime compartido; conservar COMBAT-010 y las reglas de concurrencia aprobadas. **El runtime compartido ya es la fuente de verdad de las ejecuciones activas; el adaptador conserva únicamente los metadatos y reglas de combate.**
 5. **Animación:** conectar los datos de movimiento/pose actuales a eventos/timelines lógicos compartidos, sin acoplar el núcleo a renderizado. **Pendiente la adaptación de los tracks de pose existentes y el contrato concreto del adaptador de presentación.**
-6. **Persistencia y migración:** adaptar snapshots y checkpoints manteniendo compatibilidad con versiones anteriores. **Implementado el snapshot genérico `ActionRuntime` como sección explícita del checkpoint del host (schema 3). El adaptador restaura el runtime genérico y valida que sus ejecuciones, reloj e IDs coincidan con los metadatos de combate. Los checkpoints schema 1/2 siguen usando la ruta de migración anterior y se reescriben en schema 3 al persistirse. Pendiente extender el mismo checkpoint a varios adaptadores temporales y validar recuperación integral ante fallos entre subsistemas.**
+6. **Persistencia y migración:** adaptar snapshots y checkpoints manteniendo compatibilidad con versiones anteriores. **Implementado el snapshot genérico `ActionRuntime` como sección explícita del checkpoint del host (schema 4), incluyendo el outbox de eventos temporales pendientes y la siguiente secuencia de evento. El adaptador restaura el runtime genérico y valida que sus ejecuciones, reloj e IDs coincidan con los metadatos de combate. Los checkpoints schema 1/2/3 siguen usando la ruta de compatibilidad anterior; los eventos no reconocidos no pueden recuperarse de snapshots antiguos porque esos esquemas no los almacenaban.**
 7. **Validación:** pruebas de contrato del runtime genérico, pruebas de adaptación de combate, restauración y migración; compilación Release y suite completa. No declarar finalizado hasta que CI valide el HEAD final.
 
 Cada fase debe dejar la rama compilable y preservar el comportamiento existente. No se fusionará el PR sin autorización explícita.
@@ -134,3 +134,16 @@ Cada fase debe dejar la rama compilable y preservar el comportamiento existente.
 - Los eventos de timeline pueden ser consumidos por una capa de animación sin dependencia de motor.
 - El avance es determinista y monotónico; no utiliza reloj de pared.
 - La migración preserva los checkpoints antiguos sin pérdida silenciosa de acciones.
+
+## 11. Atomicidad de cada acción
+
+La atomicidad no significa que el runtime pueda revertir arbitrariamente efectos externos. Significa que cada transición lógica se prepara por completo antes de publicarse y que los resultados temporales no se pierden si el consumidor falla.
+
+- **Inicio:** valida actor, definición, ID y marcadores de tick inicial antes de publicar la ejecución. El ID consumido no puede reutilizarse después de completar o cancelar la acción.
+- **Avance:** calcula en memoria candidata todas las ejecuciones y todos los marcadores del intervalo. Solo después de terminar correctamente esos cálculos publica el nuevo reloj, las ejecuciones supervivientes y el outbox. Un fallo previo al punto de commit deja intacto el estado anterior.
+- **Eventos:** cada marcador tiene una secuencia monotónica. Los marcadores del inicio y los cruzados por avances se guardan como pendientes y se incluyen en el snapshot. Un reintento puede volver a entregarlos; por eso el contrato es al menos una vez y exige deduplicación por secuencia.
+- **Reconocimiento:** se validan todas las secuencias antes de retirar ninguna. Los eventos pendientes de una misma acción se reconocen como grupo, no parcialmente.
+- **Consumidores:** deben procesar los efectos de cada grupo mediante reducers puros sobre estado inmutable o una transacción durable verificable. Solo después de confirmar esa transacción deben reconocer los eventos. El runtime no promete rollback de mutaciones externas ni exactamente-una-vez en sistemas ajenos.
+- **Acciones independientes:** el fallo al preparar una acción no debe publicar parcialmente esa acción. La política de consumidor decide si el fallo aborta también otras acciones concurrentes; el runtime no inventa esa política.
+
+El outbox se incorpora al checkpoint schema 4. El snapshot de esquemas anteriores puede migrarse, pero no puede reconstruir marcadores pendientes que nunca fueron persistidos.
