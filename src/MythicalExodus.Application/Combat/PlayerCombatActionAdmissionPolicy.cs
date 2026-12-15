@@ -124,8 +124,9 @@ public sealed class PlayerCombatActionAdmissionPolicy
             if (kind == CombatScheduledActionKind.Offensive && actor.PendingCommand is not null)
             {
                 var actionId = _scheduler.ReserveActionInstanceId();
-                actor.PendingAttack = CreatePendingState(
-                    actionId, request.ActorId, kind, timeline, concurrency);
+                actor.PendingAttack = CombatEncounterActionScheduler.CaptureAction(
+                    actionId, request.ActorId, kind, timeline,
+                    concurrency ?? new CombatActionConcurrencyProfile(), null, null);
                 receipt = new CombatActionScheduleReceipt(
                     actionId, CombatActionScheduleStatus.Deferred, null,
                     "A higher-priority non-offensive player command is already pending.");
@@ -179,7 +180,9 @@ public sealed class PlayerCombatActionAdmissionPolicy
     {
         if (receipt.Status == CombatActionScheduleStatus.Deferred)
         {
-            var pending = CreatePendingState(receipt.ActionInstanceId, actorId, kind, timeline, concurrency);
+            var pending = CombatEncounterActionScheduler.CaptureAction(
+                receipt.ActionInstanceId, actorId, kind, timeline,
+                concurrency ?? new CombatActionConcurrencyProfile(), null, null);
             if (kind == CombatScheduledActionKind.Offensive)
             {
                 actor.PendingAttack = pending;
@@ -301,35 +304,4 @@ public sealed class PlayerCombatActionAdmissionPolicy
             CombatScheduledActionKind.Jump or
             CombatScheduledActionKind.Run;
 
-    private static CombatSchedulerActionState CreatePendingState(
-        long actionId,
-        EntityId actorId,
-        CombatScheduledActionKind kind,
-        CombatActionTimelineDefinition timeline,
-        CombatActionConcurrencyProfile? concurrency)
-    {
-        var rootMotion = timeline.RootMotion?.Keyframes.Select(keyframe =>
-            new CombatSchedulerRootMotionKeyframeState(
-                keyframe.Tick,
-                keyframe.CumulativeDisplacement.X,
-                keyframe.CumulativeDisplacement.Y,
-                keyframe.CumulativeDisplacement.Z)).ToArray();
-
-        return new CombatSchedulerActionState(
-            actionId,
-            actorId.Value,
-            kind,
-            timeline.ActionId.Value,
-            timeline.DurationTicks,
-            timeline.RecoveryTicks,
-            timeline.ActivePhaseStartsAtTick,
-            timeline.ActiveWindows.Select(window =>
-                new[] { window.OpensAtTick, window.ClosesAtTick }).ToArray(),
-            timeline.CancellationWindows.Select(window =>
-                new[] { window.OpensAtTick, window.ClosesAtTick }).ToArray(),
-            rootMotion,
-            concurrency ?? new CombatActionConcurrencyProfile(),
-            StartedAtTick: null,
-            CurrentTick: null);
-    }
 }
