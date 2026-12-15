@@ -53,7 +53,8 @@ public sealed record ActionExecution
         if (IsCancelled || tick < CurrentTick)
             return false;
         var elapsed = checked((int)(tick - StartedAtTick));
-        return GetPhase(tick) is ActionExecutionPhase.Startup or ActionExecutionPhase.Active &&
+        var phase = GetPhase(tick);
+        return (phase is ActionExecutionPhase.Startup or ActionExecutionPhase.Active) &&
                Definition.CancellationWindows.Any(window => window.Contains(elapsed));
     }
 
@@ -76,7 +77,7 @@ public sealed record ActionExecution
         return Definition.Events.Where(item => item.Tick == elapsed).ToArray();
     }
 
-    /// <summary>Returns timeline markers crossed after one tick and up to the next tick, inclusive.</summary>
+    /// <summary>Returns timeline markers after the first tick and through the target tick, inclusive.</summary>
     public IReadOnlyList<ActionTimelineEvent> GetEventsCrossedByAdvance(long fromTickExclusive, long toTickInclusive)
     {
         if (fromTickExclusive < StartedAtTick || toTickInclusive < fromTickExclusive)
