@@ -186,10 +186,8 @@ La integración debe poder demostrar, como mínimo:
 11. Las restricciones de escalada, pared, gancho, balanceo y estado aéreo se validan según el movimiento contextual.
 12. La recepción de un comando no cancela por sí sola una acción activa; el reemplazo se valida mediante las ventanas y excepciones aplicables.
 
-### Casos que permanecen pendientes de precisión
+### Decisiones cerradas y parámetros aún externos a esta política
 
-- Cómo interactúa una habilidad especial con un ataque que ya estaba pendiente.
-- Si la regla de “último comando” conserva un único comando global entre todas las acciones no combativas o un último comando por canal/categoría. La formulación aprobada establece un único comando más reciente, pero la separación técnica de canales debe respetar ese resultado observable.
-- Las condiciones específicas y parámetros espaciales de cada desplazamiento especial.
-
-No se deben cerrar estos puntos mediante suposiciones de implementación. Deben resolverse como decisiones de diseño o mantenerse explícitamente configurables sin cambiar el comportamiento aprobado.
+- Al comenzar una habilidad especial, se descarta el ataque pendiente y no se reserva para después de la habilidad.
+- Existe un único comando no ofensivo más reciente por combatiente, compartido entre todas las categorías; no hay colas separadas por canal.
+- Permanecen fuera de esta política los parámetros espaciales concretos de cada desplazamiento especial (alcances, radios, superficies válidas y transiciones). La política recibe la clasificación de movimiento y aplica el orden de admisión ya aprobado, sin inventar esos parámetros.
