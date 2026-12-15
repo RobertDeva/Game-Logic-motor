@@ -31,5 +31,16 @@ public sealed record CombatWeaponPose
     public CombatVector3 TransformPoint(CombatVector3 localPoint) =>
         Origin + (Right * localPoint.X) + (Up * localPoint.Y) + (Forward * localPoint.Z);
 
+    private static bool IsUnit(CombatVector3 value) =>
+        Math.Abs(Dot(value, value) - 1m) <= Tolerance;
+
+    private static decimal Dot(CombatVector3 first, CombatVector3 second) =>
+        (first.X * second.X) + (first.Y * second.Y) + (first.Z * second.Z);
+
+    private static CombatVector3 Cross(CombatVector3 first, CombatVector3 second) =>
+        new(
+            (first.Y * second.Z) - (first.Z * second.Y),
+            (first.Z * second.X) - (first.X * second.Z),
+            (first.X * second.Y) - (first.Y * second.X));
 }
 
