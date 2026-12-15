@@ -163,6 +163,24 @@ public sealed class SharedActionRuntimeTests
     }
 
     [Fact]
+    public void External_policy_reservations_can_be_rehydrated_after_runtime_restore()
+    {
+        var actor = EntityId.New();
+        var definition = Definition("action.restored-pending", 8, 0, 1);
+        var runtime = new ActionExecutionRuntime();
+        var reservedId = runtime.ReserveInstanceId();
+        var snapshot = runtime.CaptureState();
+
+        var restored = ActionExecutionRuntime.RestoreState(
+            snapshot,
+            id => id == definition.ActionId ? definition : throw new KeyNotFoundException(id.Value));
+        restored.RestoreReservedInstanceId(reservedId);
+        restored.StartWithInstanceId(actor, reservedId, definition);
+
+        Assert.Equal(reservedId, Assert.Single(restored.GetActive(actor)).InstanceId);
+    }
+
+    [Fact]
     public void Completed_action_instance_ids_cannot_be_reused()
     {
         var runtime = new ActionExecutionRuntime();
