@@ -399,7 +399,7 @@ public sealed class HeadlessCombatRuntime
     /// <summary>Encounter action scheduler sharing the host's deterministic logical clock.</summary>
     public CombatEncounterActionScheduler Actions => _actionScheduler;
 
-    /// <summary>Normalized combat command input routed into the encounter scheduler.</summary>
+    /// <summary>Actor-neutral immediate input router. Player discrete commands should use PlayerActions.</summary>
     public CombatActionInputRouter ActionInputs => _actionInputs;
 
     /// <summary>COMBAT-010 player admission policy with separately persisted pending intents.</summary>
