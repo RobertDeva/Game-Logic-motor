@@ -72,6 +72,15 @@ public sealed class ActionExecutionRuntime
         _reservedInstanceIds.Add(instanceId);
     }
 
+    /// <summary>Releases an identity when its external pending intent is discarded or replaced.</summary>
+    public bool ReleaseReservedInstanceId(long instanceId)
+    {
+        if (!_reservedInstanceIds.Remove(instanceId))
+            return false;
+        StateChanged?.Invoke();
+        return true;
+    }
+
     /// <summary>Restores an identity retained by an external admission policy.</summary>
     public void RestoreReservedInstanceId(long instanceId)
     {
