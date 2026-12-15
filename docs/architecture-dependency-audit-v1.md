@@ -59,6 +59,10 @@ These immutable data types now live in `MythicalExodus.Domain.Combat`. The opera
 
 `CombatTemporalState` is an immutable, revisioned combat-domain state composed entirely of Domain types and now lives in `Domain.Combat`. Its temporal transition operation is public because the application temporal coordinator applies that domain transition. The persistence port now references `Domain.Combat`, not `Application.Combat`. The dependency direction is therefore one-way: Combat application orchestration may consume the persistence port, while the persistence contract no longer depends on the Combat application module.
 
+### Corrected adapter placement
+
+`InMemoryCombatTemporalStateStore` was a concrete reference adapter embedded beside the Application-owned `ICombatTemporalStateStore` port. It has been moved to `Infrastructure.Persistence`; Application now contains only the temporal-store contract, while tests and runtime hosts consume the in-memory adapter through the same port as the durable stores. This keeps concrete storage implementations out of the Application layer.
+
 ### Intentional Application ports used by Infrastructure
 
 Infrastructure still references Application for:
