@@ -46,6 +46,27 @@ public sealed class CombatActionInputRouter
     }
 
     /// <summary>
+    /// Attempts immediate admission without using the scheduler FIFO. Deferred
+    /// commands remain the responsibility of the caller's input policy.
+    /// </summary>
+    public CombatActionScheduleReceipt SubmitImmediately(
+        CombatActionRequest request,
+        CombatScheduledActionKind kind,
+        CombatActionTimelineDefinition timeline,
+        CombatActionConcurrencyProfile? concurrency = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(timeline);
+
+        if (request.ActionId != timeline.ActionId)
+            throw new ArgumentException(
+                "The command action identifier must match its authored timeline.",
+                nameof(timeline));
+
+        return _scheduler.TryScheduleImmediately(request.ActorId, kind, timeline, concurrency);
+    }
+
+    /// <summary>
     /// Interprets the single Block input and schedules at most one active or
     /// pending Block action per combatant. The returned intent is per-frame and
     /// must be retained by the impact caller for the corresponding tick.
