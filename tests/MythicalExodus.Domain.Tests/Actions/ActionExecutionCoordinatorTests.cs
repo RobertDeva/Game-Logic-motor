@@ -43,7 +43,13 @@ public sealed class ActionExecutionCoordinatorTests
         Assert.Null(result.InstanceId);
         Assert.Equal(7, result.Tick);
         Assert.Equal("Policy decision.", result.Reason);
-        Assert.Equal(before, runtime.CaptureState());
+        var after = runtime.CaptureState();
+        Assert.Equal(before.CurrentTick, after.CurrentTick);
+        Assert.Equal(before.NextInstanceId, after.NextInstanceId);
+        Assert.Equal(before.NextEventSequence, after.NextEventSequence);
+        Assert.Empty(after.ActiveExecutions);
+        Assert.Empty(after.PendingEvents!);
+        Assert.Empty(after.ReservedInstanceIds!);
         Assert.Empty(runtime.GetActive(actor));
     }
 
