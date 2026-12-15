@@ -1011,7 +1011,7 @@ public sealed class HeadlessCombatRuntimeTests
                 recoveryTicks: 0,
                 activeWindows: [],
                 activePhaseStartsAtTick: 1);
-            var block = runtime.PlayerActions.SubmitBlockInput(
+            var block = runtime.ActionInputs.SubmitBlockInput(
                 defenderId,
                 new CombatBlockInputFrame(PressedThisTick: true, IsHeld: true),
                 new CombatPerfectBlockWindow(runtime.Now.Tick, runtime.Now.Tick),
