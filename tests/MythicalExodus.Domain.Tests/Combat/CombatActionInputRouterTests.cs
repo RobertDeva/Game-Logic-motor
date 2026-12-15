@@ -37,7 +37,7 @@ public sealed class CombatActionInputRouterTests
             attack);
 
         Assert.Equal(CombatActionScheduleStatus.Deferred, receipt.Status);
-        Assert.Equal(0, scheduler.GetPendingActionCount(player));
+        Assert.Empty(scheduler.CaptureState().PendingActions);
         Assert.Equal(CombatScheduledActionKind.Ability,
             Assert.Single(scheduler.GetActiveActions(player)).Kind);
     }
@@ -65,7 +65,7 @@ public sealed class CombatActionInputRouterTests
             timeline);
 
         Assert.Equal(CombatActionScheduleStatus.Started, receipt.Status);
-        Assert.Equal(0, scheduler.GetPendingActionCount(player));
+        Assert.Empty(scheduler.CaptureState().PendingActions);
         Assert.Equal(receipt.ActionInstanceId, Assert.Single(scheduler.GetActiveActions(player)).ActionInstanceId);
     }
 
@@ -92,7 +92,7 @@ public sealed class CombatActionInputRouterTests
         var active = Assert.Single(scheduler.GetActiveActions(player));
         Assert.Equal(receipt.ActionInstanceId, active.ActionInstanceId);
         Assert.Equal(CombatScheduledActionKind.Block, active.Kind);
-        Assert.Equal(0, scheduler.GetPendingActionCount(player));
+        Assert.Empty(scheduler.CaptureState().PendingActions);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class CombatActionInputRouterTests
             timeline);
 
         Assert.Equal(CombatActionScheduleStatus.Deferred, receipt.Status);
-        Assert.Equal(0, scheduler.GetPendingActionCount(player));
+        Assert.Empty(scheduler.CaptureState().PendingActions);
         Assert.Single(scheduler.GetActiveActions(player));
     }
 
@@ -137,7 +137,7 @@ public sealed class CombatActionInputRouterTests
         Assert.Equal(CombatActionScheduleStatus.Deferred, receipt.Status);
         var active = Assert.Single(scheduler.GetActiveActions(player));
         Assert.Equal(CombatScheduledActionKind.Ability, active.Kind);
-        Assert.Equal(0, scheduler.GetPendingActionCount(player));
+        Assert.Empty(scheduler.CaptureState().PendingActions);
     }
 
     [Fact]
