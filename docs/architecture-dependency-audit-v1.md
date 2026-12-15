@@ -108,14 +108,14 @@ CombatActionExecution / Domain timeline
 Combat impact and simulation coordinators
 ```
 
-The scheduler now owns only the shared logical clock, combatant registration/activity, and active action executions. `AdvanceTo` never retries deferred requests. `TryScheduleImmediately` is the normal admission API; the obsolete `Schedule` alias delegates to it and does not enqueue. The old `PendingActions` member remains only in the scheduler-state DTO as an empty legacy wire field so older JSON can be read by the host migration path.
+The scheduler now owns only the shared logical clock, combatant registration/activity, and active action executions. `AdvanceTo` never retries deferred requests. `TryScheduleImmediately` admits new requests immediately; `TryStartRetainedAction` starts an intent explicitly retained by an external actor policy. The old `PendingActions` member remains only as a nullable read-compatibility property in the scheduler-state DTO; new captures omit it.
 
 Actor-specific state is outside the scheduler:
 - `PlayerCombatActionAdmissionPolicy` implements COMBAT-010 with one pending attack and one latest non-offensive command per player combatant.
 - `LegacyQueuedCombatActionCompatibilityPolicy` preserves FIFO requests found in pre-v2 runtime checkpoints only. It is not used for new commands or as a default NPC/enemy policy.
 - Both policy snapshots are persisted in the same runtime checkpoint as active scheduler executions. Scheduler notifications can be batched so a policy transition and its corresponding active-action transition are checkpointed together.
 
-The headless host migrates unversioned/version-1 checkpoints by extracting `Scheduler.PendingActions`, validating action IDs and actor references, and restoring them into the explicit legacy compatibility policy. New checkpoints use runtime-checkpoint schema 2, store policy snapshots at the checkpoint root, and keep scheduler pending state empty. A direct scheduler restore rejects legacy pending state until the host has migrated it. No saved action is silently dropped.
+The headless host migrates unversioned/version-1 checkpoints by extracting `Scheduler.PendingActions`, validating action IDs and actor references, and restoring them into the explicit legacy compatibility policy. New checkpoints use runtime-checkpoint schema 2, store policy snapshots at the checkpoint root, and omit the legacy scheduler pending field. A direct scheduler restore rejects legacy pending state until the host has migrated it. No saved action is silently dropped.
 
 ## 4. Rules for future changes
 
