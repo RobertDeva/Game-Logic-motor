@@ -148,7 +148,7 @@ public sealed class CombatEncounterActionScheduler
     public long CurrentTick => _runtime.CurrentTick;
 
     /// <summary>The shared generic runtime used by this combat adapter.</summary>
-    public ActionExecutionRuntime SharedRuntime => _runtime;
+    internal ActionExecutionRuntime SharedRuntime => _runtime;
 
     /// <summary>Captures the generic clock, identity sequence and active executions independently of combat metadata.</summary>
     public ActionExecutionRuntimeState CaptureRuntimeState() => _runtime.CaptureState();
