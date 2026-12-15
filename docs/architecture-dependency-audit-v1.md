@@ -132,6 +132,6 @@ The headless host migrates unversioned/version-1 checkpoints by extracting `Sche
 
 - Project-reference graph inspected from all production/test/benchmark project files.
 - Source ownership of the weapon pose-track model corrected.
-- Previous dependency-only refactor passed a full .NET 8 Release build and test suite in CI run #875.
-- Scheduler/admission/persistence refactor validation is pending the CI run for the latest branch head.
-- Do not treat the previous CI result as validation of the new policy and migration code.
+- Dependency-only refactor passed a full .NET 8 Release build and test suite in CI run #875.
+- Final scheduler/admission/persistence implementation passed restore, full .NET 8 Release build, full test suite and all 12 performance benchmarks in CI run #1023.
+- Performance report artifact: https://github.com/RobertDeva/Game-Logic-motor/actions/runs/49538773624/artifacts/16879366540.
