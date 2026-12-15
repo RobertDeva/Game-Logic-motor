@@ -251,7 +251,7 @@ public sealed class HeadlessCombatRuntimeTests
             using (var checkpointDocument = JsonDocument.Parse(persistedCheckpoint!))
             {
                 var root = checkpointDocument.RootElement;
-                Assert.Equal(3, root.GetProperty("SchemaVersion").GetInt32());
+                Assert.Equal(4, root.GetProperty("SchemaVersion").GetInt32());
                 var genericRuntime = root.GetProperty("ActionRuntime");
                 Assert.Equal(2L, genericRuntime.GetProperty("CurrentTick").GetInt64());
                 Assert.Equal(3L, genericRuntime.GetProperty("NextInstanceId").GetInt64());
