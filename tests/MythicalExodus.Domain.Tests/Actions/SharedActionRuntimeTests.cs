@@ -334,6 +334,74 @@ public sealed class SharedActionRuntimeTests
         Assert.Empty(execution.GetEventsAt(103));
     }
 
+    [Fact]
+    public void Restore_rejects_pending_event_not_authored_by_its_action_definition()
+    {
+        var actor = EntityId.New();
+        var definition = new ActionTimelineDefinition(
+            new ActionId("action.restore-event-integrity"),
+            durationTicks: 8,
+            recoveryTicks: 0,
+            activePhaseStartsAtTick: 1,
+            events: [new ActionTimelineEvent("action.real-marker", 2)]);
+        var runtime = new ActionExecutionRuntime();
+        runtime.Start(actor, definition);
+        runtime.AdvanceTo(3);
+        var state = runtime.CaptureState();
+        var pending = Assert.Single(state.PendingEvents!);
+        var tampered = state with
+        {
+            PendingEvents =
+            [
+                pending with
+                {
+                    Event = new ActionTimelineEvent("action.forged-marker", 2)
+                }
+            ]
+        };
+
+        Assert.Throws<InvalidDataException>(() =>
+            ActionExecutionRuntime.RestoreState(
+                tampered,
+                id => id == definition.ActionId ? definition : throw new KeyNotFoundException(id.Value)));
+    }
+
+    [Fact]
+    public void Restore_rejects_events_with_inconsistent_action_instance_identity()
+    {
+        var actor = EntityId.New();
+        var otherActor = EntityId.New();
+        var definition = new ActionTimelineDefinition(
+            new ActionId("action.restore-instance-integrity"),
+            durationTicks: 8,
+            recoveryTicks: 0,
+            activePhaseStartsAtTick: 1,
+            events:
+            [
+                new ActionTimelineEvent("action.first", 1),
+                new ActionTimelineEvent("action.second", 3)
+            ]);
+        var runtime = new ActionExecutionRuntime();
+        var instanceId = runtime.Start(actor, definition);
+        runtime.AdvanceTo(4);
+        var state = runtime.CaptureState();
+        var events = state.PendingEvents!;
+        var tampered = state with
+        {
+            PendingEvents =
+            [
+                events[0],
+                events[1] with { ActorId = otherActor.Value }
+            ]
+        };
+
+        Assert.Throws<InvalidDataException>(() =>
+            ActionExecutionRuntime.RestoreState(
+                tampered,
+                id => id == definition.ActionId ? definition : throw new KeyNotFoundException(id.Value)));
+        Assert.Equal(instanceId, events[0].InstanceId);
+    }
+
     private static ActionTimelineDefinition Definition(
         string id, int duration, int recovery, int activeStart) =>
         new(new ActionId(id), duration, recovery, activeStart);
