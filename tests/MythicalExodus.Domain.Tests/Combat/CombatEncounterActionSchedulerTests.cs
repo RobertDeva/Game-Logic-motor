@@ -273,7 +273,7 @@ public sealed class CombatEncounterActionSchedulerTests
         var restoredState = System.Text.Json.JsonSerializer.Deserialize<CombatEncounterActionSchedulerState>(serialized)!;
         var restored = CombatEncounterActionScheduler.RestoreState(restoredState);
 
-        Assert.Empty(restoredState.PendingActions);
+        Assert.Null(restoredState.PendingActions);
         Assert.Equal(scheduler.CurrentTick, restored.CurrentTick);
         var expected = Assert.Single(scheduler.GetActiveActions(player));
         var actual = Assert.Single(restored.GetActiveActions(player));
