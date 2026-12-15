@@ -60,7 +60,6 @@ public sealed class ActionExecutionRuntime
         _currentTick = initialTick;
     }
 
-    public event Action? StateChanged;
     public long CurrentTick => _currentTick;
 
     /// <summary>Ensures an externally persisted pending intent owns its reserved identity.</summary>
@@ -81,7 +80,6 @@ public sealed class ActionExecutionRuntime
         var nextReservations = new HashSet<long>(_reservedInstanceIds);
         nextReservations.Remove(instanceId);
         _reservedInstanceIds = nextReservations;
-        StateChanged?.Invoke();
         return true;
     }
 
@@ -112,7 +110,6 @@ public sealed class ActionExecutionRuntime
         var nextReservations = new HashSet<long>(_reservedInstanceIds) { id };
         _reservedInstanceIds = nextReservations;
         _nextInstanceId = next;
-        StateChanged?.Invoke();
         return id;
     }
 
@@ -139,7 +136,6 @@ public sealed class ActionExecutionRuntime
         _pendingEvents = nextPendingEvents;
         _nextInstanceId = nextInstanceId;
         _nextEventSequence = nextEventSequence;
-        StateChanged?.Invoke();
         return instanceId;
     }
 
@@ -168,7 +164,6 @@ public sealed class ActionExecutionRuntime
         _reservedInstanceIds = nextReservations;
         _pendingEvents = nextPendingEvents;
         _nextEventSequence = nextEventSequence;
-        StateChanged?.Invoke();
     }
 
     /// <summary>Restores an active execution from a domain adapter using the shared clock and identity.</summary>
@@ -228,7 +223,6 @@ public sealed class ActionExecutionRuntime
         var nextActive = CloneActiveExecutions();
         nextActive.Remove(actorId);
         _active = nextActive;
-        StateChanged?.Invoke();
         return executions.Count;
     }
 
@@ -245,7 +239,6 @@ public sealed class ActionExecutionRuntime
         if (nextExecutions.Count == 0)
             nextActive.Remove(actorId);
         _active = nextActive;
-        StateChanged?.Invoke();
         return true;
     }
 
@@ -316,7 +309,6 @@ public sealed class ActionExecutionRuntime
         _currentTick = tick;
         _nextEventSequence = nextEventSequence;
         _pendingEvents = nextPendingEvents;
-        StateChanged?.Invoke();
         return Array.AsReadOnly(emitted);
     }
 
@@ -372,7 +364,6 @@ public sealed class ActionExecutionRuntime
             .Where(item => !requested.Contains(item.Sequence))
             .ToList();
         _pendingEvents = nextPendingEvents;
-        StateChanged?.Invoke();
     }
 
     /// <summary>
