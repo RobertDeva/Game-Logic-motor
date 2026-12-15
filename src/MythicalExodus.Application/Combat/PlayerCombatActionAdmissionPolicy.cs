@@ -45,7 +45,8 @@ public sealed class PlayerCombatActionAdmissionPolicy
             return policy;
 
         ArgumentNullException.ThrowIfNull(state.Combatants);
-        var actionIds = new HashSet<long>();
+        var schedulerState = scheduler.CaptureState();
+        var actionIds = schedulerState.ActiveActions.Select(action => action.ActionInstanceId).ToHashSet();
         foreach (var actor in state.Combatants)
         {
             if (actor is null || actor.CombatantId == Guid.Empty)
@@ -56,8 +57,11 @@ public sealed class PlayerCombatActionAdmissionPolicy
                 !policy._actors.TryAdd(actorId, new ActorState()))
                 throw new InvalidDataException("The player admission-policy snapshot references an unregistered, non-player, or duplicated combatant.");
 
-            ValidatePending(actor.PendingAttack, CombatScheduledActionKind.Offensive, actionIds);
-            ValidatePending(actor.PendingCommand, expectedKind: null, actionIds);
+            ValidatePending(actor.PendingAttack, CombatScheduledActionKind.Offensive, schedulerState.NextActionInstanceId, actionIds);
+            ValidatePending(actor.PendingCommand, expectedKind: null, schedulerState.NextActionInstanceId, actionIds);
+            if ((actor.PendingAttack is not null && actor.PendingAttack.CombatantId != actor.CombatantId) ||
+                (actor.PendingCommand is not null && actor.PendingCommand.CombatantId != actor.CombatantId))
+                throw new InvalidDataException("A pending player intent belongs to a different combatant.");
             if (actor.PendingCommand?.Kind == CombatScheduledActionKind.Offensive)
                 throw new InvalidDataException("An offensive action cannot occupy the non-offensive command slot.");
 
@@ -71,11 +75,12 @@ public sealed class PlayerCombatActionAdmissionPolicy
     private static void ValidatePending(
         CombatSchedulerActionState? action,
         CombatScheduledActionKind? expectedKind,
+        long nextActionInstanceId,
         ISet<long> actionIds)
     {
         if (action is null)
             return;
-        if (action.ActionInstanceId <= 0 || action.CombatantId == Guid.Empty ||
+        if (action.ActionInstanceId <= 0 || action.ActionInstanceId >= nextActionInstanceId || action.CombatantId == Guid.Empty ||
             !Enum.IsDefined(action.Kind) || action.StartedAtTick is not null ||
             action.CurrentTick is not null || string.IsNullOrWhiteSpace(action.ActionId) ||
             action.Concurrency is null || !actionIds.Add(action.ActionInstanceId) ||
