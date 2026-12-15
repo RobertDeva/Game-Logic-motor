@@ -155,8 +155,8 @@ public sealed class HeadlessCombatRuntimeTests
                 .SaveRuntimeCheckpoint(legacyCheckpoint);
 
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-            Assert.Equal(1, restored.Actions.GetActiveActions(player.Id).Count);
-            Assert.Equal(2L, restored.Actions.GetActiveActions(player.Id)[0].Execution.CurrentTick);
+            var restoredActiveAction = Assert.Single(restored.Actions.GetActiveActions(player.Id));
+            Assert.Equal(2L, restoredActiveAction.Execution.CurrentTick);
 
             var resumed = restored.AdvanceAndProcess(
                 SimulationDuration.FromTicks(10),
