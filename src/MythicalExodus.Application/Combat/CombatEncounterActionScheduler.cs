@@ -72,9 +72,10 @@ public sealed record CombatEncounterActionSchedulerState(
     IReadOnlyList<CombatSchedulerActionState>? PendingActions = null);
 
 /// <summary>
-/// Deterministic encounter-level scheduler for concurrent action timelines.
-/// It owns action execution and ordering, not movement, geometry, animation or
-/// impact resolution. All times are integer simulation ticks.
+/// Deterministic combat adapter for encounter-specific admission and concurrency.
+/// The shared ActionExecutionRuntime owns the logical clock and active execution
+/// state; this adapter owns combatant roles, combat metadata and combat-specific
+/// compatibility rules. It has no generic command queue. All times are integer ticks.
 /// </summary>
 public sealed class CombatEncounterActionScheduler
 {
