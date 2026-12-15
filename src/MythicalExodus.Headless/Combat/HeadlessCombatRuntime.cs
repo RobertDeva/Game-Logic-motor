@@ -103,9 +103,11 @@ public sealed class HeadlessCombatRuntime
             var checkpoint = JsonSerializer.Deserialize<PersistedCombatRuntimeCheckpoint>(checkpointJson)
                 ?? throw new InvalidDataException("The persisted combat runtime checkpoint is empty or invalid.");
             var checkpointSchemaVersion = checkpoint.SchemaVersion ?? 1;
-            if (checkpointSchemaVersion is < 1 or > 2)
+            if (checkpointSchemaVersion is < 1 or > 3)
                 throw new InvalidDataException($"Unsupported combat runtime checkpoint schema version '{checkpointSchemaVersion}'.");
 
+            if (checkpointSchemaVersion >= 3 && checkpoint.ActionRuntime is null)
+                throw new InvalidDataException("Schema 3 checkpoints must include the generic action runtime snapshot.");
             if (checkpoint.Scheduler.Combatants is null || checkpoint.Scheduler.ActiveActions is null)
                 throw new InvalidDataException("The persisted scheduler snapshot is missing its combatant or active-action collections.");
             if (checkpoint.Scheduler.Combatants.Any(combatant => combatant is null) ||
@@ -162,7 +164,9 @@ public sealed class HeadlessCombatRuntime
                     (pendingJournal.Tick != _clock.Now.Tick || pendingJournal.Tick != checkpoint.Scheduler.CurrentTick))
                     throw new InvalidDataException("The pending temporal tick does not match its scheduler and clock checkpoints.");
             }
-            _actionScheduler = CombatEncounterActionScheduler.RestoreState(schedulerSnapshot);
+            _actionScheduler = checkpoint.ActionRuntime is null
+                ? CombatEncounterActionScheduler.RestoreState(schedulerSnapshot)
+                : CombatEncounterActionScheduler.RestoreState(schedulerSnapshot, checkpoint.ActionRuntime);
             _playerActionAdmission = PlayerCombatActionAdmissionPolicy.Restore(
                 _actionScheduler, checkpoint.PlayerActionAdmission);
             _spatialSimulation = CombatSpatialSimulation.RestoreState(checkpoint.Spatial);
@@ -348,7 +352,8 @@ public sealed class HeadlessCombatRuntime
         PendingCombatTickJournal? PendingTickJournal = null,
         int? SchemaVersion = null,
         LegacyQueuedCombatActionPolicyState? LegacyQueuedActions = null,
-        PlayerCombatActionAdmissionPolicyState? PlayerActionAdmission = null);
+        PlayerCombatActionAdmissionPolicyState? PlayerActionAdmission = null,
+        MythicalExodus.Application.Actions.ActionExecutionRuntimeState? ActionRuntime = null);
 
     private void EnsureNoPendingTickRosterMutation()
     {
@@ -370,7 +375,8 @@ public sealed class HeadlessCombatRuntime
             _weaponImpactLedger.CaptureState(), _contactRearmTracker.CaptureState(),
             _weaponMotionAssets.Values.OrderBy(asset => asset.AssetId, StringComparer.Ordinal).ToArray(),
             _pendingTickJournal,
-            SchemaVersion: 2,
+            SchemaVersion: 3,
+            ActionRuntime: _actionScheduler.CaptureRuntimeState(),
             LegacyQueuedActions: _legacyQueuedActions.CaptureState(),
             PlayerActionAdmission: _playerActionAdmission.CaptureState());
         _runtimeCheckpointStore.SaveRuntimeCheckpoint(JsonSerializer.Serialize(checkpoint));
@@ -409,7 +415,10 @@ public sealed class HeadlessCombatRuntime
 
     public SimulationInstant Now => _clock.Now;
 
-    /// <summary>Encounter action scheduler sharing the host's deterministic logical clock.</summary>
+    /// <summary>Generic action runtime shared by temporal adapters hosted in this composition root.</summary>
+    public MythicalExodus.Application.Actions.ActionExecutionRuntime ActionRuntime => _actionScheduler.SharedRuntime;
+
+    /// <summary>Combat adapter sharing the host's deterministic logical clock and generic action runtime.</summary>
     public CombatEncounterActionScheduler Actions => _actionScheduler;
 
     /// <summary>Actor-neutral immediate input router. Player discrete commands should use PlayerActions.</summary>
