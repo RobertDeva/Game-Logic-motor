@@ -29,7 +29,7 @@ public sealed record ActiveActionExecution(
 public sealed record ActionTimelineEventOccurrence(
     long Sequence,
     long InstanceId,
-    EntityId ActorId,
+    Guid ActorId,
     long Tick,
     ActionTimelineEvent Event);
 
@@ -228,7 +228,7 @@ public sealed class ActionExecutionRuntime
                     emitted.Add(new ActionTimelineEventOccurrence(
                         sequence,
                         active.InstanceId,
-                        active.ActorId,
+                        active.ActorId.Value,
                         checked(active.Execution.StartedAtTick + marker.Tick),
                         marker));
                 }
@@ -315,7 +315,7 @@ public sealed class ActionExecutionRuntime
         foreach (var marker in markers)
         {
             occurrences.Add(new ActionTimelineEventOccurrence(
-                sequence, instanceId, actorId, tick, marker));
+                sequence, instanceId, actorId.Value, tick, marker));
             sequence = checked(sequence + 1);
         }
         return occurrences;
@@ -392,7 +392,7 @@ public sealed class ActionExecutionRuntime
         foreach (var pending in pendingEvents.OrderBy(item => item.Sequence))
         {
             if (pending is null || pending.Sequence <= 0 || pending.Sequence >= state.NextEventSequence ||
-                pending.InstanceId <= 0 || pending.ActorId.Value == Guid.Empty || pending.Tick < 0 ||
+                pending.InstanceId <= 0 || pending.ActorId == Guid.Empty || pending.Tick < 0 ||
                 pending.Tick > state.CurrentTick || pending.Event is null ||
                 !pendingSequences.Add(pending.Sequence))
                 throw new InvalidDataException("The action runtime snapshot contains an invalid or duplicated pending event.");
