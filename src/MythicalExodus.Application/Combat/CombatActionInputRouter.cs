@@ -85,7 +85,7 @@ public sealed class CombatActionInputRouter
 
         var intent = _blockInterpreter.Interpret(input, _scheduler.CurrentTick, perfectWindow);
         if (!intent.StartActionRequested ||
-            _scheduler.HasActiveOrPendingAction(combatantId, CombatScheduledActionKind.Block))
+            _scheduler.HasActiveAction(combatantId, CombatScheduledActionKind.Block))
         {
             return new CombatBlockInputSubmission(intent, null);
         }
