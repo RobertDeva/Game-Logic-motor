@@ -1,0 +1,131 @@
+# Núcleo compartido de acciones y animaciones — arquitectura v1
+
+**Estado:** decisión arquitectónica aprobada; migración de código pendiente.
+**Rama de trabajo:** `refactor/combat-scheduler-neutral-admission-v1`
+**Alcance:** Mythical Exodus primero; diseño reutilizable para el framework multijuegos.
+
+## 1. Decisión fundamental
+
+El scheduler no pertenece al combate. El sistema compartido será un **Action & Animation Runtime** reutilizable por cualquier subsistema que necesite coordinar acciones temporales, fases, interrupciones, concurrencia o eventos sincronizados con una animación.
+
+El combate será un adaptador/consumidor de ese runtime. Sus reglas no se trasladan al núcleo genérico.
+
+El runtime es lógico y determinista: no depende de un motor gráfico, Animator, GameObject, físicas del motor, reloj de pared ni dispositivos de entrada.
+
+## 2. Responsabilidades del núcleo compartido
+
+El núcleo compartido puede proporcionar únicamente mecanismos transversales:
+
+- Reloj lógico determinista basado en ticks y avance monotónico.
+- Identidad estable de cada instancia de ejecución.
+- Definiciones temporales y creación de ejecuciones concretas.
+- Fases de ejecución y transiciones de ciclo de vida.
+- Avance, finalización, cancelación e interrupción mediante primitivas explícitas.
+- Coordinación de varias ejecuciones y de sus recursos/canales exclusivos cuando la regla sea declarada por el consumidor.
+- Eventos temporales sincronizados con la línea temporal de una acción.
+- Captura y restauración de las ejecuciones activas.
+- Notificaciones de cambio aptas para checkpoint atómico.
+
+No decide qué comando tiene prioridad, qué entrada se conserva, qué acción puede sustituir a otra según el diseño de un sistema, ni qué significa una acción para el juego.
+
+## 3. Definiciones, ejecuciones y timelines
+
+Se distinguen tres conceptos:
+
+1. **Action definition:** identidad y configuración inmutable/reutilizable de una acción. No es una ejecución.
+2. **Action timeline:** descripción temporal independiente de una instancia concreta: duración, fases, eventos y ventanas opcionales. No debe exigir hitboxes ni movimiento raíz.
+3. **Action execution:** instancia identificable que enlaza una definición/timeline con un actor, tick inicial, tick actual y estado de ciclo de vida.
+
+Una acción puede no tener animación. Una animación puede aportar eventos sincronizados a una acción, pero no es requisito para ejecutar una acción lógica.
+
+Los conceptos específicos (hitbox, contacto, postura, movimiento raíz de arma, ventana de cancelación de combate) serán extensiones o datos del adaptador de combate, no requisitos del tipo genérico.
+
+## 4. Integración de animaciones
+
+La capa compartida no reproduce ni renderiza animaciones. Expone una línea temporal/eventos lógicos que un adaptador de presentación puede consumir.
+
+El contenido de animación puede declarar eventos en ticks o tiempos normalizados convertidos de forma determinista a ticks. Los eventos pueden representar, por ejemplo:
+
+- inicio/fin de una pose o segmento;
+- puntos de sincronización;
+- activación de un canal visual;
+- señales para que un sistema consumidor evalúe un efecto lógico.
+
+Un evento temporal no aplica por sí mismo daño, movimiento, consumo de recursos ni mutaciones del mundo. El subsistema propietario valida y ejecuta el efecto correspondiente.
+
+No se duplicará el sistema de movimiento de armas existente. Primero se identificarán sus modelos de movimiento/pose y se conectarán mediante un adaptador compatible.
+
+## 5. Políticas externas de admisión y concurrencia
+
+La admisión y las reglas de prioridad pertenecen a políticas de cada sistema o actor.
+
+Ejemplos de consumidores futuros:
+
+- Combate: COMBAT-010 y las reglas de compatibilidad de acciones de combate.
+- Movimiento y traversal: reglas de locomoción, salto, escalada, balanceo y gancho.
+- Interacciones: abrir, recoger, usar, activar o manipular objetos.
+- NPC/IA: selección, interrupción y retención de intenciones.
+- Profesiones: secuencias de fabricación, reparación, cocina y otras tareas temporales.
+- Sistemas narrativos/eventos: secuencias de acciones sincronizadas con eventos del mundo.
+
+Los ejemplos son consumidores posibles, no una orden de implementar todos ahora.
+
+El núcleo no tendrá una FIFO genérica ni retendrá automáticamente comandos diferidos. La política externa decide si conserva, sustituye, prioriza o descarta una intención. El runtime solo ejecuta acciones admitidas explícitamente.
+
+Las reglas de concurrencia del núcleo deben expresarse como recursos/canales o restricciones declaradas y neutrales. No deben contener enums, roles, prioridades o excepciones de combate.
+
+## 6. Adaptador de combate
+
+El combate conserva sus modelos y políticas específicos:
+
+- `CombatActionTimelineDefinition` puede seguir describiendo ventanas de hitbox, cancelación y movimiento raíz como extensión del timeline común.
+- `CombatScheduledActionKind` y `CombatActionConcurrencyProfile` son conceptos del adaptador de combate, no del runtime compartido.
+- Las reglas direccionales de compatibilidad ataque/movimiento siguen siendo responsabilidad de la política/adaptador de combate.
+- COMBAT-010 permanece en `PlayerCombatActionAdmissionPolicy`.
+- La IA enemiga tendrá su propia política; no recibe una cola implícita.
+- El cálculo de impactos, geometría, postura, recursos y efectos sigue fuera del runtime compartido.
+
+La adaptación debe preservar las reglas ya aprobadas y la semántica de los checkpoints.
+
+## 7. Persistencia
+
+El runtime compartido captura únicamente su reloj, secuencia de IDs y ejecuciones activas genéricas.
+
+Cada política conserva su propio estado pendiente en su snapshot. El host/compositor reúne runtime y políticas en un checkpoint atómico.
+
+La migración de checkpoints antiguos debe conservar IDs, orden y significado. La FIFO heredada solo existe como puente de migración para estados antiguos; no se convierte en una política genérica nueva.
+
+Los esquemas de runtime checkpoint y de guardado de partida continúan siendo versiones independientes.
+
+## 8. Límites de arquitectura
+
+- Domain no depende de Application, Infrastructure ni Headless.
+- Application depende de Domain; el runtime genérico no importa namespaces de Combat.
+- Infrastructure implementa puertos y persistencia; no contiene políticas de admisión.
+- Headless/composition root conecta runtime genérico, políticas y adaptadores concretos.
+- Ninguna dependencia de Unity, Unreal u otro motor entra en Domain o Application.
+- No se crea un proyecto de abstracciones separado sin necesidad demostrada.
+- No se introducen sistemas genéricos especulativos: cada extensión debe responder a un consumidor real.
+
+## 9. Secuencia de migración
+
+1. **Inventario y contratos:** localizar todas las dependencias actuales del scheduler, timelines, acciones, poses y datos de animación. Identificar qué es realmente transversal y qué es combate.
+2. **Núcleo temporal genérico:** introducir reloj, timeline, ejecución, ciclo de vida, IDs y snapshot sin conceptos de combate.
+3. **Runtime compartido:** trasladar la coordinación de ejecuciones activas y recursos/canales neutrales. No incluir admisión ni FIFO.
+4. **Adaptador de combate:** migrar el scheduler actual a un adaptador de combate sobre el runtime compartido; conservar COMBAT-010 y las reglas de concurrencia aprobadas.
+5. **Animación:** conectar los datos de movimiento/pose actuales a eventos/timelines lógicos compartidos, sin acoplar el núcleo a renderizado.
+6. **Persistencia y migración:** adaptar snapshots y checkpoints manteniendo compatibilidad con versiones anteriores.
+7. **Validación:** pruebas de contrato del runtime genérico, pruebas de adaptación de combate, restauración y migración; compilación Release y suite completa. No declarar finalizado hasta que CI valide el HEAD final.
+
+Cada fase debe dejar la rama compilable y preservar el comportamiento existente. No se fusionará el PR sin autorización explícita.
+
+## 10. Criterios de aceptación
+
+- El proyecto genérico no contiene referencias a `Combat`, `CombatantRole`, hitboxes, daño, postura ni COMBAT-010.
+- Un consumidor no combativo puede crear, avanzar, cancelar y restaurar acciones usando el runtime compartido sin referenciar el módulo de combate.
+- El runtime no admite ni almacena comandos pendientes por decisión propia.
+- Las políticas externas pueden mantener snapshots propios coordinados con el runtime.
+- El adaptador de combate conserva las reglas aprobadas y todas las pruebas existentes relevantes.
+- Los eventos de timeline pueden ser consumidos por una capa de animación sin dependencia de motor.
+- El avance es determinista y monotónico; no utiliza reloj de pared.
+- La migración preserva los checkpoints antiguos sin pérdida silenciosa de acciones.
