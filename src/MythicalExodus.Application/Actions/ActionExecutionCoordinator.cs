@@ -51,32 +51,29 @@ public sealed record ActionExecutionCoordinationResult(
     string? Reason);
 
 /// <summary>
-/// Coordinates admission decisions with the shared action runtime. It contains no
-/// combat, movement, traversal, interaction, AI or presentation rules.
+/// Coordinates subsystem admission decisions with the shared action runtime. It
+/// contains no combat, movement, traversal, interaction, AI or presentation rules.
 /// </summary>
 public sealed class ActionExecutionCoordinator
 {
     private readonly ActionExecutionRuntime _runtime;
-    private readonly IActionAdmissionPolicy _admissionPolicy;
 
-    public ActionExecutionCoordinator(
-        ActionExecutionRuntime runtime,
-        IActionAdmissionPolicy admissionPolicy)
+    public ActionExecutionCoordinator(ActionExecutionRuntime runtime)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
-        _admissionPolicy = admissionPolicy ?? throw new ArgumentNullException(nameof(admissionPolicy));
     }
 
     public long CurrentTick => _runtime.CurrentTick;
 
-    public ActionExecutionCoordinationResult Submit(ActionExecutionRequest request)
+    /// <summary>Evaluates a subsystem policy and starts only requests it admits.</summary>
+    public ActionExecutionCoordinationResult Submit(
+        ActionExecutionRequest request,
+        IActionAdmissionPolicy admissionPolicy)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(request.Definition);
-        if (request.ActorId.Value == Guid.Empty)
-            throw new ArgumentException("A valid actor identifier is required.", nameof(request));
+        ValidateRequest(request);
+        ArgumentNullException.ThrowIfNull(admissionPolicy);
 
-        var decision = _admissionPolicy.Evaluate(request)
+        var decision = admissionPolicy.Evaluate(request)
             ?? throw new InvalidOperationException("An admission policy must return a decision.");
         if (!Enum.IsDefined(decision.Disposition))
             throw new InvalidOperationException("An admission policy returned an unknown disposition.");
@@ -85,10 +82,29 @@ public sealed class ActionExecutionCoordinator
             return new ActionExecutionCoordinationResult(
                 decision.Disposition, null, _runtime.CurrentTick, decision.Reason);
 
-        // Runtime.Start is itself atomic: it commits the ID, execution and
-        // start-tick markers together, or leaves the runtime unchanged.
         var instanceId = _runtime.Start(request.ActorId, request.Definition);
         return new ActionExecutionCoordinationResult(
             ActionAdmissionDisposition.Admit, instanceId, _runtime.CurrentTick, decision.Reason);
+    }
+
+    /// <summary>
+    /// Starts an action already admitted by a subsystem-specific policy, consuming
+    /// the stable identity that policy reserved. This is the adapter path for
+    /// systems such as combat whose admission transition also updates subsystem state.
+    /// </summary>
+    public void StartAdmitted(ActionExecutionRequest request, long reservedInstanceId)
+    {
+        ValidateRequest(request);
+        if (reservedInstanceId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(reservedInstanceId));
+        _runtime.StartWithInstanceId(request.ActorId, reservedInstanceId, request.Definition);
+    }
+
+    private static void ValidateRequest(ActionExecutionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Definition);
+        if (request.ActorId.Value == Guid.Empty)
+            throw new ArgumentException("A valid actor identifier is required.", nameof(request));
     }
 }
