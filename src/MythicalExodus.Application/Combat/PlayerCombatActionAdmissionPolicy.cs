@@ -302,6 +302,8 @@ public sealed class PlayerCombatActionAdmissionPolicy
     private static bool IsMovement(CombatScheduledActionKind kind) =>
         kind is CombatScheduledActionKind.Dodge or
             CombatScheduledActionKind.Jump or
-            CombatScheduledActionKind.Run;
+            CombatScheduledActionKind.Run or
+            CombatScheduledActionKind.Traversal or
+            CombatScheduledActionKind.HookTraversal;
 
 }
