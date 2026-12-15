@@ -247,7 +247,7 @@ public sealed class HeadlessCombatRuntimeTests
                 Array.Empty<CombatImpactResolutionRequest>());
             Assert.True(firstStep.IsSuccess);
 
-            var persistedCheckpoint = new JsonCombatTemporalStateStore(path).LoadRuntimeCheckpoint();
+            var persistedCheckpoint = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path).LoadRuntimeCheckpoint();
             using (var checkpointDocument = JsonDocument.Parse(persistedCheckpoint!))
             {
                 var root = checkpointDocument.RootElement;
