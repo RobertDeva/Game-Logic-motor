@@ -627,7 +627,7 @@ public sealed class HeadlessCombatRuntime
         EnsureNoPendingTickRosterMutation();
         _combatantRegistration.SetActive(entityId, isActive, Now);
         if (!isActive)
-            _legacyQueuedActions.DiscardForCombatant(entityId);
+            _legacyQueuedActions.DiscardForCombatant(entityId, _actionScheduler);
         if (!isActive)
             _playerActionAdmission.DiscardForCombatant(entityId);
         if (_actionScheduler.IsRegistered(entityId))
