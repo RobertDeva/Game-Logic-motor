@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Actions;
 using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Application.Actions;
 
 namespace MythicalExodus.Application.Combat;
 
@@ -78,15 +79,13 @@ public sealed record CombatEncounterActionSchedulerState(
 public sealed class CombatEncounterActionScheduler
 {
     private readonly Dictionary<EntityId, CombatantActionState> _combatants = [];
-
-    private long _currentTick;
-    private long _nextActionInstanceId = 1;
+    private readonly ActionExecutionRuntime _runtime;
     private int _stateChangedSuppressionDepth;
 
     public CombatEncounterActionScheduler(long initialTick = 0)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(initialTick);
-        _currentTick = initialTick;
+        _runtime = new ActionExecutionRuntime(initialTick);
     }
 
     public event Action? StateChanged;
@@ -105,7 +104,7 @@ public sealed class CombatEncounterActionScheduler
     public long ReserveActionInstanceId()
     {
         EnsureExternalMutationAllowed();
-        return _nextActionInstanceId++;
+        return _runtime.ReserveInstanceId();
     }
 
     /// <summary>
@@ -140,7 +139,7 @@ public sealed class CombatEncounterActionScheduler
         }
     }
 
-    public long CurrentTick => _currentTick;
+    public long CurrentTick => _runtime.CurrentTick;
 
     public CombatEncounterActionSchedulerState CaptureState()
     {
@@ -154,7 +153,7 @@ public sealed class CombatEncounterActionScheduler
                     action.Execution.StartedAtTick, action.Execution.CurrentTick)))
             .ToArray();
         return new CombatEncounterActionSchedulerState(
-            _currentTick, _nextActionInstanceId, combatants, active, PendingActions: null);
+            _runtime.CurrentTick, _runtime.CaptureState().NextInstanceId, combatants, active, PendingActions: null);
     }
 
     public static CombatEncounterActionScheduler RestoreState(CombatEncounterActionSchedulerState state)
@@ -163,6 +162,7 @@ public sealed class CombatEncounterActionScheduler
         if (state.CurrentTick < 0 || state.NextActionInstanceId <= 0)
             throw new InvalidDataException("The persisted action scheduler clock or sequence is invalid.");
         var scheduler = new CombatEncounterActionScheduler(state.CurrentTick);
+        scheduler._runtime.RestoreNextInstanceId(state.NextActionInstanceId);
         foreach (var combatant in state.Combatants.OrderBy(item => item.CombatantId))
         {
             if (combatant.CombatantId == Guid.Empty || !Enum.IsDefined(combatant.Role))
@@ -182,6 +182,9 @@ public sealed class CombatEncounterActionScheduler
                 !usedIds.Add(item.ActionInstanceId))
                 throw new InvalidDataException("The persisted action scheduler contains an invalid active action.");
             var definition = RestoreDefinition(item);
+            scheduler._runtime.RestoreExecution(
+                id, item.ActionInstanceId, ToSharedDefinition(definition),
+                item.StartedAtTick.Value, item.CurrentTick.Value);
             var execution = CombatActionExecution.Start(definition, item.StartedAtTick.Value)
                 .AdvanceTo(item.CurrentTick.Value);
             if (execution.Phase is CombatActionPhase.Completed or CombatActionPhase.Cancelled)
@@ -196,8 +199,24 @@ public sealed class CombatEncounterActionScheduler
 
         if (usedIds.Any(id => id >= state.NextActionInstanceId))
             throw new InvalidDataException("The persisted action scheduler sequence does not exceed every restored action ID.");
-        scheduler._nextActionInstanceId = state.NextActionInstanceId;
         return scheduler;
+    }
+
+    private static ActionTimelineDefinition ToSharedDefinition(CombatActionTimelineDefinition definition)
+    {
+        var events = definition.ActiveWindows.SelectMany((window, index) => new[]
+        {
+            new ActionTimelineEvent($"combat.contact-window.{index}.open", window.OpensAtTick),
+            new ActionTimelineEvent($"combat.contact-window.{index}.close", window.ClosesAtTick)
+        });
+        return new ActionTimelineDefinition(
+            definition.ActionId,
+            definition.DurationTicks,
+            definition.RecoveryTicks,
+            definition.ActivePhaseStartsAtTick,
+            events,
+            definition.CancellationWindows.Select(window =>
+                new ActionTickWindow(window.OpensAtTick, window.ClosesAtTick)));
     }
 
     internal static CombatSchedulerActionState CaptureAction(
@@ -292,7 +311,7 @@ public sealed class CombatEncounterActionScheduler
 
         EnsureExternalMutationAllowed();
         var pending = new PendingAction(
-            _nextActionInstanceId++,
+            _runtime.ReserveInstanceId(),
             kind,
             definition,
             concurrency ?? new CombatActionConcurrencyProfile());
@@ -343,26 +362,10 @@ public sealed class CombatEncounterActionScheduler
     {
         EnsureExternalMutationAllowed();
         ArgumentOutOfRangeException.ThrowIfNegative(tick);
-        if (tick < _currentTick)
+        if (tick < _runtime.CurrentTick)
             throw new ArgumentOutOfRangeException(nameof(tick), "An encounter action scheduler cannot move backwards.");
 
-        while (true)
-        {
-            var nextCompletionTick = _combatants.Values.Select(state => state.ActiveActions)
-                .SelectMany(actions => actions)
-                .Select(action => checked(action.Execution.StartedAtTick + action.Execution.Definition.TotalTicks))
-                .Where(completionTick => completionTick > _currentTick)
-                .DefaultIfEmpty(long.MaxValue)
-                .Min();
-
-            if (nextCompletionTick > tick)
-                break;
-
-            _currentTick = nextCompletionTick;
-            AdvanceActiveActionsToCurrentTick();
-        }
-
-        _currentTick = tick;
+        _runtime.AdvanceTo(tick);
         AdvanceActiveActionsToCurrentTick();
 
         RaiseStateChanged();
@@ -431,7 +434,7 @@ public sealed class CombatEncounterActionScheduler
                 ? CombatActionScheduleStatus.Started
                 : CombatActionScheduleStatus.StartedConcurrently;
             StartAction(combatantId, active, pending);
-            return new CombatActionScheduleReceipt(pending.ActionInstanceId, status, _currentTick);
+            return new CombatActionScheduleReceipt(pending.ActionInstanceId, status, _runtime.CurrentTick);
         }
 
         if (role == CombatantRole.Player &&
@@ -441,8 +444,10 @@ public sealed class CombatEncounterActionScheduler
         {
             foreach (var conflict in conflicts)
             {
-                if (!conflict.Execution.TryCancelAt(_currentTick, out _))
+                if (!conflict.Execution.TryCancelAt(_runtime.CurrentTick, out _))
                     throw new InvalidOperationException("A previously validated cancellation window became unavailable.");
+                if (!_runtime.TryCancel(combatantId, conflict.ActionInstanceId))
+                    throw new InvalidOperationException("The shared runtime could not cancel an execution approved by combat policy.");
 
                 active.Remove(conflict);
             }
@@ -451,7 +456,7 @@ public sealed class CombatEncounterActionScheduler
             return new CombatActionScheduleReceipt(
                 pending.ActionInstanceId,
                 CombatActionScheduleStatus.Replaced,
-                _currentTick);
+                _runtime.CurrentTick);
         }
 
         return new CombatActionScheduleReceipt(
@@ -473,7 +478,7 @@ public sealed class CombatEncounterActionScheduler
         var combatantId = new EntityId(state.CombatantId);
         if (!_combatants.TryGetValue(combatantId, out var combatant))
             throw new InvalidDataException("A migrated pending action references an unregistered combatant.");
-        if (state.ActionInstanceId >= _nextActionInstanceId ||
+        if (state.ActionInstanceId >= _runtime.CaptureState().NextInstanceId ||
             _combatants.Values.SelectMany(value => value.ActiveActions)
                 .Any(action => action.ActionInstanceId == state.ActionInstanceId))
             throw new InvalidDataException("A migrated pending action has a duplicate or out-of-sequence action identifier.");
@@ -503,7 +508,7 @@ public sealed class CombatEncounterActionScheduler
                 var current = active[index];
                 active[index] = current with
                 {
-                    Execution = current.Execution.AdvanceTo(_currentTick)
+                    Execution = current.Execution.AdvanceTo(_runtime.CurrentTick)
                 };
             }
 
@@ -517,7 +522,7 @@ public sealed class CombatEncounterActionScheduler
         if (action.Kind is CombatScheduledActionKind.Dodge or CombatScheduledActionKind.Jump)
             return false;
 
-        return action.Execution.TryCancelAt(_currentTick, out _);
+        return action.Execution.TryCancelAt(_runtime.CurrentTick, out _);
     }
 
     private static bool CanCoexist(ScheduledAction existing, PendingAction incoming)
@@ -596,10 +601,12 @@ public sealed class CombatEncounterActionScheduler
 
     private void StartAction(EntityId combatantId, List<ScheduledAction> active, PendingAction pending)
     {
+        _runtime.StartWithInstanceId(
+            combatantId, pending.ActionInstanceId, ToSharedDefinition(pending.Definition));
         active.Add(new ScheduledAction(
             pending.ActionInstanceId,
             pending.Kind,
-            CombatActionExecution.Start(pending.Definition, _currentTick),
+            CombatActionExecution.Start(pending.Definition, _runtime.CurrentTick),
             pending.Concurrency)
         {
             CombatantId = combatantId
