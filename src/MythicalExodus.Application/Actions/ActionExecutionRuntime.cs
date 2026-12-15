@@ -62,6 +62,15 @@ public sealed class ActionExecutionRuntime
     public event Action? StateChanged;
     public long CurrentTick => _currentTick;
 
+    /// <summary>Ensures an externally persisted pending intent owns its reserved identity.</summary>
+    public void EnsureReservedInstanceId(long instanceId)
+    {
+        if (instanceId <= 0 || instanceId >= _nextInstanceId ||
+            _active.Values.SelectMany(items => items).Any(item => item.InstanceId == instanceId))
+            throw new InvalidDataException("The pending action ID is invalid or already active.");
+        _reservedInstanceIds.Add(instanceId);
+    }
+
     /// <summary>Restores an identity retained by an external admission policy.</summary>
     public void RestoreReservedInstanceId(long instanceId)
     {
