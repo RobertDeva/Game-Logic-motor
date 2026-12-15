@@ -832,7 +832,13 @@ Cuando una habilidad especial comienza a ejecutarse, se descarta el ataque pendi
 
 La habilidad especial conserva su precedencia sobre los ataques y, una vez iniciada, no puede cancelarse. Esta aclaración define el tratamiento de la cola al comenzar la habilidad; no autoriza a cancelar otras acciones activas.
 
-### Estado de las precisiones COMBAT-010-A a COMBAT-010-E
+### Aclaración COMBAT-010-F — Prioridad defensiva sobre un ataque pendiente
+
+Si el jugador introduce una acción defensiva cuando un ataque está activo y ese ataque ya salió de su ventana válida de cancelación, el ataque activo continúa hasta completar su ejecución. La acción defensiva queda como siguiente acción prioritaria y el ataque que estuviera pendiente se descarta; no se ejecuta entre el ataque activo y la defensa.
+
+Esta aclaración no amplía las ventanas de cancelación ni concede a la defensa una cancelación que COMBAT-005 no permita. Si la acción defensiva se introduce dentro de una ventana en la que la cancelación sí está autorizada, se aplican las reglas existentes, incluida COMBAT-010-B sobre vaciar la secuencia de ataques al cancelar el ataque activo.
+
+### Estado de las precisiones COMBAT-010-A a COMBAT-010-F
 
 - La interacción entre una habilidad especial y un ataque pendiente está resuelta por COMBAT-010-E: al comenzar la habilidad se descarta el ataque pendiente y se vacía la cola.
 - El comportamiento observable del último comando no combativo está resuelto: se conserva un único comando más reciente. La organización técnica interna puede usar canales si mantiene ese mismo resultado.
