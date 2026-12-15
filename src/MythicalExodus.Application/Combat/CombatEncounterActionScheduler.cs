@@ -106,6 +106,10 @@ public sealed class CombatEncounterActionScheduler
             throw new InvalidOperationException("The action scheduler is locked while a durable combat tick is pending.");
     }
 
+    /// <summary>Rehydrates an ID owned by a persisted external admission policy.</summary>
+    public void RestoreReservedActionInstanceId(long actionInstanceId) =>
+        _runtime.RestoreReservedInstanceId(actionInstanceId);
+
     /// <summary>Reserves a stable action ID for an external policy-owned deferred intent.</summary>
     public long ReserveActionInstanceId()
     {
