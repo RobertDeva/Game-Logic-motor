@@ -234,10 +234,9 @@ public sealed class CombatEncounterActionScheduler
     }
 
     /// <summary>
-    /// Submits an action at the scheduler's current tick. Compatible actions may
-    /// coexist with Dodge, Jump or Run; other conflicts are replaced only when
-    /// every conflicting player action is inside an authored cancellation window.
-    /// Otherwise the request waits in FIFO order.
+    /// Legacy queued submission retained temporarily for existing encounter
+    /// consumers and save compatibility. New input/admission policies should use
+    /// TryScheduleImmediately and retain any deferred intent outside the scheduler.
     /// </summary>
     public CombatActionScheduleReceipt Schedule(
         EntityId combatantId,
@@ -303,10 +302,10 @@ public sealed class CombatEncounterActionScheduler
     }
 
     /// <summary>
-    /// Attempts to start a player-policy action without placing it in the
-    /// scheduler's internal FIFO queue. A Deferred receipt leaves ownership of
-    /// the request with the caller, which may retain or replace it according to
-    /// the player's input policy. Internal/NPC callers should continue using Schedule.
+    /// Attempts immediate admission without retaining a deferred request.
+    /// A Deferred receipt leaves ownership with the calling actor policy, which
+    /// decides whether to retry, replace, retain or discard the intent. This
+    /// contract is actor-neutral and applies equally to players and AI-controlled actors.
     /// </summary>
     public CombatActionScheduleReceipt TryScheduleImmediately(
         EntityId combatantId,
@@ -370,8 +369,9 @@ public sealed class CombatEncounterActionScheduler
     }
 
     /// <summary>
-    /// Advances every active action to the same logical instant, removes completed
-    /// actions, then starts eligible queued requests in deterministic FIFO order.
+    /// Advances every active action to the same logical instant and removes
+    /// completed executions. Legacy queued requests are still processed here
+    /// during the compatibility transition; this behavior is scheduled for removal.
     /// </summary>
     public IReadOnlyList<CombatScheduledActionSnapshot> AdvanceTo(long tick)
     {
@@ -664,6 +664,10 @@ public sealed class CombatEncounterActionScheduler
             action.Execution,
             action.Concurrency);
 
+    /// <summary>
+    /// Runtime state owned by one concrete combatant instance. Action executions
+    /// and any transitional legacy requests cannot leak into another combatant.
+    /// </summary>
     private sealed class CombatantActionState(CombatantRole role)
     {
         public CombatantRole Role { get; } = role;
