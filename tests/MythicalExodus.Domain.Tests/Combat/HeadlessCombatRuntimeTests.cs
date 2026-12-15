@@ -258,7 +258,8 @@ public sealed class HeadlessCombatRuntimeTests
                 Assert.Single(genericRuntime.GetProperty("ActiveExecutions").EnumerateArray());
                 var pendingEvents = genericRuntime.GetProperty("PendingEvents");
                 Assert.Empty(pendingEvents.EnumerateArray());
-                Assert.Equal(2L, Assert.Single(genericRuntime.GetProperty("ReservedInstanceIds").EnumerateArray()).GetInt64());
+                Assert.Equal(new[] { 2L }, genericRuntime.GetProperty("ReservedInstanceIds")
+                    .EnumerateArray().Select(item => item.GetInt64()).ToArray());
             }
 
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
