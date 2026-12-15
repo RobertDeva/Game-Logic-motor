@@ -266,7 +266,7 @@ public sealed class ActionExecutionRuntime
         // A failure while calculating any action leaves every execution and the
         // shared clock untouched.
         var nextActive = new Dictionary<EntityId, List<ActiveActionExecution>>();
-        var emitted = new List<ActionTimelineEventOccurrence>();
+        var crossedEvents = new List<(long InstanceId, Guid ActorId, long Tick, ActionTimelineEvent Event)>();
         var nextEventSequence = _nextEventSequence;
 
         foreach (var pair in _active.OrderBy(item => item.Key.Value))
@@ -278,10 +278,7 @@ public sealed class ActionExecutionRuntime
                     active.Execution.CurrentTick, tick);
                 foreach (var marker in crossed)
                 {
-                    var sequence = nextEventSequence;
-                    nextEventSequence = checked(nextEventSequence + 1);
-                    emitted.Add(new ActionTimelineEventOccurrence(
-                        sequence,
+                    crossedEvents.Add((
                         active.InstanceId,
                         active.ActorId.Value,
                         checked(active.Execution.StartedAtTick + marker.Tick),
@@ -297,6 +294,20 @@ public sealed class ActionExecutionRuntime
                 nextActive.Add(pair.Key, nextActorExecutions);
         }
 
+        var emitted = crossedEvents
+            .OrderBy(item => item.Tick)
+            .ThenBy(item => item.ActorId)
+            .ThenBy(item => item.InstanceId)
+            .ThenBy(item => item.Event.Tick)
+            .Select(item =>
+            {
+                var sequence = nextEventSequence;
+                nextEventSequence = checked(nextEventSequence + 1);
+                return new ActionTimelineEventOccurrence(
+                    sequence, item.InstanceId, item.ActorId, item.Tick, item.Event);
+            })
+            .ToArray();
+
         // Commit point: all potentially failing timeline calculations completed.
         var nextPendingEvents = new List<ActionTimelineEventOccurrence>(_pendingEvents);
         nextPendingEvents.AddRange(emitted);
@@ -306,7 +317,7 @@ public sealed class ActionExecutionRuntime
         _nextEventSequence = nextEventSequence;
         _pendingEvents = nextPendingEvents;
         StateChanged?.Invoke();
-        return emitted.AsReadOnly();
+        return Array.AsReadOnly(emitted);
     }
 
     /// <summary>Returns all unacknowledged timeline events in deterministic sequence order.</summary>
