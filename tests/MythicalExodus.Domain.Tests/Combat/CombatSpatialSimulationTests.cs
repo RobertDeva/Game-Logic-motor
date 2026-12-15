@@ -92,12 +92,12 @@ public sealed class CombatSpatialSimulationTests
         Assert.Equal(CombatActionScheduleStatus.Started, first.Status);
         Assert.Equal(CombatActionScheduleStatus.Deferred, second.Status);
         Assert.Single(scheduler.GetActiveActions(id));
-        Assert.Empty(scheduler.CaptureState().PendingActions);
+        Assert.Null(scheduler.CaptureState().PendingActions);
 
         scheduler.AdvanceTo(2);
 
         Assert.Empty(scheduler.GetActiveActions(id));
-        Assert.Empty(scheduler.CaptureState().PendingActions);
+        Assert.Null(scheduler.CaptureState().PendingActions);
     }
 
 }
