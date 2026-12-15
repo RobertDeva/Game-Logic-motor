@@ -1,0 +1,97 @@
+# Architecture dependency audit v1
+
+**Branch:** `refactor/combat-scheduler-neutral-admission-v1`  
+**Scope:** project references and concrete source-level dependencies on the combat/runtime path.  
+**Status:** initial dependency violations corrected; the remaining inward/outward references are intentional and documented.
+
+## 1. Project dependency graph
+
+```text
+MythicalExodus.Domain
+        ↑
+MythicalExodus.Application
+        ↑                 ↑
+MythicalExodus.Infrastructure
+        ↑
+MythicalExodus.Headless
+
+Tests and benchmarks are outer consumers and may reference the projects they exercise.
+```
+
+More precisely:
+
+| Project | Direct project references | Assessment |
+|---|---|---|
+| Domain | None | Correct leaf layer. |
+| Application | Domain | Correct inward dependency. |
+| Infrastructure | Domain, Application | Intentional adapter dependency: implements Application-owned repository, persistence and catalog contracts. |
+| Headless | Application, Infrastructure | Intentional composition root; constructs concrete adapters and wires application services. |
+| Domain.Tests | Domain, Application, Infrastructure, Headless | Test host, not a production dependency. The project name is historical and broader than its current scope. |
+| Performance | Domain, Application, Infrastructure | Explicit benchmark host. |
+
+There are no project-reference cycles in the current graph. All projects target `net8.0`; shared compiler settings are centralized in `Directory.Build.props`.
+
+## 2. Source-level findings
+
+### Correct dependencies retained
+
+- Domain models and rules do not reference Application, Infrastructure, Headless, Unity or Unreal.
+- Application orchestration depends on Domain models and contracts.
+- Infrastructure implementations depend inward on Application-owned ports and Domain models. This is the expected direction for adapters; moving those interfaces into Infrastructure would invert the dependency.
+- Headless is the composition root. It is allowed to reference both Application abstractions and Infrastructure implementations.
+- Calculation coordination and combat impact resolution remain separate responsibilities. The calculation coordinator distributes calculation contracts; the impact-resolution coordinator orchestrates the combat impact use case.
+
+### Corrected dependency
+
+`CombatWeaponPoseTrack` and `CombatWeaponPoseKeyframe` were pure immutable authored combat-domain data, but were declared in `MythicalExodus.Application.Combat`. The Infrastructure JSON catalog consequently had to reference Application merely to construct a weapon pose track.
+
+They now live in `MythicalExodus.Domain.Combat`. The JSON catalog maps authored data directly to the Domain model, and Application request types consume the Domain model. This removes an unnecessary Infrastructure-to-Application model dependency without changing the public data shape or runtime behavior.
+
+### Intentional Application ports used by Infrastructure
+
+Infrastructure still references Application for:
+- `ICombatTemporalStateStore` and its combat-state contracts.
+- `ICombatRuntimeCheckpointStore`.
+- Player-character, wallet, energy and Nemesis repository contracts.
+- Content catalog contracts and application-level combatant profile construction.
+
+These are port/adapter relationships, not a dependency cycle. They should remain until a future generic-framework extraction demonstrates that a separate shared contracts assembly is justified. Do not create a new abstractions project solely to relocate a handful of interfaces.
+
+## 3. Combat action dependency boundary
+
+The combat path is intended to follow:
+
+```text
+Actor input / AI intent
+        ↓
+Actor-specific admission policy
+        ↓
+CombatActionInputRouter (validated request bridge)
+        ↓
+CombatEncounterActionScheduler (shared clock + active executions)
+        ↓
+CombatActionExecution / Domain timeline
+        ↓
+Combat impact and simulation coordinators
+```
+
+The scheduler must not own actor-specific command retention or choose a universal FIFO policy. The current branch has already moved player-router submissions to immediate admission and grouped active execution state under each combatant. However, legacy `Schedule()`, `PendingActions`, and `ProcessAllPending()` remain as a compatibility path. Therefore, scheduler neutrality is **not yet complete** and must not be described as complete.
+
+Persistence must eventually snapshot active scheduler executions and each actor policy's pending state together. The legacy `PendingActions` checkpoint field must not be silently discarded. Migration must either preserve it in an explicit compatibility policy or reject it with a clear, actionable migration error.
+
+## 4. Rules for future changes
+
+1. Domain may not reference Application, Infrastructure or Headless.
+2. Application may reference Domain, never Infrastructure or Headless.
+3. Infrastructure may reference Application ports and Domain, never Headless.
+4. Headless is the composition root and may reference Application and Infrastructure.
+5. Tests and benchmarks may reference outer layers; production projects must not reference test projects.
+6. Keep `CalculationCoordinator` distinct from action admission/scheduling and impact-resolution coordination.
+7. Do not introduce a generic Contracts/Abstractions assembly until multiple consumers or a real cycle demonstrate the need.
+8. A dependency refactor must include tests and a successful CI build before being called validated.
+
+## 5. Validation status
+
+- Project-reference graph inspected from all production/test/benchmark project files.
+- Source ownership of the weapon pose-track model corrected.
+- Build and test validation is pending CI; no successful run is claimed in this document.
