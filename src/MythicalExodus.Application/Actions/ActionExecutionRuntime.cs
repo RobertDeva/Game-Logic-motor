@@ -43,6 +43,17 @@ public sealed class ActionExecutionRuntime
     public event Action? StateChanged;
     public long CurrentTick => _currentTick;
 
+    /// <summary>Restores the monotonic ID sequence before active executions are restored.</summary>
+    public void RestoreNextInstanceId(long nextInstanceId)
+    {
+        if (_active.Count != 0 || nextInstanceId <= 0 ||
+            _active.Values.SelectMany(items => items).Any())
+            throw new InvalidOperationException("The execution sequence can only be restored into an empty runtime.");
+        if (nextInstanceId < _nextInstanceId)
+            throw new ArgumentOutOfRangeException(nameof(nextInstanceId), "The execution sequence cannot move backwards.");
+        _nextInstanceId = nextInstanceId;
+    }
+
     /// <summary>Reserves an execution identity for an external admission policy.</summary>
     public long ReserveInstanceId()
     {
