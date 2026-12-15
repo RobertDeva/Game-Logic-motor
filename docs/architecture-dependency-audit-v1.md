@@ -69,6 +69,23 @@ Infrastructure still references Application for:
 
 These are port/adapter relationships, not a dependency cycle. They should remain until a future generic-framework extraction demonstrates that a separate shared contracts assembly is justified. Do not create a new abstractions project solely to relocate a handful of interfaces.
 
+## 2.2 Application module dependency map
+
+The inspected namespace-level imports form this one-way graph:
+
+```text
+Application.Resources ───────→ Application.Architecture
+Application.Combat ──────────→ Application.Resources
+                      ├──────→ Application.Statistics
+                      ├──────→ Application.Persistence
+                      ├──────→ Application.Architecture
+                      └──────→ Application.Time
+Application.Content ─────────→ Application.Combat
+Application.Calculations ────→ Application.Combat
+```
+
+`Application.Persistence` now depends only on Domain contracts/types; it no longer imports Application.Combat. `Application.Combat` no longer imports Application.Calculations. The resulting application-module graph is acyclic. `Application.Characters`, `Application.Economy`, `Application.Statistics`, `Application.Time` and `Application.Architecture` do not introduce reverse edges into Combat, Content or Calculations in the inspected source set.
+
 ## 3. Combat action dependency boundary
 
 The combat path is intended to follow:
