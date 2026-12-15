@@ -181,7 +181,8 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
         {
             NextActionInstanceId = 3,
             Combatants = activeState.Combatants
-                .Select(combatant => combatant with { IsInactive = true }).ToArray()
+                .Select(combatant => combatant with { IsInactive = true }).ToArray(),
+            ActiveActions = Array.Empty<CombatSchedulerActionState>()
         };
         var restored = CombatEncounterActionScheduler.RestoreState(inactiveState);
         var legacyPolicy = LegacyQueuedCombatActionCompatibilityPolicy.Restore(
