@@ -106,9 +106,16 @@ public sealed class HeadlessCombatRuntime
             if (checkpointSchemaVersion is < 1 or > 2)
                 throw new InvalidDataException($"Unsupported combat runtime checkpoint schema version '{checkpointSchemaVersion}'.");
 
+            if (checkpoint.Scheduler.Combatants is null || checkpoint.Scheduler.ActiveActions is null)
+                throw new InvalidDataException("The persisted scheduler snapshot is missing its combatant or active-action collections.");
+            if (checkpoint.PlayerActionAdmission is { Combatants: null })
+                throw new InvalidDataException("The persisted player admission-policy snapshot is missing its combatant collection.");
+
             var legacyPendingActions = checkpointSchemaVersion == 1
                 ? checkpoint.Scheduler.PendingActions ?? Array.Empty<CombatSchedulerActionState>()
                 : checkpoint.LegacyQueuedActions?.PendingActions ?? Array.Empty<CombatSchedulerActionState>();
+            if (legacyPendingActions.Any(action => action is null))
+                throw new InvalidDataException("The legacy pending-action migration contains a null action entry.");
             if (checkpointSchemaVersion >= 2 && checkpoint.Scheduler.PendingActions is { Count: > 0 })
                 throw new InvalidDataException("Schema 2 checkpoints must store deferred actions in the explicit legacy admission-policy snapshot, not in scheduler state.");
 
