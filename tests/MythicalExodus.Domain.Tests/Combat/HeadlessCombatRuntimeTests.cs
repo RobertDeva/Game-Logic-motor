@@ -137,10 +137,15 @@ public sealed class HeadlessCombatRuntimeTests
                 Concurrency: new CombatActionConcurrencyProfile(),
                 StartedAtTick: null,
                 CurrentTick: null);
+            var legacyPendingSecond = legacyPending with
+            {
+                ActionInstanceId = 3,
+                ActionId = "persist.pending-second"
+            };
             var legacySchedulerState = runtime.Actions.CaptureState() with
             {
-                NextActionInstanceId = 3,
-                PendingActions = [legacyPending]
+                NextActionInstanceId = 4,
+                PendingActions = [legacyPending, legacyPendingSecond]
             };
             var legacyCheckpoint = JsonSerializer.Serialize(new
             {
@@ -170,16 +175,42 @@ public sealed class HeadlessCombatRuntimeTests
 
             var saved = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path)
                 .LoadRuntimeCheckpoint();
-            using var document = JsonDocument.Parse(saved!);
-            var root = document.RootElement;
-            Assert.Equal(2, root.GetProperty("SchemaVersion").GetInt32());
-            Assert.False(root.GetProperty("Scheduler").TryGetProperty("PendingActions", out _));
-            Assert.Empty(root.GetProperty("LegacyQueuedActions").GetProperty("PendingActions").EnumerateArray());
+            using (var document = JsonDocument.Parse(saved!))
+            {
+                var root = document.RootElement;
+                Assert.Equal(2, root.GetProperty("SchemaVersion").GetInt32());
+                Assert.False(root.GetProperty("Scheduler").TryGetProperty("PendingActions", out _));
+                var legacyQueue = root.GetProperty("LegacyQueuedActions").GetProperty("PendingActions");
+                Assert.Single(legacyQueue.EnumerateArray());
+                Assert.Equal(3L, legacyQueue[0].GetProperty("ActionInstanceId").GetInt64());
+            }
 
             var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             var restoredMigratedAction = Assert.Single(restarted.Actions.GetActiveActions(player.Id));
             Assert.Equal(2L, restoredMigratedAction.ActionInstanceId);
             Assert.Equal(12L, restoredMigratedAction.Execution.CurrentTick);
+
+            var secondResume = restarted.AdvanceAndProcess(
+                SimulationDuration.FromTicks(12),
+                Array.Empty<CombatImpactResolutionRequest>());
+            Assert.True(secondResume.IsSuccess);
+            var secondMigratedAction = Assert.Single(restarted.Actions.GetActiveActions(player.Id));
+            Assert.Equal(3L, secondMigratedAction.ActionInstanceId);
+            Assert.Equal(new ActionId("persist.pending-second"), secondMigratedAction.Execution.Definition.ActionId);
+            Assert.Equal(24L, secondMigratedAction.Execution.StartedAtTick);
+
+            var finalSaved = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path)
+                .LoadRuntimeCheckpoint();
+            using (var finalDocument = JsonDocument.Parse(finalSaved!))
+            {
+                var root = finalDocument.RootElement;
+                Assert.Empty(root.GetProperty("LegacyQueuedActions").GetProperty("PendingActions").EnumerateArray());
+            }
+
+            var restartedAgain = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var restoredSecondAction = Assert.Single(restartedAgain.Actions.GetActiveActions(player.Id));
+            Assert.Equal(3L, restoredSecondAction.ActionInstanceId);
+            Assert.Equal(24L, restoredSecondAction.Execution.CurrentTick);
         }
         finally
         {
