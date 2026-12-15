@@ -129,6 +129,15 @@ public sealed class ActionExecutionRuntime
             ? executions.AsReadOnly()
             : Array.Empty<ActiveActionExecution>();
 
+    /// <summary>Ends every active execution owned by an actor when its runtime context is removed.</summary>
+    public int CancelAllForActor(EntityId actorId)
+    {
+        if (!_active.Remove(actorId, out var executions))
+            return 0;
+        StateChanged?.Invoke();
+        return executions.Count;
+    }
+
     public bool TryCancel(EntityId actorId, long instanceId)
     {
         if (!_active.TryGetValue(actorId, out var executions))
