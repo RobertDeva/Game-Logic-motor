@@ -43,9 +43,9 @@ There are no project-reference cycles in the current graph. All projects target 
 
 ### Corrected dependency
 
-`CombatWeaponPoseTrack` and `CombatWeaponPoseKeyframe` were pure immutable authored combat-domain data, but were declared in `MythicalExodus.Application.Combat`. The Infrastructure JSON catalog consequently had to reference Application merely to construct a weapon pose track.
+`CombatWeaponPoseTrack`, `CombatWeaponPoseKeyframe` and the immutable weapon-local `CombatWeaponPose` were authored combat-domain data, but were declared in `MythicalExodus.Application.Combat`. The Infrastructure JSON catalog consequently had to reference Application merely to construct a weapon pose track.
 
-They now live in `MythicalExodus.Domain.Combat`. The JSON catalog maps authored data directly to the Domain model, and Application request types consume the Domain model. This removes an unnecessary Infrastructure-to-Application model dependency without changing the public data shape or runtime behavior.
+These immutable data types now live in `MythicalExodus.Domain.Combat`. The operation that transforms a local pose using `CombatantSpatialState` remains an Application extension, because the authoritative spatial snapshot is an application runtime concern. The JSON catalog now maps authored data directly to Domain models, and Application request types consume those models. This removes the unnecessary Infrastructure-to-Application model dependency without moving runtime orchestration into Domain.
 
 ### Intentional Application ports used by Infrastructure
 
