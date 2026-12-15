@@ -286,6 +286,7 @@ public sealed class CombatEncounterActionScheduler
         }
 
         _combatants[combatantId].IsInactive = true;
+        _runtime.CancelAllForActor(combatantId);
         _combatants[combatantId].ActiveActions.Clear();
         RaiseStateChanged();
     }
