@@ -1,6 +1,6 @@
 # Independent save system and data transaction contract — v1
 
-**Status:** architectural contract introduced; concrete storage adapter and host integration remain separate work.
+**Status:** independent contract and atomic JSON `.sav` adapter implemented; host integration and authoritative safety contracts remain open.
 
 ## 1. Responsibility boundary
 
@@ -10,7 +10,7 @@ It owns:
 - save-slot identity at the storage boundary;
 - the versioned save-document envelope;
 - opaque section storage;
-- serialization/storage adapters (implemented separately);
+- serialization/storage adapters (implemented in Infrastructure, without adding gameplay dependencies);
 - atomic transaction semantics and revision conflict reporting.
 
 It does not own:
@@ -67,4 +67,4 @@ Idempotency and outbox guarantees apply to work that has been durably committed.
 
 ## 7. Deliberate non-goals
 
-This contract introduces the independent data boundary but does not, by itself, complete SAVE-01. The current integration adds a provisional combat write gate to the existing shared store; it does not yet provide the `.sav` adapter, migrate the legacy shared document, route every character/wallet/energy mutation through one save transaction, or supply authoritative world/encounter safety contracts. Those remain required before SAVE-01 can be declared complete.
+This contract now has an Infrastructure adapter, `JsonFileSaveTransactionStore`, that writes complete versioned snapshots as atomic `.sav` files and enforces monotonic revision compare-and-swap. The adapter is not yet wired into the Headless host: character, wallet, energy, and other authoritative gameplay sections still use the legacy shared store. SAVE-01 also still requires authoritative world/encounter safety contracts, host-owned section export/import, and an explicit migration policy for legacy documents. Those remain required before SAVE-01 can be declared complete.
