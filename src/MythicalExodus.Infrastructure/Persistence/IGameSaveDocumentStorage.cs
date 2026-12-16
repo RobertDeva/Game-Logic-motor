@@ -25,10 +25,14 @@ internal sealed class JsonFileGameSaveDocumentStorage : IGameSaveDocumentStorage
         _combatLease = new GameSaveCombatLease(_filePath + ".combat.lock");
     }
 
-    public (string? Json, long Revision) Read() =>
-        File.Exists(_filePath)
-            ? (File.ReadAllText(_filePath), 1)
-            : (null, 0);
+    public (string? Json, long Revision) Read()
+    {
+        if (!File.Exists(_filePath))
+            return (null, 0);
+
+        var json = File.ReadAllText(_filePath);
+        return (json, ReadRevision(json));
+    }
 
     public void AcquireCombatLease() => _combatLease.Acquire();
 
@@ -38,10 +42,34 @@ internal sealed class JsonFileGameSaveDocumentStorage : IGameSaveDocumentStorage
     {
         ArgumentNullException.ThrowIfNull(json);
         using var writeLease = _combatLease.AcquireForWrite();
+        var currentRevision = File.Exists(_filePath)
+            ? ReadRevision(File.ReadAllText(_filePath))
+            : 0;
+        if (currentRevision != expectedRevision)
+            throw new InvalidOperationException("The JSON save changed in another runtime instance. Reopen the slot before writing again.");
+
+        var nextRevision = checked(expectedRevision + 1);
+        using (var document = System.Text.Json.JsonDocument.Parse(json))
+        {
+            if (!document.RootElement.TryGetProperty("StorageRevision", out var revisionElement) ||
+                !revisionElement.TryGetInt64(out var payloadRevision) ||
+                payloadRevision != nextRevision)
+                throw new InvalidOperationException("The JSON save payload must carry the next monotonic storage revision.");
+        }
+
         var directory = Path.GetDirectoryName(_filePath)!;
         Directory.CreateDirectory(directory);
         AtomicJsonFileWriter.Write(_filePath, json, flushToDisk: true);
-        return checked(expectedRevision + 1);
+        return nextRevision;
+    }
+
+    private static long ReadRevision(string json)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        return document.RootElement.TryGetProperty("StorageRevision", out var revisionElement) &&
+               revisionElement.TryGetInt64(out var revision) && revision > 0
+            ? revision
+            : 1; // Legacy JSON documents predate the explicit storage revision.
     }
 }
 
