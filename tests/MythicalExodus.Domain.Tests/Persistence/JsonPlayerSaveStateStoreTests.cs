@@ -1,0 +1,92 @@
+using MythicalExodus.Application.Persistence;
+using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Economy;
+using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Infrastructure.Persistence;
+using MythicalExodus.SaveSystem.Contracts;
+
+namespace MythicalExodus.Domain.Tests.Persistence;
+
+public sealed class JsonPlayerSaveStateStoreTests
+{
+    [Fact]
+    public void PlayerMutationsRemainVolatileDuringCombatAndCommitTogetherAfterResolution()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var authority = new AllowPlayerSaveAuthority();
+        var slot = new SaveSlotId("slot-01");
+        var store = new JsonPlayerSaveStateStore(durable, slot, authority);
+        var id = EntityId.New();
+        var character = new PlayerCharacter(id, PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+        var wallet = SoulWallet.Create(id, 1000);
+
+        store.Save(character);
+        store.SaveWallet(wallet);
+        store.BeginCombat();
+        Assert.Null(durable.Snapshot);
+
+        store.SaveWallet(wallet.TryCredit(250).Value);
+        Assert.Equal(1250, store.LoadWallet(id)!.Balance);
+        Assert.Null(durable.Snapshot);
+
+        store.CompleteCombat();
+
+        Assert.NotNull(durable.Snapshot);
+        Assert.Equal(3, durable.Snapshot!.Sections.Count);
+        var restored = new JsonPlayerSaveStateStore(durable, slot, authority);
+        Assert.Equal(1250, restored.LoadWallet(id)!.Balance);
+        Assert.NotNull(restored.Load(id));
+    }
+
+    [Fact]
+    public void StalePlayerSessionCannotOverwriteNewerSaveRevision()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var authority = new AllowPlayerSaveAuthority();
+        var slot = new SaveSlotId("slot-01");
+        var first = new JsonPlayerSaveStateStore(durable, slot, authority);
+        var stale = new JsonPlayerSaveStateStore(durable, slot, authority);
+        var id = EntityId.New();
+        var character = new PlayerCharacter(id, PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+
+        first.Save(character);
+        first.SaveAtRest();
+        stale.SaveWallet(SoulWallet.Create(id, 500));
+
+        Assert.Throws<InvalidOperationException>(() => stale.SaveAtRest());
+        Assert.Equal(1, durable.Snapshot!.Revision);
+        Assert.Empty(PlayerSaveSectionCodec.ReadSoulWallets(
+            durable.Snapshot.Sections.Single(x => x.SectionId == PlayerSaveSectionCodec.SoulWalletSectionId)));
+    }
+
+    private sealed class AllowPlayerSaveAuthority : IPlayerSaveSafetyAuthority
+    {
+        public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() => PlayerSaveAuthorizationDecision.Authorized();
+        public PlayerSaveAuthorizationDecision EvaluateRestSave() => PlayerSaveAuthorizationDecision.Authorized();
+    }
+
+    private sealed class InMemorySaveTransactionStore : ISaveTransactionStore
+    {
+        public SaveSnapshot? Snapshot { get; private set; }
+
+        public ValueTask<SaveSnapshot?> LoadAsync(SaveSlotId slotId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(Snapshot?.SlotId == slotId ? Snapshot : null);
+        }
+
+        public ValueTask<SaveTransactionResult> CommitAsync(SaveTransaction transaction, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var currentRevision = Snapshot?.Revision;
+            if (transaction.ExpectedRevision != currentRevision)
+                return ValueTask.FromResult(new SaveTransactionResult(SaveTransactionStatus.RevisionConflict, currentRevision));
+            var revision = (currentRevision ?? 0) + 1;
+            Snapshot = new SaveSnapshot(transaction.SlotId, transaction.GameId, transaction.SaveId,
+                transaction.FormatVersion, revision, transaction.SavedAtUtc, transaction.Sections);
+            return ValueTask.FromResult(new SaveTransactionResult(SaveTransactionStatus.Committed, revision));
+        }
+    }
+}
