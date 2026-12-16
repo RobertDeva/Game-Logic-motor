@@ -58,7 +58,7 @@ public sealed class HeadlessCombatRuntimeTests
         try
         {
             var runtime = new HeadlessCombatRuntime(
-                path, ticksPerSecond: 60m, new AllowSafePlayerSaveAuthority());
+                path, ticksPerSecond: 60m, saveSafetyAuthority: new AllowSafePlayerSaveAuthority());
             var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
             runtime.RegisterCombatant(state);
 
