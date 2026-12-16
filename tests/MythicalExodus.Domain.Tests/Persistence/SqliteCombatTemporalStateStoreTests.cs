@@ -140,6 +140,47 @@ public sealed class SqliteCombatTemporalStateStoreTests
     }
 
     [Fact]
+    public void ASecondStoreCannotCommitWhileAnotherInstanceOwnsTheCombatLease()
+    {
+        using var directory = new TemporaryDirectory();
+        var databasePath = Path.Combine(directory.Path, "saves.sqlite3");
+
+        var active = new SqliteCombatTemporalStateStore(databasePath, "campaign");
+        active.ConfigureTickRate(60m);
+        active.SetCurrentInstant(new SimulationInstant(10));
+        active.BeginCombat();
+        active.SetCurrentInstant(new SimulationInstant(99));
+
+        var concurrent = new SqliteCombatTemporalStateStore(databasePath, "campaign");
+        Assert.Throws<InvalidOperationException>(() => concurrent.SaveAtRest());
+
+        active.CompleteCombat();
+
+        var reopened = new SqliteCombatTemporalStateStore(databasePath, "campaign");
+        Assert.Equal(new SimulationInstant(99), reopened.CurrentInstant);
+    }
+
+    [Fact]
+    public void JsonStoresShareTheSameExclusiveCombatLease()
+    {
+        using var directory = new TemporaryDirectory();
+        var savePath = Path.Combine(directory.Path, "save.json");
+
+        var active = new JsonCombatTemporalStateStore(savePath);
+        active.SetCurrentInstant(new SimulationInstant(10));
+        active.BeginCombat();
+        active.SetCurrentInstant(new SimulationInstant(99));
+
+        var concurrent = new JsonCombatTemporalStateStore(savePath);
+        Assert.Throws<InvalidOperationException>(() => concurrent.SaveAtRest());
+
+        active.CompleteCombat();
+
+        var reopened = new JsonCombatTemporalStateStore(savePath);
+        Assert.Equal(new SimulationInstant(99), reopened.CurrentInstant);
+    }
+
+    [Fact]
     public void RejectsRestSaveWhileCombatIsInProgress()
     {
         using var directory = new TemporaryDirectory();
