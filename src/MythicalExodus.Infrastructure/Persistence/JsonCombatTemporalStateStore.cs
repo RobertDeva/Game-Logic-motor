@@ -1048,7 +1048,8 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
                 .ToArray(),
             (committedImpactFingerprints ?? _committedImpactFingerprints).OrderBy(pair => pair.Key)
                 .Select(pair => new PersistedImpactFingerprint(pair.Key, pair.Value)).ToArray(),
-            runtimeCheckpointJson ?? _runtimeCheckpointJson);
+            runtimeCheckpointJson ?? _runtimeCheckpointJson,
+            checked(_storageRevision + 1));
 
         // During combat, authoritative mutations stay in memory. The last durable
         // document remains the most recent safe player snapshot; no combat checkpoint
@@ -1227,7 +1228,8 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         PersistedSoulWallet[]? SoulWallets = null,
         PersistedPlayerEnergyState[]? PlayerEnergyStates = null,
         PersistedImpactFingerprint[]? CommittedImpactFingerprints = null,
-        string? RuntimeCheckpointJson = null);
+        string? RuntimeCheckpointJson = null,
+        long StorageRevision = 0);
 
     private sealed record PersistedCombatant(
         Guid EntityId,
