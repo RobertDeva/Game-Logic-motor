@@ -18,7 +18,6 @@ public sealed class CombatantSaveSectionCodecTests
         var store = new InMemoryCombatTemporalStateStore();
         var state = CreateState();
         store.Register(state);
-        store.SetActive(state.EntityId, false, SimulationInstant.Zero);
 
         var exporter = CombatantSaveSectionCodec.CreateExporter(store);
         var payload = await exporter.ExportAsync();
