@@ -6,7 +6,7 @@ Este documento concreta por qué no es seguro añadir todavía una API de guarda
 
 ## 1. Hechos verificados en la implementación
 
-- `HeadlessCombatRuntime` conserva la capacidad técnica de leer checkpoints operativos, pero el nuevo límite de guardado impide escribirlos mientras el combate está activo. Los documentos heredados anteriores a este límite pueden contener datos de combate ya persistidos y requieren una política de migración; no se puede reconstruir retroactivamente un snapshot seguro que haya sido sobrescrito.
+- `HeadlessCombatRuntime` ya no rehidrata checkpoints operativos al crear una nueva sesión. El nuevo límite de guardado también impide escribir el documento durable mientras el combate está activo. Los documentos heredados anteriores a este límite pueden contener datos de combate ya persistidos y requieren una política de migración; no se puede reconstruir retroactivamente un snapshot seguro que haya sido sobrescrito.
 - El checkpoint operativo se almacena actualmente en el mismo documento durable que el estado temporal de combate, los personajes, los wallets de Almas y las energías.
 - `JsonCombatTemporalStateStore` implementa simultáneamente los repositorios de personaje, wallet, energía, estado temporal, transacciones de progreso y checkpoint operativo.
 - Los métodos de persistencia directa de personaje, wallet y energía escriben el documento compartido. `IGameSaveTransactionStore` protege ciertas transiciones coordinadas, pero no constituye por sí solo una puerta de guardado seguro para todas las mutaciones.
@@ -63,7 +63,7 @@ Esto no impide conservar ni mejorar los checkpoints internos del runtime para si
 
 ## 5. Estado de la implementación parcial
 
-Se incorporó `IGameSaveLifecycle` al almacén actual. `BeginCombat()` suspende las escrituras durables; `CompleteCombat()` confirma el estado final únicamente después de resolver ticks y acciones pendientes; `SaveAtRest()` rechaza el guardado durante combate. El host headless entra en la frontera antes de avanzar la simulación o de persistir la primera acción.
+Se incorporó `IGameSaveLifecycle` al almacén actual. `BeginCombat()` suspende las escrituras durables; `CompleteCombat()` confirma el estado final únicamente después de resolver ticks y acciones pendientes; `SaveAtRest()` rechaza el guardado durante combate. El host headless entra en la frontera antes de avanzar la simulación o de persistir la primera acción. Al iniciar una nueva sesión, el host no restaura el scheduler, acciones, espacio, ledger de contactos ni journals desde checkpoints operativos.
 
 Esta barrera mantiene el documento durable anterior al combate, pero todavía comparte un almacén con repositorios de personaje, wallet, energía y estado temporal. No sustituye el sistema independiente de secciones versionadas de `MythicalExodus.SaveSystem`, ni elimina las rutas de escritura alternativas fuera de combate. Además, el scheduler vacío solo es una guarda técnica: no certifica por sí mismo que el encuentro haya terminado ni que el mundo esté seguro.
 
