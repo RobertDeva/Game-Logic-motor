@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MythicalExodus.Application.Combat;
+using MythicalExodus.Application.Persistence;
 using MythicalExodus.Domain.Actions;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
@@ -56,7 +57,8 @@ public sealed class HeadlessCombatRuntimeTests
         var path = CreateTemporaryPath();
         try
         {
-            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var runtime = new HeadlessCombatRuntime(
+                path, ticksPerSecond: 60m, new AllowSafePlayerSaveAuthority());
             var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
             runtime.RegisterCombatant(state);
 
@@ -76,6 +78,27 @@ public sealed class HeadlessCombatRuntimeTests
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             Assert.Equal(60L, restored.Now.Tick);
             Assert.Equal(60L, Assert.Single(restored.AllCombatants).LastProcessedAt.Tick);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Combat_completion_is_rejected_without_authoritative_host_safety_confirmation()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            runtime.BeginCombat();
+
+            var exception = Assert.Throws<InvalidOperationException>(() => runtime.CompleteCombat());
+
+            Assert.Contains("authoritative", exception.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.True(runtime.IsCombatInProgress);
+            runtime.Dispose();
         }
         finally
         {
@@ -1341,4 +1364,13 @@ public sealed class HeadlessCombatRuntimeTests
         if (Directory.Exists(directory))
             Directory.Delete(directory, recursive: true);
     }
+    private sealed class AllowSafePlayerSaveAuthority : IPlayerSaveSafetyAuthority
+    {
+        public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() =>
+            PlayerSaveAuthorizationDecision.Authorized();
+
+        public PlayerSaveAuthorizationDecision EvaluateRestSave() =>
+            PlayerSaveAuthorizationDecision.Authorized();
+    }
+
 }
