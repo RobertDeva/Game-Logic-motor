@@ -107,6 +107,50 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
+    public void Rest_save_is_rejected_without_authoritative_world_safety_confirmation()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+
+            var exception = Assert.Throws<InvalidOperationException>(() => runtime.SaveAtRest());
+
+            Assert.Contains("authoritative", exception.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.False(runtime.IsCombatInProgress);
+            runtime.Dispose();
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Combat_completion_preserves_the_encounter_when_host_authority_denies_it()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(
+                path,
+                ticksPerSecond: 60m,
+                saveSafetyAuthority: new DenyCombatCompletionAuthority());
+            runtime.BeginCombat();
+
+            var exception = Assert.Throws<InvalidOperationException>(() => runtime.CompleteCombat());
+
+            Assert.Equal("The encounter is still resolving.", exception.Message);
+            Assert.True(runtime.IsCombatInProgress);
+            runtime.Dispose();
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Interrupted_combat_does_not_restore_pending_tick_or_action_state()
     {
         var path = CreateTemporaryPath();
@@ -1371,6 +1415,15 @@ public sealed class HeadlessCombatRuntimeTests
 
         public PlayerSaveAuthorizationDecision EvaluateRestSave() =>
             PlayerSaveAuthorizationDecision.Authorized();
+    }
+
+    private sealed class DenyCombatCompletionAuthority : IPlayerSaveSafetyAuthority
+    {
+        public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() =>
+            PlayerSaveAuthorizationDecision.Rejected("The encounter is still resolving.");
+
+        public PlayerSaveAuthorizationDecision EvaluateRestSave() =>
+            PlayerSaveAuthorizationDecision.Rejected("The world state is not safe.");
     }
 
 }
