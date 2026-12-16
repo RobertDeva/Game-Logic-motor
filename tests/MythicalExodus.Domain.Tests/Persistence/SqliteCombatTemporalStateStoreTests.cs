@@ -140,6 +140,26 @@ public sealed class SqliteCombatTemporalStateStoreTests
     }
 
     [Fact]
+    public void AStaleJsonStoreCannotOverwriteTheCompletedSafeSnapshot()
+    {
+        using var directory = new TemporaryDirectory();
+        var savePath = Path.Combine(directory.Path, "save.json");
+
+        var active = new JsonCombatTemporalStateStore(savePath);
+        active.SetCurrentInstant(new SimulationInstant(10));
+        active.BeginCombat();
+        active.SetCurrentInstant(new SimulationInstant(99));
+
+        var stale = new JsonCombatTemporalStateStore(savePath);
+        active.CompleteCombat();
+
+        Assert.Throws<InvalidOperationException>(() => stale.SaveAtRest());
+
+        var reopened = new JsonCombatTemporalStateStore(savePath);
+        Assert.Equal(new SimulationInstant(99), reopened.CurrentInstant);
+    }
+
+    [Fact]
     public void ASecondStoreCannotCommitWhileAnotherInstanceOwnsTheCombatLease()
     {
         using var directory = new TemporaryDirectory();
