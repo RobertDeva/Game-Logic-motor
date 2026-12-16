@@ -224,8 +224,8 @@ public sealed class JsonPlayerSaveStateStore :
 
     private void CommitSnapshot()
     {
-        var result = _commitCoordinator.CommitAsync(
-            _slotId, PlayerSaveSnapshotLoader.GameId, "mythical-exodus-player", 1)
+        var result = _commitCoordinator.CommitAtRevisionAsync(
+            _slotId, PlayerSaveSnapshotLoader.GameId, "mythical-exodus-player", 1, _revision)
             .AsTask().GetAwaiter().GetResult();
         if (!result.IsCommitted)
             throw new InvalidOperationException(

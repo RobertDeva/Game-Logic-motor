@@ -22,6 +22,26 @@ public sealed class SaveSlotCommitCoordinator
     }
 
     /// <summary>
+    /// Commits using a caller-retained revision token. This is required by long-lived
+    /// session stores: reloading the latest revision immediately before commit would
+    /// allow stale in-memory state to overwrite another process's newer snapshot.
+    /// </summary>
+    public async ValueTask<SaveTransactionResult> CommitAtRevisionAsync(
+        SaveSlotId slotId,
+        string gameId,
+        string saveId,
+        int formatVersion,
+        long? expectedRevision,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var sections = await _sectionRegistry.ExportAllAsync(cancellationToken).ConfigureAwait(false);
+        var transaction = new SaveTransaction(
+            slotId, gameId, saveId, formatVersion, _utcNow(), expectedRevision, sections);
+        return await _store.CommitAsync(transaction, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Exports all registered sections and commits one complete snapshot.
     /// A revision conflict is returned to the caller; this coordinator never retries
     /// with a newly loaded revision because doing so could mask stale subsystem state.
