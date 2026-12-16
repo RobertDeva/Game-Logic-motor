@@ -1,12 +1,12 @@
 # SAVE-01 — contrato pendiente del host y bloqueo de implementación
 
-**Estado:** análisis de bloqueo; SAVE-01 continúa sin implementar.
+**Estado:** frontera de escritura segura parcial implementada; SAVE-01 continúa incompleto hasta integrar el snapshot independiente y los contratos autoritativos del host.
 
 Este documento concreta por qué no es seguro añadir todavía una API de guardado seguro al host de combate actual y qué contratos deben existir antes de hacerlo.
 
 ## 1. Hechos verificados en la implementación
 
-- `HeadlessCombatRuntime` carga `ICombatRuntimeCheckpointStore.LoadRuntimeCheckpoint()` durante su construcción y restaura el scheduler, el runtime de acciones, el estado espacial, el ledger de impactos, el tracker de contacto, las políticas de admisión y el journal de tick pendiente.
+- `HeadlessCombatRuntime` conserva la capacidad técnica de leer checkpoints operativos, pero el nuevo límite de guardado impide escribirlos mientras el combate está activo. Los documentos heredados anteriores a este límite pueden contener datos de combate ya persistidos y requieren una política de migración; no se puede reconstruir retroactivamente un snapshot seguro que haya sido sobrescrito.
 - El checkpoint operativo se almacena actualmente en el mismo documento durable que el estado temporal de combate, los personajes, los wallets de Almas y las energías.
 - `JsonCombatTemporalStateStore` implementa simultáneamente los repositorios de personaje, wallet, energía, estado temporal, transacciones de progreso y checkpoint operativo.
 - Los métodos de persistencia directa de personaje, wallet y energía escriben el documento compartido. `IGameSaveTransactionStore` protege ciertas transiciones coordinadas, pero no constituye por sí solo una puerta de guardado seguro para todas las mutaciones.
@@ -38,13 +38,13 @@ El repositorio actual no modela todavía ubicaciones, zonas seguras, transicione
 
 La capa de aplicación debe ofrecer una única operación de guardado del jugador, autorizada por el ciclo de vida y el estado seguro. Las escrituras directas de personaje, wallet y energía no pueden seguir siendo rutas alternativas para modificar el snapshot recuperable.
 
-Las operaciones internas necesarias para la consistencia del combate deben seguir persistiendo su journal operacional, pero en almacenamiento/namespace separado del snapshot recuperable por el jugador.
+Los datos operativos o diagnósticos que se decida conservar deben usar un namespace separado y no pueden reconstruir ni reanudar un combate interrumpido. La consistencia e idempotencia durante una sesión siguen siendo necesarias, pero no convierten el encuentro interrumpido en progreso recuperable.
 
 ### 2.4 Snapshot y restauración
 
 Antes de activar SAVE-01, el host debe definir qué estado constituye la partida recuperable en esta fase del proyecto. El snapshot debe incluir todos los dominios que ya sean autoritativos y necesarios para reanudar esa partida; los dominios aún no implementados deben declararse explícitamente fuera de alcance.
 
-El inicio normal de una partida debe cargar exclusivamente el último snapshot seguro. El constructor del runtime de combate no puede convertir el checkpoint operacional en una opción de continuación de partida. La recuperación técnica del journal debe quedar aislada del flujo de inicio del jugador.
+El inicio normal de una partida debe cargar exclusivamente el último snapshot seguro. Ningún checkpoint, journal, acción pendiente o estado espacial de combate puede convertirse en una opción de continuación del encuentro interrumpido. Los datos diagnósticos pueden consultarse, pero no rehidratar el combate.
 
 ## 3. Secuencia de implementación requerida
 
@@ -61,4 +61,10 @@ No comenzar la implementación del guardado recuperable del jugador hasta que el
 
 Esto no impide conservar ni mejorar los checkpoints internos del runtime para simulación, diagnóstico, determinismo o recuperación técnica. Sí impide exponerlos como guardados desde los que el jugador pueda reanudar una partida en mitad de un combate.
 
-**Conclusión:** SAVE-01 sigue pendiente. Este documento registra un bloqueo real y una secuencia de salida; no declara completada la regla ni introduce una implementación parcial que pueda eludirse.
+## 5. Estado de la implementación parcial
+
+Se incorporó `IGameSaveLifecycle` al almacén actual. `BeginCombat()` suspende las escrituras durables; `CompleteCombat()` confirma el estado final únicamente después de resolver ticks y acciones pendientes; `SaveAtRest()` rechaza el guardado durante combate. El host headless entra en la frontera antes de avanzar la simulación o de persistir la primera acción.
+
+Esta barrera mantiene el documento durable anterior al combate, pero todavía comparte un almacén con repositorios de personaje, wallet, energía y estado temporal. No sustituye el sistema independiente de secciones versionadas de `MythicalExodus.SaveSystem`, ni elimina las rutas de escritura alternativas fuera de combate. Además, el scheduler vacío solo es una guarda técnica: no certifica por sí mismo que el encuentro haya terminado ni que el mundo esté seguro.
+
+**Conclusión:** SAVE-01 sigue pendiente. Se implementó una protección parcial contra escrituras durante combate; faltan los contratos autoritativos del host, la integración del sistema independiente, el aislamiento físico de los datos operativos y la migración de documentos heredados.
