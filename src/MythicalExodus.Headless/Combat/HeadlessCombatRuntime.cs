@@ -886,9 +886,6 @@ public sealed class HeadlessCombatRuntime
         IReadOnlyList<ScheduledCombatGeometryImpactRequest>? geometryRequests,
         IReadOnlyList<ScheduledCombatWeaponImpactRequest>? weaponGeometryRequests)
     {
-        if (!_saveLifecycle.IsCombatInProgress)
-            _saveLifecycle.BeginCombat();
-
         if (elapsed.Ticks <= 0)
         {
             return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
@@ -904,6 +901,10 @@ public sealed class HeadlessCombatRuntime
         }
 
         ArgumentNullException.ThrowIfNull(impactRequests);
+
+        if (!_saveLifecycle.IsCombatInProgress)
+            _saveLifecycle.BeginCombat();
+
         var activeIds = _stateStore.GetActiveCombatants()
             .Select(state => state.EntityId)
             .ToHashSet();
