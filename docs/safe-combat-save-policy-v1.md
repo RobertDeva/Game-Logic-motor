@@ -17,7 +17,7 @@
 
 `CompleteCombat()` rechaza ticks/impactos/fases temporales pendientes y acciones activas o en cola. Estas comprobaciones son guardas técnicas necesarias, pero **no demuestran por sí solas que el encuentro haya terminado ni que el mundo sea seguro**. El host solo puede llamar a esta operación después de recibir esa confirmación de los contratos autoritativos del encuentro y del mundo.
 
-`SaveAtRest()` rechaza cualquier intento mientras la frontera de combate esté activa. `Dispose()` descarta una sesión sin completar, libera el bloqueo sin escribir las mutaciones del encuentro y conserva el último snapshot seguro. Los documentos JSON llevan una revisión monotónica persistida y las escrituras usan compare-and-swap, por lo que una instancia antigua tampoco puede sobrescribir el snapshot final después de que se libere el bloqueo.
+`SaveAtRest()` rechaza cualquier intento mientras la frontera de combate esté activa. Tanto `SaveAtRest()` como `CompleteCombat()` requieren además una decisión explícita de `IPlayerSaveSafetyAuthority`, que debe proceder del host propietario del encuentro y del estado seguro del mundo. Si no existe proveedor o este deniega la transición, no se escribe el snapshot y el combate permanece activo. `Dispose()` descarta una sesión sin completar, libera el bloqueo sin escribir las mutaciones del encuentro y conserva el último snapshot seguro. Los documentos JSON llevan una revisión monotónica persistida y las escrituras usan compare-and-swap, por lo que una instancia antigua tampoco puede sobrescribir el snapshot final después de que se libere el bloqueo.
 
 ## 3. Interrupción y recuperación
 
