@@ -51,6 +51,7 @@ public sealed class JsonPlayerSaveStateStoreTests
         var character = new PlayerCharacter(id, PlayerClass.Warrior,
             PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
 
+        stale.Save(character);
         first.Save(character);
         first.SaveAtRest();
         stale.SaveWallet(SoulWallet.Create(id, 500));
