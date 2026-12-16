@@ -31,8 +31,8 @@ Esta regla no elimina la idempotencia dentro de una sesión ni la entrega ordena
 
 1. Implementar contratos autoritativos para el ciclo de vida del encuentro y el estado seguro del jugador/mundo; no inferirlos del scheduler ni del store temporal.
 2. Redirigir todas las escrituras persistentes de personaje, wallet y energía a una única frontera de guardado del jugador.
-3. Integrar el almacén independiente `MythicalExodus.SaveSystem` y su transacción atómica de secciones versionadas.
-4. Separar físicamente el snapshot del jugador de los registros operativos y diagnósticos.
+3. Conectar `JsonFileSaveTransactionStore` al host y redirigir las secciones persistentes de personaje, wallet y energía mediante una transacción completa de `MythicalExodus.SaveSystem`.
+4. Completar la separación física del snapshot `.sav` frente a los registros operativos y diagnósticos, conectando todas las rutas de exportación/importación al adaptador independiente.
 5. Definir la migración de documentos heredados que pudieron haber sido sobrescritos durante combates en versiones anteriores.
 6. Completar pruebas de interrupción en cada fase, autorización del host, rechazo en estados no seguros, conflictos de revisión y ausencia de cualquier ruta que restaure el encuentro interrumpido.
 
