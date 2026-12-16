@@ -34,7 +34,7 @@ public sealed class CombatantSaveSectionCodecTests
         Assert.Equal(state.LastProcessedAt, restored.State.LastProcessedAt);
         Assert.Equal(state.PressureReceivedSinceLastUpdate, restored.State.PressureReceivedSinceLastUpdate);
         Assert.Equal(state.Revision + 1, restored.State.Revision);
-        Assert.False(restored.IsActive);
+        Assert.True(restored.IsActive);
         Assert.Equal("combatant.temporal", section.SectionId);
         Assert.Equal(1, section.SchemaVersion);
     }
