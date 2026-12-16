@@ -13,11 +13,11 @@
 
 `IGameSaveLifecycle` expone `BeginCombat()`, `CompleteCombat()`, `SaveAtRest()` e `IsCombatInProgress`.
 
-`HeadlessCombatRuntime` inicia la frontera antes de avanzar una simulación de combate y antes de escribir el primer checkpoint causado por una acción programada. El almacén mantiene las mutaciones en memoria mientras el combate está activo; el método de persistencia no escribe el documento durable en ese periodo. Por tanto, la copia durable permanece en el último estado anterior al combate.
+`HeadlessCombatRuntime` inicia la frontera antes de avanzar una simulación de combate y antes de escribir el primer checkpoint causado por una acción programada. El almacén mantiene las mutaciones en memoria mientras el combate está activo; el método de persistencia no escribe el documento durable en ese periodo. Por tanto, la copia durable permanece en el último estado anterior al combate. La frontera obtiene además un bloqueo exclusivo del slot mediante el sistema operativo: otras instancias/procesos no pueden confirmar escrituras en ese mismo archivo o slot hasta que el encuentro se complete o el runtime se descarte.
 
 `CompleteCombat()` rechaza ticks/impactos/fases temporales pendientes y acciones activas o en cola. Estas comprobaciones son guardas técnicas necesarias, pero **no demuestran por sí solas que el encuentro haya terminado ni que el mundo sea seguro**. El host solo puede llamar a esta operación después de recibir esa confirmación de los contratos autoritativos del encuentro y del mundo.
 
-`SaveAtRest()` rechaza cualquier intento mientras la frontera de combate esté activa.
+`SaveAtRest()` rechaza cualquier intento mientras la frontera de combate esté activa. `Dispose()` descarta una sesión sin completar, libera el bloqueo sin escribir las mutaciones del encuentro y conserva el último snapshot seguro. Los documentos JSON llevan una revisión monotónica persistida y las escrituras usan compare-and-swap, por lo que una instancia antigua tampoco puede sobrescribir el snapshot final después de que se libere el bloqueo.
 
 ## 3. Interrupción y recuperación
 
@@ -34,7 +34,7 @@ Esta regla no elimina la idempotencia dentro de una sesión ni la entrega ordena
 3. Integrar el almacén independiente `MythicalExodus.SaveSystem` y su transacción atómica de secciones versionadas.
 4. Separar físicamente el snapshot del jugador de los registros operativos y diagnósticos.
 5. Definir la migración de documentos heredados que pudieron haber sido sobrescritos durante combates en versiones anteriores.
-6. Probar interrupción en cada fase, reanudación desde el último snapshot seguro, rechazo en estados no seguros, conflictos de revisión y ausencia de cualquier ruta que restaure el encuentro interrumpido.
+6. Completar pruebas de interrupción en cada fase, autorización del host, rechazo en estados no seguros, conflictos de revisión y ausencia de cualquier ruta que restaure el encuentro interrumpido.
 
 ## 5. Criterio de aceptación
 
