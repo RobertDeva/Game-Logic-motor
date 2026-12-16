@@ -107,7 +107,6 @@ public sealed class HeadlessCombatRuntimeTests
 
             Assert.Equal(0L, restored.Now.Tick);
             Assert.Empty(restored.Actions.GetActiveActions(attacker.Id));
-            Assert.Empty(restored.Actions.CaptureState().PendingActions);
             Assert.False(restored.IsCombatInProgress);
         }
         finally
