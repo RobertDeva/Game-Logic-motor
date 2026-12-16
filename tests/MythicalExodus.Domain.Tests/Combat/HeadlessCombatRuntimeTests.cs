@@ -135,7 +135,7 @@ public sealed class HeadlessCombatRuntimeTests
             var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
 
             Assert.Equal(0L, restarted.Now.Tick);
-            Assert.Empty(restarted.Actions.GetActiveActions(player.Id));
+            Assert.Empty(restarted.Actions.GetAllActiveActions());
             Assert.False(restarted.IsCombatInProgress);
         }
         finally
@@ -184,7 +184,7 @@ public sealed class HeadlessCombatRuntimeTests
 
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             Assert.Equal(0L, restored.Now.Tick);
-            Assert.Empty(restored.Actions.GetActiveActions(player.Id));
+            Assert.Empty(restored.Actions.GetAllActiveActions());
             Assert.Equal(0, restored.PlayerActions.GetPendingAttackCount(player.Id));
             Assert.False(restored.IsCombatInProgress);
         }
