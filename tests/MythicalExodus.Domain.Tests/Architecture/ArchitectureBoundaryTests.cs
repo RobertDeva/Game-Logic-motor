@@ -23,10 +23,15 @@ public sealed class ArchitectureBoundaryTests
     }
 
     [Fact]
-    public void Infrastructure_ReferencesApplicationAndDomainButNotTheHost()
+    public void Infrastructure_ReferencesApplicationDomainAndIndependentSaveContractsButNotTheHost()
     {
         Assert.Equal(
-            new[] { "MythicalExodus.Application", "MythicalExodus.Domain" },
+            new[]
+            {
+                "MythicalExodus.Application",
+                "MythicalExodus.Domain",
+                "MythicalExodus.SaveSystem"
+            },
             ProductReferences(typeof(JsonCombatTemporalStateStore).Assembly));
     }
 
