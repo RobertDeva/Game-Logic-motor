@@ -63,6 +63,7 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
 
     private readonly object _gate = new();
     private readonly IGameSaveDocumentStorage _documentStorage;
+    private readonly IGameSaveCombatLeaseStorage _combatLeaseStorage;
     private long _storageRevision;
     private readonly Dictionary<EntityId, CombatTemporalState> _states;
     private readonly HashSet<EntityId> _activeCombatants;
@@ -86,6 +87,8 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
     {
         ArgumentNullException.ThrowIfNull(documentStorage);
         _documentStorage = documentStorage;
+        _combatLeaseStorage = documentStorage as IGameSaveCombatLeaseStorage
+            ?? throw new ArgumentException("The save document storage must support cross-instance combat leases.", nameof(documentStorage));
         var storedDocument = documentStorage.Read();
         _storageRevision = storedDocument.Revision;
         var loaded = Load(storedDocument.Json);
@@ -489,6 +492,7 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         {
             if (_combatInProgress)
                 throw new InvalidOperationException("A combat session is already in progress.");
+            _combatLeaseStorage.AcquireCombatLease();
             _combatInProgress = true;
         }
     }
@@ -504,6 +508,7 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
             try
             {
                 Persist(_states, _activeCombatants, _currentInstant, _ticksPerSecond);
+                _combatLeaseStorage.ReleaseCombatLease();
             }
             catch
             {
