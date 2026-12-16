@@ -224,6 +224,11 @@ public sealed class JsonPlayerSaveStateStore :
 
     private void CommitSnapshot()
     {
+        var characterIds = _characters.Keys.ToHashSet();
+        if (_wallets.Keys.Any(id => !characterIds.Contains(id)) ||
+            _energies.Keys.Any(id => !characterIds.Contains(id)))
+            throw new InvalidDataException("Every wallet and energy state must belong to a player character before a snapshot can be committed.");
+
         var result = _commitCoordinator.CommitAtRevisionAsync(
             _slotId, PlayerSaveSnapshotLoader.GameId, "mythical-exodus-player", 1, _revision)
             .AsTask().GetAwaiter().GetResult();
