@@ -43,6 +43,8 @@ public static class CombatantSaveSectionCodec
 
         foreach (var record in records)
         {
+            if (record is null)
+                throw new InvalidDataException("The combatant save section contains a null record.");
             if (!Guid.TryParse(record.EntityId, out var rawId) || rawId == Guid.Empty)
                 throw new InvalidDataException($"Invalid combatant entity identifier '{record.EntityId}'.");
             var entityId = new EntityId(rawId);
