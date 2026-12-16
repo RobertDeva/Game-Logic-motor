@@ -20,7 +20,7 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// temporal state. Every mutation writes the complete versioned document through a same-directory
 /// atomic replacement. Separate instances and processes are not coordinated by this adapter.
 /// </summary>
-public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore, ICombatRuntimeCheckpointStore, IGameSaveLifecycle
+public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore, ICombatRuntimeCheckpointStore, IGameSaveLifecycle, IDisposable
 {
     private const int CurrentSchemaVersion = 9;
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
@@ -77,6 +77,7 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
     private decimal? _ticksPerSecond;
     private string? _runtimeCheckpointJson;
     private bool _combatInProgress;
+    private bool _disposed;
 
     public JsonCombatTemporalStateStore(string filePath)
         : this(new JsonFileGameSaveDocumentStorage(filePath))
@@ -490,6 +491,7 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
     {
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_combatInProgress)
                 throw new InvalidOperationException("A combat session is already in progress.");
             _combatLeaseStorage.AcquireCombatLease();
@@ -501,6 +503,7 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
     {
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_combatInProgress)
                 throw new InvalidOperationException("There is no combat session to complete.");
 
@@ -518,10 +521,28 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         }
     }
 
+    /// <summary>
+    /// Ends this runtime without committing an active encounter. The operating-system
+    /// lease is released, while the last durable safe snapshot remains unchanged.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+
+            _combatLeaseStorage.ReleaseCombatLease();
+            _combatInProgress = false;
+            _disposed = true;
+        }
+    }
+
     public void SaveAtRest()
     {
         lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_combatInProgress)
                 throw new InvalidOperationException("A game save is not allowed while combat is in progress.");
 
@@ -1002,6 +1023,7 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         IReadOnlyDictionary<Guid, string>? committedImpactFingerprints = null,
         string? runtimeCheckpointJson = null)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var document = new PersistedDocument(
             CurrentSchemaVersion,
             currentInstant.Tick,
