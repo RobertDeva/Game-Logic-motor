@@ -61,6 +61,18 @@ public sealed class JsonPlayerSaveStateStoreTests
             durable.Snapshot.Sections.Single(x => x.SectionId == PlayerSaveSectionCodec.SoulWalletSectionId)));
     }
 
+    [Fact]
+    public void SnapshotCommit_RejectsWalletWithoutOwningCharacter()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var store = new JsonPlayerSaveStateStore(
+            durable, new SaveSlotId("slot-orphan"), new AllowPlayerSaveAuthority());
+        store.SaveWallet(SoulWallet.Create(EntityId.New(), 100));
+
+        Assert.Throws<InvalidDataException>(() => store.SaveAtRest());
+        Assert.Null(durable.Snapshot);
+    }
+
     private sealed class AllowPlayerSaveAuthority : IPlayerSaveSafetyAuthority
     {
         public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() => PlayerSaveAuthorizationDecision.Authorized();
