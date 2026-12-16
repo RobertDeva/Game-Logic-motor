@@ -26,7 +26,7 @@ namespace MythicalExodus.Headless.Combat;
 /// It restores logical time from durable combatant state and wires one shared
 /// temporal store into impact consumers and the temporal simulation coordinator.
 /// </summary>
-public sealed class HeadlessCombatRuntime
+public sealed class HeadlessCombatRuntime : IDisposable
 {
     private readonly ManualGameClock _clock;
     private readonly decimal _ticksPerSecond;
@@ -1261,6 +1261,16 @@ public sealed class HeadlessCombatRuntime
             _pendingCheckpointInstant = null;
         }
         return result;
+    }
+
+    /// <summary>
+    /// Disposes the session without completing an active encounter. Any uncommitted
+    /// combat mutations are discarded and the previous safe snapshot remains authoritative.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_saveLifecycle is IDisposable disposable)
+            disposable.Dispose();
     }
 
     private CombatantImpactContext RefreshContext(CombatantImpactContext context)
