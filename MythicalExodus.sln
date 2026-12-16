@@ -10,6 +10,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MythicalExodus.Infrastructu
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MythicalExodus.Headless", "src\MythicalExodus.Headless\MythicalExodus.Headless.csproj", "{0C1F2D5A-8C12-4F2C-9F0D-1A6D0D000004}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MythicalExodus.SaveSystem", "src\\MythicalExodus.SaveSystem\\MythicalExodus.SaveSystem.csproj", "{0C1F2D5A-8C12-4F2C-9F0D-1A6D0D000007}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MythicalExodus.Domain.Tests", "tests\MythicalExodus.Domain.Tests\MythicalExodus.Domain.Tests.csproj", "{0C1F2D5A-8C12-4F2C-9F0D-1A6D0D000005}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MythicalExodus.Performance", "benchmarks\MythicalExodus.Performance\MythicalExodus.Performance.csproj", "{B71C4F62-5E0C-4A82-9B3D-5C61E9F2A006}"
@@ -44,5 +46,9 @@ Global
         {B71C4F62-5E0C-4A82-9B3D-5C61E9F2A006}.Debug|Any CPU.Build.0 = Debug|Any CPU
         {B71C4F62-5E0C-4A82-9B3D-5C61E9F2A006}.Release|Any CPU.ActiveCfg = Release|Any CPU
         {B71C4F62-5E0C-4A82-9B3D-5C61E9F2A006}.Release|Any CPU.Build.0 = Release|Any CPU
+        {0C1F2D5A-8C12-4F2C-9F0D-1A6D0D000007}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+        {0C1F2D5A-8C12-4F2C-9F0D-1A6D0D000007}.Debug|Any CPU.Build.0 = Debug|Any CPU
+        {0C1F2D5A-8C12-4F2C-9F0D-1A6D0D000007}.Release|Any CPU.ActiveCfg = Release|Any CPU
+        {0C1F2D5A-8C12-4F2C-9F0D-1A6D0D000007}.Release|Any CPU.Build.0 = Release|Any CPU
     EndGlobalSection
 EndGlobal
