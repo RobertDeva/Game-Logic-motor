@@ -34,6 +34,8 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(78m, Assert.Single(firstRuntime.ActiveCombatants).Resources.Posture.Current);
             Assert.True(firstRuntime.IsCombatInProgress);
 
+            // Dispose simulates process termination: no combat state is committed.
+            firstRuntime.Dispose();
             // Simulate process termination without completing the encounter.
             var restartedRuntime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
 
@@ -70,6 +72,7 @@ public sealed class HeadlessCombatRuntimeTests
             runtime.CompleteCombat();
 
             Assert.False(runtime.IsCombatInProgress);
+            runtime.Dispose();
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             Assert.Equal(60L, restored.Now.Tick);
             Assert.Equal(60L, Assert.Single(restored.AllCombatants).LastProcessedAt.Tick);
@@ -99,6 +102,7 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(1L, runtime.Now.Tick);
             Assert.True(runtime.IsCombatInProgress);
 
+            runtime.Dispose();
             // Restart loads only the pre-encounter safe save; the pending journal and
             // combat actions are not a player continuation path.
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
@@ -132,6 +136,7 @@ public sealed class HeadlessCombatRuntimeTests
             new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path)
                 .SaveRuntimeCheckpoint("""{"Scheduler":{"ActiveActions":[{"ActionId":"legacy.active"}]}}""");
 
+            runtime.Dispose();
             var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
 
             Assert.Equal(0L, restarted.Now.Tick);
