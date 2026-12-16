@@ -138,4 +138,97 @@ public sealed class SaveTransactionContractTests
         }
     }
 
+    [Fact]
+    public async Task CommitCoordinator_UsesLoadedRevisionAndCommitsCompleteExport()
+    {
+        using var playerPayload = JsonDocument.Parse("""{"level":7}""");
+        var store = new RecordingSaveTransactionStore(CreateSnapshot(revision: 4));
+        var registry = new SaveSectionExportRegistry(new ISaveSectionExporter[]
+        {
+            new TestSaveSectionExporter("player", 1, playerPayload.RootElement),
+            new TestSaveSectionExporter("world", 2, playerPayload.RootElement)
+        });
+        var coordinator = new SaveSlotCommitCoordinator(
+            store,
+            registry,
+            () => DateTimeOffset.Parse("2026-12-16T12:00:00Z"));
+
+        var result = await coordinator.CommitAsync(
+            new SaveSlotId("slot-01"),
+            "MythicalExodus",
+            "save-01",
+            1);
+
+        Assert.True(result.IsCommitted);
+        Assert.NotNull(store.LastTransaction);
+        Assert.Equal(4L, store.LastTransaction!.ExpectedRevision);
+        Assert.Equal(new[] { "player", "world" },
+            store.LastTransaction.Sections.Select(section => section.SectionId));
+    }
+
+    [Fact]
+    public async Task CommitCoordinator_PropagatesRevisionConflictWithoutRetrying()
+    {
+        using var payload = JsonDocument.Parse("{}");
+        var store = new RecordingSaveTransactionStore(
+            currentSnapshot: null,
+            result: new SaveTransactionResult(SaveTransactionStatus.RevisionConflict, 1));
+        var registry = new SaveSectionExportRegistry(new[]
+        {
+            new TestSaveSectionExporter("player", 1, payload.RootElement)
+        });
+        var coordinator = new SaveSlotCommitCoordinator(store, registry);
+
+        var result = await coordinator.CommitAsync(
+            new SaveSlotId("slot-01"),
+            "MythicalExodus",
+            "save-01",
+            1);
+
+        Assert.Equal(SaveTransactionStatus.RevisionConflict, result.Status);
+        Assert.Null(store.LastTransaction!.ExpectedRevision);
+        Assert.Equal(1, store.CommitCount);
+    }
+
+    private static SaveSnapshot CreateSnapshot(long revision)
+    {
+        using var payload = JsonDocument.Parse("{}");
+        return new SaveSnapshot(
+            new SaveSlotId("slot-01"),
+            "MythicalExodus",
+            "save-01",
+            1,
+            revision,
+            DateTimeOffset.UtcNow,
+            new[] { new SaveSectionData("player", 1, payload.RootElement) });
+    }
+
+    private sealed class RecordingSaveTransactionStore(
+        SaveSnapshot? currentSnapshot,
+        SaveTransactionResult? result = null) : ISaveTransactionStore
+    {
+        public SaveTransaction? LastTransaction { get; private set; }
+        public int CommitCount { get; private set; }
+
+        public ValueTask<SaveSnapshot?> LoadAsync(
+            SaveSlotId slotId,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(currentSnapshot);
+        }
+
+        public ValueTask<SaveTransactionResult> CommitAsync(
+            SaveTransaction transaction,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            LastTransaction = transaction;
+            CommitCount++;
+            return ValueTask.FromResult(result ?? new SaveTransactionResult(
+                SaveTransactionStatus.Committed,
+                (transaction.ExpectedRevision ?? 0) + 1));
+        }
+    }
+
 }

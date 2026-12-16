@@ -75,3 +75,9 @@ La capa SaveSystem ofrece `ISaveSectionExporter` y `SaveSectionExportRegistry` c
 
 Este mecanismo prepara la composición del snapshot completo sin trasladar la interpretación de los datos al almacén. No serializa directamente objetos runtime ni reemplaza todavía los repositorios heredados. Tampoco implementa la restauración: cada propietario deberá aportar un importador versionado y una fase de validación/preparación antes de que el host cambie el estado activo. La integración de producción debe mantener una única fuente durable y no hacer dual-write entre el almacén heredado y `.sav`.
 
+## 9. Coordinación de commits completos
+
+`SaveSlotCommitCoordinator` conecta el registro de exportadores con `ISaveTransactionStore`. Lee la revisión actual del slot, solicita la exportación de todas las secciones y envía una única transacción completa con compare-and-swap. Si otro escritor cambia el slot mientras se exportan las secciones, el conflicto se devuelve al host; el coordinador no reintenta con una revisión nueva, porque eso podría ocultar estado de subsistema obsoleto.
+
+El coordinador no decide cuándo es seguro guardar. Solo debe invocarse después de que el host haya autorizado el límite seguro de SAVE-01. La autoridad y la composición del host siguen pendientes de integración.
+
