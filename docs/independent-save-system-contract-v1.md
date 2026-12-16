@@ -68,3 +68,10 @@ Idempotency and outbox guarantees apply to work that has been durably committed.
 ## 7. Deliberate non-goals
 
 This contract now has an Infrastructure adapter, `JsonFileSaveTransactionStore`, that writes complete versioned snapshots as atomic `.sav` files and enforces monotonic revision compare-and-swap. The adapter is not yet wired into the Headless host: character, wallet, energy, and other authoritative gameplay sections still use the legacy shared store. SAVE-01 also still requires authoritative world/encounter safety contracts, host-owned section export/import, and an explicit migration policy for legacy documents. Those remain required before SAVE-01 can be declared complete.
+
+## 8. Propiedad y exportación de secciones
+
+La capa SaveSystem ofrece `ISaveSectionExporter` y `SaveSectionExportRegistry` como frontera de exportación por subsistema. Cada propietario declara un identificador estable, una versión de esquema y exporta su propio payload JSON. El registro rechaza IDs duplicados, versiones inválidas y payloads indefinidos, y produce una colección ordenada determinísticamente.
+
+Este mecanismo prepara la composición del snapshot completo sin trasladar la interpretación de los datos al almacén. No serializa directamente objetos runtime ni reemplaza todavía los repositorios heredados. Tampoco implementa la restauración: cada propietario deberá aportar un importador versionado y una fase de validación/preparación antes de que el host cambie el estado activo. La integración de producción debe mantener una única fuente durable y no hacer dual-write entre el almacén heredado y `.sav`.
+

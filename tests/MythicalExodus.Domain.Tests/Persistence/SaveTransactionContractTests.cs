@@ -84,4 +84,58 @@ public sealed class SaveTransactionContractTests
             null,
             new[] { new SaveSectionData("player", 1, document.RootElement) }));
     }
+    [Fact]
+    public async Task ExportRegistry_CollectsSectionsInDeterministicOrder()
+    {
+        using var worldPayload = JsonDocument.Parse("""{"region":"north"}""");
+        using var playerPayload = JsonDocument.Parse("""{"level":4}""");
+        var registry = new SaveSectionExportRegistry(new ISaveSectionExporter[]
+        {
+            new TestSaveSectionExporter("world", 1, worldPayload.RootElement),
+            new TestSaveSectionExporter("player", 2, playerPayload.RootElement)
+        });
+
+        var sections = await registry.ExportAllAsync();
+
+        Assert.Equal(new[] { "player", "world" }, sections.Select(section => section.SectionId));
+        Assert.Equal(2, sections[0].SchemaVersion);
+        Assert.Equal(4, sections[0].Payload.GetProperty("level").GetInt32());
+    }
+
+    [Fact]
+    public void ExportRegistry_RejectsDuplicateSectionOwners()
+    {
+        using var payload = JsonDocument.Parse("{}");
+        Assert.Throws<ArgumentException>(() => new SaveSectionExportRegistry(new ISaveSectionExporter[]
+        {
+            new TestSaveSectionExporter("player", 1, payload.RootElement),
+            new TestSaveSectionExporter("player", 1, payload.RootElement)
+        }));
+    }
+
+    [Fact]
+    public async Task ExportRegistry_RejectsUndefinedPayload()
+    {
+        var registry = new SaveSectionExportRegistry(new[]
+        {
+            new TestSaveSectionExporter("player", 1, default)
+        });
+
+        await Assert.ThrowsAsync<InvalidDataException>(async () => await registry.ExportAllAsync());
+    }
+
+    private sealed class TestSaveSectionExporter(
+        string sectionId,
+        int schemaVersion,
+        JsonElement payload) : ISaveSectionExporter
+    {
+        public string SectionId { get; } = sectionId;
+        public int SchemaVersion { get; } = schemaVersion;
+        public ValueTask<JsonElement> ExportAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult(payload);
+        }
+    }
+
 }
