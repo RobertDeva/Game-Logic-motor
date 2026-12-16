@@ -57,12 +57,14 @@ The save system deliberately has no dependency on a game-specific save policy. T
 
 The host must not infer safety from an empty action scheduler or an empty temporal-combatant collection. The authoritative encounter lifecycle and safe-world-state contracts remain host responsibilities.
 
-## 6. Operational persistence
+## 6. Operational persistence and interrupted combat
 
-Operational combat checkpoints and journals remain in their own persistence boundary and namespace. They are never returned by `ISaveTransactionStore.LoadAsync` and must never be used as player-facing continue data.
+Operational diagnostics, integrity records, and idempotency metadata may use a separate persistence boundary and namespace. They are never returned by `ISaveTransactionStore.LoadAsync`.
 
-This contract does not delete, disable, or weaken operational checkpoint recovery, impact idempotency, or outbox delivery.
+**No operational record may reconstruct or resume an interrupted combat encounter.** In particular, active actions, pending player intents, spatial combat snapshots, pending combat ticks, encounter phases, or a combat clock must not be loaded as a continuation after process interruption. The next player session starts from the last committed safe player snapshot; the interrupted encounter is discarded.
+
+Idempotency and outbox guarantees apply to work that has been durably committed. Combat mutations that were not part of a completed safe snapshot are not replayed as player progress after interruption. Diagnostic records may explain what happened, but they are not executable recovery instructions.
 
 ## 7. Deliberate non-goals
 
-This change introduces the independent data contract only. It does not claim SAVE-01 complete, implement a `.sav` file adapter, migrate the existing shared JSON document, change runtime startup restoration, or redirect existing character/wallet/energy writes. Those require the host lifecycle and safe-state contracts documented in `save-01-host-lifecycle-contract-v1.md`.
+This contract introduces the independent data boundary but does not, by itself, complete SAVE-01. The current integration adds a provisional combat write gate to the existing shared store; it does not yet provide the `.sav` adapter, migrate the legacy shared document, route every character/wallet/energy mutation through one save transaction, or supply authoritative world/encounter safety contracts. Those remain required before SAVE-01 can be declared complete.
