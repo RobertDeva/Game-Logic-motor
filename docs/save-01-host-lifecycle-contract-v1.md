@@ -1,6 +1,6 @@
 # SAVE-01 — contrato pendiente del host y bloqueo de implementación
 
-**Estado:** frontera de escritura segura parcial implementada; SAVE-01 continúa incompleto hasta integrar el snapshot independiente y los contratos autoritativos del host.
+**Estado:** frontera de escritura segura parcial implementada; el contrato de autorización del host ya está definido y se exige para guardar, pero SAVE-01 continúa incompleto hasta que el host/mundo proporcione su implementación autoritativa y se integre el snapshot independiente.
 
 Este documento concreta por qué no es seguro añadir todavía una API de guardado seguro al host de combate actual y qué contratos deben existir antes de hacerlo.
 
@@ -17,7 +17,7 @@ Este documento concreta por qué no es seguro añadir todavía una API de guarda
 
 ### 2.1 Ciclo de vida autoritativo del encuentro
 
-El host necesita una fuente única que pueda responder, como mínimo:
+El host necesita una implementación de `IPlayerSaveSafetyAuthority` en Application, conectada a la fuente única que pueda responder, como mínimo:
 - si existe un encuentro que involucra al jugador;
 - si ese encuentro está activo, resolviéndose o terminado;
 - cuándo se ha confirmado durablemente su terminación;
@@ -48,8 +48,8 @@ El inicio normal de una partida debe cargar exclusivamente el último snapshot s
 
 ## 3. Secuencia de implementación requerida
 
-1. Definir e implementar el contrato de ciclo de vida del encuentro en el host que realmente posee los encuentros.
-2. Definir e implementar el contrato de estado seguro del jugador/mundo, sin deducirlo del scheduler.
+1. Implementar `IPlayerSaveSafetyAuthority` en el host que realmente posee los encuentros, alimentándolo desde el ciclo de vida autoritativo del encuentro.
+2. Conectar la evaluación de seguridad del jugador/mundo a esa autoridad, sin deducirla del scheduler. El contrato de Application ya existe; su implementación de host sigue pendiente.
 3. Inventariar y redirigir todas las mutaciones persistentes de personaje, wallet y energía a la frontera de aplicación apropiada.
 4. Introducir un snapshot seguro independiente y almacenamiento operacional separado, con revisiones/atomicidad adecuadas.
 5. Cambiar el inicio normal para restaurar únicamente el snapshot seguro.
