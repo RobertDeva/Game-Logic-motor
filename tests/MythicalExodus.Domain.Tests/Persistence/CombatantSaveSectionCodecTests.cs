@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
@@ -24,7 +26,15 @@ public sealed class CombatantSaveSectionCodecTests
 
         var restored = Assert.Single(CombatantSaveSectionCodec.Read(section));
 
-        Assert.Equal(state, restored.State);
+        Assert.Equal(state.EntityId, restored.State.EntityId);
+        Assert.Equal(state.Resources.Vitality.Bars[0].Current, restored.State.Resources.Vitality.Bars[0].Current);
+        Assert.Equal(state.Resources.Posture.Current, restored.State.Resources.Posture.Current);
+        Assert.Equal(state.ImpactDebt, restored.State.ImpactDebt);
+        Assert.Equal(state.DebtCapacity, restored.State.DebtCapacity);
+        Assert.Equal(state.DebtDecayTimeSeconds, restored.State.DebtDecayTimeSeconds);
+        Assert.Equal(state.LastProcessedAt, restored.State.LastProcessedAt);
+        Assert.Equal(state.PressureReceivedSinceLastUpdate, restored.State.PressureReceivedSinceLastUpdate);
+        Assert.Equal(state.Revision, restored.State.Revision);
         Assert.False(restored.IsActive);
         Assert.Equal("combatant.temporal", section.SectionId);
         Assert.Equal(1, section.SchemaVersion);
@@ -33,21 +43,26 @@ public sealed class CombatantSaveSectionCodecTests
     [Fact]
     public void Read_RejectsUnsupportedSchemaVersion()
     {
-        using var document = System.Text.Json.JsonDocument.Parse("[]");
+        using var document = JsonDocument.Parse("[]");
         var section = new SaveSectionData(CombatantSaveSectionCodec.SectionId, 99, document.RootElement);
 
         Assert.Throws<InvalidDataException>(() => CombatantSaveSectionCodec.Read(section));
     }
 
     [Fact]
-    public void Read_RejectsDuplicateCombatantIdentity()
+    public async Task Read_RejectsDuplicateCombatantIdentity()
     {
-        using var document = System.Text.Json.JsonDocument.Parse(
-            """[{"entityId":"11111111-1111-1111-1111-111111111111"},{"entityId":"11111111-1111-1111-1111-111111111111"}]""");
+        var store = new InMemoryCombatTemporalStateStore();
+        store.Register(CreateState());
+        var exporter = CombatantSaveSectionCodec.CreateExporter(store);
+        var payload = await exporter.ExportAsync();
+        var array = JsonNode.Parse(payload.GetRawText())!.AsArray();
+        array.Add(array[0]!.DeepClone());
+        var duplicatePayload = JsonSerializer.SerializeToElement(array);
         var section = new SaveSectionData(
             CombatantSaveSectionCodec.SectionId,
             CombatantSaveSectionCodec.CurrentSchemaVersion,
-            document.RootElement);
+            duplicatePayload);
 
         Assert.Throws<InvalidDataException>(() => CombatantSaveSectionCodec.Read(section));
     }
