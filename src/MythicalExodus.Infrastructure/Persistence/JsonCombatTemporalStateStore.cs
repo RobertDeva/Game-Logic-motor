@@ -20,7 +20,7 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// temporal state. Every mutation writes the complete versioned document through a same-directory
 /// atomic replacement. Separate instances and processes are not coordinated by this adapter.
 /// </summary>
-public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore, ICombatRuntimeCheckpointStore
+public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore, ICombatRuntimeCheckpointStore, IGameSaveLifecycle
 {
     private const int CurrentSchemaVersion = 9;
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
@@ -75,6 +75,7 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
     private SimulationInstant _currentInstant;
     private decimal? _ticksPerSecond;
     private string? _runtimeCheckpointJson;
+    private bool _combatInProgress;
 
     public JsonCombatTemporalStateStore(string filePath)
         : this(new JsonFileGameSaveDocumentStorage(filePath))
@@ -470,6 +471,56 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
 
             Persist(_states, _activeCombatants, _currentInstant, ticksPerSecond);
             _ticksPerSecond = ticksPerSecond;
+        }
+    }
+
+    public bool IsCombatInProgress
+    {
+        get
+        {
+            lock (_gate)
+                return _combatInProgress;
+        }
+    }
+
+    public void BeginCombat()
+    {
+        lock (_gate)
+        {
+            if (_combatInProgress)
+                throw new InvalidOperationException("A combat session is already in progress.");
+            _combatInProgress = true;
+        }
+    }
+
+    public void CompleteCombat()
+    {
+        lock (_gate)
+        {
+            if (!_combatInProgress)
+                throw new InvalidOperationException("There is no combat session to complete.");
+
+            _combatInProgress = false;
+            try
+            {
+                Persist(_states, _activeCombatants, _currentInstant, _ticksPerSecond);
+            }
+            catch
+            {
+                _combatInProgress = true;
+                throw;
+            }
+        }
+    }
+
+    public void SaveAtRest()
+    {
+        lock (_gate)
+        {
+            if (_combatInProgress)
+                throw new InvalidOperationException("A game save is not allowed while combat is in progress.");
+
+            Persist(_states, _activeCombatants, _currentInstant, _ticksPerSecond);
         }
     }
 
@@ -971,6 +1022,12 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
             (committedImpactFingerprints ?? _committedImpactFingerprints).OrderBy(pair => pair.Key)
                 .Select(pair => new PersistedImpactFingerprint(pair.Key, pair.Value)).ToArray(),
             runtimeCheckpointJson ?? _runtimeCheckpointJson);
+
+        // During combat, authoritative mutations stay in memory. The last durable
+        // document remains the most recent safe player snapshot; no combat checkpoint
+        // or partial player state is written to the save slot.
+        if (_combatInProgress)
+            return;
 
         _storageRevision = _documentStorage.Write(
             JsonSerializer.Serialize(document, JsonOptions),
