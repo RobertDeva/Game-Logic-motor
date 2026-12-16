@@ -1,0 +1,48 @@
+using System.Text.Json;
+using MythicalExodus.Infrastructure.Persistence;
+using MythicalExodus.SaveSystem.Contracts;
+
+namespace MythicalExodus.Domain.Tests.Persistence;
+
+public sealed class PlayerSaveSnapshotLoaderTests
+{
+    [Fact]
+    public async Task Loader_RequiresAllPlayerOwnedSectionsBeforeReturningState()
+    {
+        using var payload = JsonDocument.Parse("[]");
+        var store = new TestStore(new SaveSnapshot(
+            new SaveSlotId("slot-01"), PlayerSaveSnapshotLoader.GameId, "save-01", 1, 1,
+            DateTimeOffset.UtcNow,
+            new[] { new SaveSectionData(PlayerSaveSectionCodec.CharacterSectionId, 1, payload.RootElement) }));
+
+        var loader = new PlayerSaveSnapshotLoader(store);
+
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await loader.LoadAsync(new SaveSlotId("slot-01")));
+    }
+
+    [Fact]
+    public async Task Loader_RejectsSnapshotForDifferentGame()
+    {
+        var store = new TestStore(new SaveSnapshot(
+            new SaveSlotId("slot-01"), "OtherGame", "save-01", 1, 1,
+            DateTimeOffset.UtcNow, Array.Empty<SaveSectionData>()));
+
+        var loader = new PlayerSaveSnapshotLoader(store);
+
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await loader.LoadAsync(new SaveSlotId("slot-01")));
+    }
+
+    private sealed class TestStore(SaveSnapshot snapshot) : ISaveTransactionStore
+    {
+        public ValueTask<SaveSnapshot?> LoadAsync(SaveSlotId slotId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult<SaveSnapshot?>(snapshot);
+        }
+
+        public ValueTask<SaveTransactionResult> CommitAsync(SaveTransaction transaction, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+}
