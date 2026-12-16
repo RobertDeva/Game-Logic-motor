@@ -15,7 +15,7 @@ namespace MythicalExodus.Domain.Tests.Combat;
 public sealed class HeadlessCombatRuntimeTests
 {
     [Fact]
-    public void Restores_global_clock_and_resumes_temporal_processing_after_restart()
+    public void Interrupted_combat_reloads_the_last_safe_snapshot()
     {
         var path = CreateTemporaryPath();
         try
@@ -49,7 +49,39 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
-    public void Pending_tick_journal_accepts_only_the_same_ordered_impact_intents_after_restart()
+    public void Completed_combat_commits_the_final_snapshot_after_all_actions_resolve()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
+            runtime.RegisterCombatant(state);
+
+            runtime.BeginCombat();
+            var step = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(60),
+                Array.Empty<CombatImpactResolutionRequest>());
+
+            Assert.True(step.IsSuccess);
+            Assert.True(runtime.IsCombatInProgress);
+            Assert.Equal(60L, runtime.Now.Tick);
+
+            runtime.CompleteCombat();
+
+            Assert.False(runtime.IsCombatInProgress);
+            var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            Assert.Equal(60L, restored.Now.Tick);
+            Assert.Equal(60L, Assert.Single(restored.AllCombatants).LastProcessedAt.Tick);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Interrupted_combat_does_not_restore_pending_tick_or_action_state()
     {
         var path = CreateTemporaryPath();
         try
@@ -204,7 +236,7 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
-    public void Player_admission_policy_pending_intents_survive_a_runtime_checkpoint_restart()
+    public void Interrupted_combat_does_not_restore_player_admission_intents()
     {
         var path = CreateTemporaryPath();
         try
@@ -390,7 +422,7 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
-    public void Inactive_combatants_are_persisted_but_do_not_receive_temporal_updates()
+    public void Inactive_combatants_return_to_the_last_safe_snapshot_after_interruption()
     {
         var path = CreateTemporaryPath();
         try
