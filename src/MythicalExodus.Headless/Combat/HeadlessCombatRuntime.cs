@@ -36,7 +36,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     private readonly PlayerCombatActionAdmissionPolicy _playerActionAdmission;
     private readonly ICombatRuntimeCheckpointStore _runtimeCheckpointStore;
     private readonly IGameSaveLifecycle _saveLifecycle;
-    private readonly IPlayerSaveSafetyAuthority? _saveSafetyAuthority;
+    private IPlayerSaveSafetyAuthority? _saveSafetyAuthority;
     private int _checkpointSuppressionDepth;
     private readonly CombatActionInputRouter _actionInputs;
     private readonly CombatSpatialSimulation _spatialSimulation;
@@ -88,13 +88,13 @@ public sealed class HeadlessCombatRuntime : IDisposable
         IPlayerSaveSafetyAuthority? saveSafetyAuthority)
     {
         ArgumentNullException.ThrowIfNull(durableStore);
-        _saveSafetyAuthority = saveSafetyAuthority;
         _ticksPerSecond = ticksPerSecond;
         var settings = new CombatTemporalSettings(ticksPerSecond);
         durableStore.ConfigureTickRate(settings.TicksPerSecond);
         _stateStore = durableStore;
         _runtimeCheckpointStore = durableStore;
         _saveLifecycle = durableStore;
+        _saveSafetyAuthority = saveSafetyAuthority;
         _playerCharacters = durableStore;
         _soulWallets = durableStore;
         _playerEnergies = durableStore;
@@ -141,6 +141,32 @@ public sealed class HeadlessCombatRuntime : IDisposable
         _contactRearmTracker.StateChanged += PersistRuntimeCheckpointIfAllowed;
         // Replace any legacy persisted combat checkpoint with an empty, non-resumable session baseline.
         PersistRuntimeCheckpointIfAllowed();
+    }
+
+    /// <summary>
+    /// Creates a headless runtime whose save authorization is bound to the host's
+    /// authoritative world-safety state. No save can be authorized by this factory
+    /// without a world-state provider.
+    /// </summary>
+    public static HeadlessCombatRuntime CreateWithWorldSafety(
+        string saveFilePath,
+        decimal ticksPerSecond,
+        MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState)
+    {
+        ArgumentNullException.ThrowIfNull(worldSafetyState);
+        var runtime = new HeadlessCombatRuntime(
+            new JsonCombatTemporalStateStore(saveFilePath), ticksPerSecond, saveSafetyAuthority: null);
+        runtime.BindWorldSafetyAuthority(worldSafetyState);
+        return runtime;
+    }
+
+    private void BindWorldSafetyAuthority(
+        MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState)
+    {
+        // The runtime is immutable after construction except for this one-time
+        // authority binding performed by the factory before it is returned.
+        _worldSafetyAuthority = new MythicalExodus.Headless.Persistence.HeadlessPlayerSaveSafetyAuthority(
+            () => IsCombatInProgress, worldSafetyState);
     }
 
     /// <summary>
