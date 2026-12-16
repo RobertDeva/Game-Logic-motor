@@ -188,6 +188,51 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
+    public void Wallet_and_energy_mutations_during_combat_are_not_durable_after_interruption()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var playerId = EntityId.New();
+            var attributes = PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior);
+            var resourceStatistics = new DerivedStatisticsContractFactory()
+                .Create(new DerivedStatisticsCalculator().Calculate(attributes)).Resources;
+            var initialWallet = SoulWallet.Create(playerId, 1_000);
+            var initialEnergy = PlayerEnergyState.Create(playerId, resourceStatistics);
+
+            var setup = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            setup.SoulWallets.SaveWallet(initialWallet);
+            setup.PlayerEnergies.SaveEnergyState(initialEnergy);
+            setup.Dispose();
+
+            var encounter = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            encounter.BeginCombat();
+
+            var creditedWallet = initialWallet.TryCredit(250).Value;
+            encounter.SoulWallets.SaveWallet(creditedWallet);
+            var spentEnergy = encounter.PlayerEnergy.Spend(playerId, PlayerEnergyType.Aura, 10m);
+
+            Assert.True(spentEnergy.IsSuccess);
+            Assert.Equal(1_250L, encounter.SoulWallets.LoadWallet(playerId)!.Balance);
+            Assert.Equal(initialEnergy.Aura.Current - 10m,
+                encounter.PlayerEnergies.LoadEnergyState(playerId)!.Aura.Current);
+
+            // Both repositories may reflect in-memory encounter changes, but neither
+            // mutation may replace the last durable player snapshot before combat ends.
+            encounter.Dispose();
+            var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+
+            Assert.Equal(1_000L, restarted.SoulWallets.LoadWallet(playerId)!.Balance);
+            Assert.Equal(initialEnergy.Aura.Current,
+                restarted.PlayerEnergies.LoadEnergyState(playerId)!.Aura.Current);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Interrupted_combat_does_not_restore_pending_tick_or_action_state()
     {
         var path = CreateTemporaryPath();
