@@ -18,7 +18,8 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// <summary>
 /// Shared file-backed game-save store for player-character records and authoritative combat
 /// temporal state. Every mutation writes the complete versioned document through a same-directory
-/// atomic replacement. Separate instances and processes are not coordinated by this adapter.
+/// atomic replacement. An OS-exclusive slot lease prevents concurrent writes during combat, and
+/// persisted revisions reject stale JSON writers after the lease is released.
 /// </summary>
 public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore, ICombatRuntimeCheckpointStore, IGameSaveLifecycle, IDisposable
 {
