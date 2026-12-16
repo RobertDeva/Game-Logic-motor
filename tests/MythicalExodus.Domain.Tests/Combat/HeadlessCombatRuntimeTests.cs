@@ -136,7 +136,6 @@ public sealed class HeadlessCombatRuntimeTests
             new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path)
                 .SaveRuntimeCheckpoint("""{"Scheduler":{"ActiveActions":[{"ActionId":"legacy.active"}]}}""");
 
-            runtime.Dispose();
             var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
 
             Assert.Equal(0L, restarted.Now.Tick);
@@ -187,6 +186,7 @@ public sealed class HeadlessCombatRuntimeTests
                 Assert.Empty(document.RootElement.GetProperty("PlayerActionAdmission").GetProperty("Combatants").EnumerateArray());
             }
 
+            runtime.Dispose();
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             Assert.Equal(0L, restored.Now.Tick);
             restored.AttachRestoredCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
@@ -361,6 +361,7 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(SimulationInstant.Zero, Assert.Single(runtime.AllCombatants).LastProcessedAt);
             Assert.True(runtime.IsCombatInProgress);
 
+            runtime.Dispose();
             var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             Assert.Equal(0, restarted.Now.Tick);
             Assert.Empty(restarted.ActiveCombatants);
