@@ -46,4 +46,29 @@ public sealed class HeadlessPlayerSaveSafetyAuthorityTests
         public bool HasPendingWorldMutations { get; set; }
         public string? UnsafeReason { get; set; }
     }
+    [Fact]
+    public void RuntimeFactory_BindsWorldSafetyAuthorityAndKeepsCombatActiveWhenDenied()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"mythical-exodus-save-safety-{Guid.NewGuid():N}.json");
+        var world = new TestWorldState { IsEncounterResolved = false };
+        try
+        {
+            using var runtime = MythicalExodus.Headless.Combat.HeadlessCombatRuntime.CreateWithWorldSafety(
+                path, 60m, world);
+            runtime.BeginCombat();
+
+            Assert.Throws<InvalidOperationException>(() => runtime.CompleteCombat());
+            Assert.True(runtime.IsCombatInProgress);
+
+            world.IsEncounterResolved = true;
+            runtime.CompleteCombat();
+            Assert.False(runtime.IsCombatInProgress);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+            if (File.Exists(path + ".lock")) File.Delete(path + ".lock");
+        }
+    }
+
 }
