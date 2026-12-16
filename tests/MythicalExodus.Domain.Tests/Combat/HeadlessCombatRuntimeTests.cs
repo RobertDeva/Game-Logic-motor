@@ -32,20 +32,15 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(1, firstStep.Value.TemporalProcessing.ProcessedCombatants);
             Assert.Equal(60, firstRuntime.Now.Tick);
             Assert.Equal(78m, Assert.Single(firstRuntime.ActiveCombatants).Resources.Posture.Current);
+            Assert.True(firstRuntime.IsCombatInProgress);
 
+            // Simulate process termination without completing the encounter.
             var restartedRuntime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
 
-            Assert.Equal(60, restartedRuntime.Now.Tick);
-            Assert.Equal(60, Assert.Single(restartedRuntime.ActiveCombatants).LastProcessedAt.Tick);
-
-            var secondStep = restartedRuntime.AdvanceAndProcess(
-                SimulationDuration.FromTicks(60),
-                Array.Empty<CombatImpactResolutionRequest>());
-
-            Assert.True(secondStep.IsSuccess);
-            Assert.Equal(1, secondStep.Value.TemporalProcessing.ProcessedCombatants);
-            Assert.Equal(120, restartedRuntime.Now.Tick);
-            Assert.Equal(56m, Assert.Single(restartedRuntime.ActiveCombatants).Resources.Posture.Current);
+            Assert.Equal(0, restartedRuntime.Now.Tick);
+            var restoredState = Assert.Single(restartedRuntime.ActiveCombatants);
+            Assert.Equal(0, restoredState.LastProcessedAt.Tick);
+            Assert.Equal(100m, restoredState.Resources.Posture.Current);
         }
         finally
         {
@@ -70,28 +65,18 @@ public sealed class HeadlessCombatRuntimeTests
                 [new ScheduledCombatImpactRequest(long.MaxValue, firstRequest)]);
             Assert.True(interrupted.IsFailure);
             Assert.Equal(1L, runtime.Now.Tick);
+            Assert.True(runtime.IsCombatInProgress);
 
+            // Restart loads only the pre-encounter safe save; the pending journal and
+            // combat actions are not a player continuation path.
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             restored.AttachRestoredCombatant(CombatantDefinition.ForPlayer(attacker, 100m, 2m));
             restored.AttachRestoredCombatant(CombatantDefinition.ForPlayer(defender, 100m, 2m));
-            var replayRequest = CreatePlayerImpactRequest(restored, attacker.Id, defender.Id);
 
-            var mismatched = restored.AdvanceAndProcessScheduled(
-                SimulationDuration.FromTicks(1),
-                [new ScheduledCombatImpactRequest(
-                    long.MaxValue, replayRequest.WithExecutionQualityMultiplier(0.5m))]);
-            Assert.True(mismatched.IsFailure);
-            Assert.Contains("same logical instant", mismatched.Error!.Message);
-            Assert.Throws<InvalidOperationException>(() => restored.Actions.TryScheduleImmediately(
-                attacker.Id, CombatScheduledActionKind.Offensive,
-                CreateActionTimeline("journal.late-action")));
-
-            var exactReplay = restored.AdvanceAndProcessScheduled(
-                SimulationDuration.FromTicks(1),
-                [new ScheduledCombatImpactRequest(long.MaxValue, replayRequest)]);
-            Assert.True(exactReplay.IsFailure);
-            Assert.Contains("currently executing", exactReplay.Error!.Message);
-            Assert.Equal(1L, restored.Now.Tick);
+            Assert.Equal(0L, restored.Now.Tick);
+            Assert.Empty(restored.Actions.GetActiveActions(attacker.Id));
+            Assert.Equal(0, restored.Actions.GetPendingActionCount(attacker.Id));
+            Assert.False(restored.IsCombatInProgress);
         }
         finally
         {
@@ -246,41 +231,16 @@ public sealed class HeadlessCombatRuntimeTests
                 SimulationDuration.FromTicks(2),
                 Array.Empty<CombatImpactResolutionRequest>());
             Assert.True(firstStep.IsSuccess);
+            Assert.True(runtime.IsCombatInProgress);
 
             var persistedCheckpoint = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path).LoadRuntimeCheckpoint();
-            using (var checkpointDocument = JsonDocument.Parse(persistedCheckpoint!))
-            {
-                var root = checkpointDocument.RootElement;
-                Assert.Equal(4, root.GetProperty("SchemaVersion").GetInt32());
-                var genericRuntime = root.GetProperty("ActionRuntime");
-                Assert.Equal(2L, genericRuntime.GetProperty("CurrentTick").GetInt64());
-                Assert.Equal(3L, genericRuntime.GetProperty("NextInstanceId").GetInt64());
-                Assert.Single(genericRuntime.GetProperty("ActiveExecutions").EnumerateArray());
-                var pendingEvents = genericRuntime.GetProperty("PendingEvents");
-                Assert.Empty(pendingEvents.EnumerateArray());
-                Assert.Equal(new[] { 2L }, genericRuntime.GetProperty("ReservedInstanceIds")
-                    .EnumerateArray().Select(item => item.GetInt64()).ToArray());
-            }
+            Assert.Null(persistedCheckpoint);
 
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-            var restoredGenericRuntime = restored.Actions.CaptureRuntimeState();
-            Assert.Equal(2L, restoredGenericRuntime.CurrentTick);
-            Assert.Single(restoredGenericRuntime.ActiveExecutions);
-            Assert.Empty(restoredGenericRuntime.PendingEvents!);
-            Assert.Equal(new[] { pending.ActionInstanceId }, restoredGenericRuntime.ReservedInstanceIds);
-            Assert.Equal(1, restored.PlayerActions.GetPendingAttackCount(player.Id));
-            Assert.Equal(2L, restored.Actions.CurrentTick);
-
-            var resumed = restored.AdvanceAndProcess(
-                SimulationDuration.FromTicks(10),
-                Array.Empty<CombatImpactResolutionRequest>());
-            Assert.True(resumed.IsSuccess);
-            var active = Assert.Single(restored.Actions.GetActiveActions(player.Id));
-            Assert.Equal(pending.ActionInstanceId, active.ActionInstanceId);
-            Assert.Equal(new ActionId("player.persisted-pending-attack"), active.Execution.Definition.ActionId);
-            Assert.Equal(12L, active.Execution.StartedAtTick);
+            Assert.Equal(0L, restored.Now.Tick);
+            Assert.Empty(restored.Actions.GetActiveActions(player.Id));
             Assert.Equal(0, restored.PlayerActions.GetPendingAttackCount(player.Id));
-            Assert.Empty(restored.Actions.CaptureRuntimeState().ReservedInstanceIds!);
+            Assert.False(restored.IsCombatInProgress);
         }
         finally
         {
@@ -448,14 +408,15 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(0, step.Value.TemporalProcessing.ProcessedCombatants);
             Assert.Empty(runtime.ActiveCombatants);
             Assert.Equal(SimulationInstant.Zero, Assert.Single(runtime.AllCombatants).LastProcessedAt);
+            Assert.True(runtime.IsCombatInProgress);
 
             var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-            Assert.Equal(60, restarted.Now.Tick);
+            Assert.Equal(0, restarted.Now.Tick);
             Assert.Empty(restarted.ActiveCombatants);
             Assert.Single(restarted.AllCombatants);
 
             restarted.SetCombatantActive(state.EntityId, isActive: true);
-            Assert.Equal(60, Assert.Single(restarted.ActiveCombatants).LastProcessedAt.Tick);
+            Assert.Equal(0, Assert.Single(restarted.ActiveCombatants).LastProcessedAt.Tick);
 
             var resumedStep = restarted.AdvanceAndProcess(
                 SimulationDuration.FromTicks(60),
@@ -463,7 +424,8 @@ public sealed class HeadlessCombatRuntimeTests
 
             Assert.True(resumedStep.IsSuccess);
             Assert.Equal(1, resumedStep.Value.TemporalProcessing.ProcessedCombatants);
-            Assert.Equal(120, Assert.Single(restarted.ActiveCombatants).LastProcessedAt.Tick);
+            Assert.Equal(60, restarted.Now.Tick);
+            Assert.Equal(60, Assert.Single(restarted.ActiveCombatants).LastProcessedAt.Tick);
         }
         finally
         {
