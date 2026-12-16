@@ -165,7 +165,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     {
         // The runtime is immutable after construction except for this one-time
         // authority binding performed by the factory before it is returned.
-        _worldSafetyAuthority = new MythicalExodus.Headless.Persistence.HeadlessPlayerSaveSafetyAuthority(
+        _saveSafetyAuthority = new MythicalExodus.Headless.Persistence.HeadlessPlayerSaveSafetyAuthority(
             () => IsCombatInProgress, worldSafetyState);
     }
 
