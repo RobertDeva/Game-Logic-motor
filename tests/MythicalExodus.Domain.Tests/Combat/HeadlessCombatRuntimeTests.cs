@@ -151,6 +151,43 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
+    public void Player_character_repository_mutations_during_combat_are_not_durable_after_interruption()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var setup = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            setup.PlayerCharacters.Save(player);
+            var originalVitality = player.Attributes.Vitality;
+            setup.Dispose();
+
+            var encounter = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            encounter.BeginCombat();
+
+            Assert.True(player.TryIncreaseAttribute(CharacterAttribute.Vitality).IsSuccess);
+            encounter.PlayerCharacters.Save(player);
+            Assert.Equal(originalVitality + 1, encounter.PlayerCharacters.Load(player.Id)!.Attributes.Vitality);
+
+            // The in-memory repository reflects the encounter mutation, but an interrupted
+            // encounter must leave the previously committed player snapshot untouched.
+            encounter.Dispose();
+            var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var restoredPlayer = restarted.PlayerCharacters.Load(player.Id);
+
+            Assert.NotNull(restoredPlayer);
+            Assert.Equal(originalVitality, restoredPlayer!.Attributes.Vitality);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Interrupted_combat_does_not_restore_pending_tick_or_action_state()
     {
         var path = CreateTemporaryPath();
