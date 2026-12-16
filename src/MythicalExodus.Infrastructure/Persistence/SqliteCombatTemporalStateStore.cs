@@ -1,4 +1,6 @@
 using Microsoft.Data.Sqlite;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace MythicalExodus.Infrastructure.Persistence;
 
@@ -7,9 +9,10 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// committed in one transaction; revision compare-and-swap prevents stale runtime
 /// instances from replacing a newer slot snapshot.
 /// </summary>
-internal sealed class SqliteGameSaveDocumentStorage : IGameSaveDocumentStorage
+internal sealed class SqliteGameSaveDocumentStorage : IGameSaveDocumentStorage, IGameSaveCombatLeaseStorage
 {
     private readonly string _connectionString;
+    private readonly GameSaveCombatLease _combatLease;
     private readonly string _slotId;
     private readonly string? _legacyJsonPath;
 
@@ -30,6 +33,8 @@ internal sealed class SqliteGameSaveDocumentStorage : IGameSaveDocumentStorage
             Pooling = true
         }.ToString();
         _slotId = slotId;
+        var slotHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(slotId)));
+        _combatLease = new GameSaveCombatLease(fullPath + "." + slotHash + ".combat.lock");
         _legacyJsonPath = string.IsNullOrWhiteSpace(legacyJsonPath) ? null : Path.GetFullPath(legacyJsonPath);
 
         using var connection = OpenConnection();
@@ -68,9 +73,14 @@ internal sealed class SqliteGameSaveDocumentStorage : IGameSaveDocumentStorage
             : (null, 0);
     }
 
+    public void AcquireCombatLease() => _combatLease.Acquire();
+
+    public void ReleaseCombatLease() => _combatLease.Release();
+
     public long Write(string json, long expectedRevision)
     {
         ArgumentNullException.ThrowIfNull(json);
+        using var writeLease = _combatLease.AcquireForWrite();
         if (expectedRevision < 0)
             throw new ArgumentOutOfRangeException(nameof(expectedRevision));
 
