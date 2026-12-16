@@ -20,6 +20,8 @@ public sealed class SaveSnapshot
         DateTimeOffset savedAtUtc,
         IEnumerable<SaveSectionData> sections)
     {
+        if (string.IsNullOrWhiteSpace(slotId.Value))
+            throw new ArgumentException("A valid save slot identifier is required.", nameof(slotId));
         if (string.IsNullOrWhiteSpace(gameId))
             throw new ArgumentException("A game identifier is required.", nameof(gameId));
         if (string.IsNullOrWhiteSpace(saveId))
@@ -30,13 +32,20 @@ public sealed class SaveSnapshot
             throw new ArgumentOutOfRangeException(nameof(revision));
         ArgumentNullException.ThrowIfNull(sections);
 
+        var materializedSections = sections.ToArray();
+        if (materializedSections.Any(section => section is null))
+            throw new ArgumentException("Save sections cannot contain null entries.", nameof(sections));
+        if (materializedSections.Select(section => section.SectionId).Distinct(StringComparer.Ordinal).Count()
+            != materializedSections.Length)
+            throw new ArgumentException("Save section identifiers must be unique.", nameof(sections));
+
         SlotId = slotId;
-        GameId = gameId;
-        SaveId = saveId;
+        GameId = gameId.Trim();
+        SaveId = saveId.Trim();
         FormatVersion = formatVersion;
         Revision = revision;
         SavedAtUtc = savedAtUtc.ToUniversalTime();
-        Sections = Array.AsReadOnly(sections
+        Sections = Array.AsReadOnly(materializedSections
             .OrderBy(section => section.SectionId, StringComparer.Ordinal)
             .ToArray());
     }
