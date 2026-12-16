@@ -81,3 +81,22 @@ Este mecanismo prepara la composición del snapshot completo sin trasladar la in
 
 El coordinador no decide cuándo es seguro guardar. Solo debe invocarse después de que el host haya autorizado el límite seguro de SAVE-01. La autoridad y la composición del host siguen pendientes de integración.
 
+## 10. Player-owned section codecs and validated restore
+
+The Infrastructure layer now defines stable schema-v1 sections for `player.characters`, `player.souls` and `player.energies`. Their payloads are explicit data-transfer records containing player identity, class and original/current attributes, wallet balance/revision, and all six energy pools with maxima, current values, unlock flags and revision. Runtime object graphs are not serialized.
+
+`PlayerSaveSectionCodec` exports these sections through the subsystem-owned exporter contract and validates them back into domain objects. It rejects wrong section IDs, unsupported schema versions, duplicate identities, invalid entity IDs, invalid player classes and domain-invariant violations. `PlayerSaveSnapshotLoader` requires all three sections, checks the game identity and cross-validates that every wallet and energy state belongs to a character before returning a prepared restore bundle. It does not mutate live repositories during decoding.
+
+`IPlayerSaveStateRestorer` defines the atomic replacement boundary for a fully validated restore. `JsonPlayerSaveStateStore` implements the three player repositories, that restorer contract and the save lifecycle over `.sav` transactions. Repository mutations remain session-local until an authorized rest boundary or resolved-combat boundary. A failed authorization or revision conflict does not advance the durable snapshot. The store retains the revision loaded at session start and commits with that exact compare-and-swap token; it does not reload a newer revision and overwrite it with stale in-memory state.
+
+## 11. Host-owned save safety
+
+`HeadlessPlayerSaveSafetyAuthority` evaluates two separate facts: encounter resolution and world-mutation stability for combat completion; and absence of combat, a safe rest point, resolved encounter state and world-mutation stability for rest saves. The runtime factory `HeadlessCombatRuntime.CreateWithWorldSafety` binds this authority to the headless runtime's own combat lifecycle. If the world provider denies completion, the combat boundary remains active.
+
+The world adapter remains responsible for implementing `IHeadlessPlayerSaveSafetyState` from authoritative simulation state. A UI rest-menu flag or scheduler emptiness is not an acceptable substitute.
+
+## 12. Explicit integration boundary still open
+
+The new `.sav` player-state store and codecs are implemented and tested, but the existing `HeadlessCombatRuntime` default constructors still compose `JsonCombatTemporalStateStore`, which owns the legacy shared document and the atomic character/wallet/combatant progression operation. The new player-state store is not yet the runtime's default repository set. Switching it in isolation would split the progression transaction across the legacy combatant store and `.sav`, violating atomicity.
+
+Therefore SAVE-01 migration is not complete until the host composition root moves combatant progression state into the same player snapshot transaction (or supplies an equivalent single-store atomic transaction), migrates validated legacy data once, and removes the legacy player-domain write paths. Do not enable dual-write or mark the migration complete before that work and its interruption/CAS tests are in place.

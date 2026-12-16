@@ -68,3 +68,9 @@ Se incorporó `IGameSaveLifecycle` al almacén actual. `BeginCombat()` suspende 
 Esta barrera mantiene el documento durable anterior al combate, pero todavía comparte un almacén con repositorios de personaje, wallet, energía y estado temporal. No sustituye el sistema independiente de secciones versionadas de `MythicalExodus.SaveSystem`, ni elimina las rutas de escritura alternativas fuera de combate. Además, el scheduler vacío solo es una guarda técnica: no certifica por sí mismo que el encuentro haya terminado ni que el mundo esté seguro.
 
 **Conclusión:** SAVE-01 sigue pendiente. Se implementó una protección parcial contra escrituras durante combate; faltan los contratos autoritativos del host, la integración del sistema independiente, el aislamiento físico de los datos operativos y la migración de documentos heredados.
+
+## Host integration status
+
+The host safety contract now has a concrete headless authority and a runtime factory that binds it to the host's combat lifecycle. The world adapter must still supply authoritative encounter-resolution, safe-rest and pending-world-mutation facts.
+
+The independent `.sav` player repository is implemented separately from the legacy combat temporal store. It must not be substituted into the current runtime until the cross-domain progression operation (character, Soul wallet, energy and combatant state) can be committed atomically through one durable snapshot. The migration is intentionally fail-closed rather than using dual-write.
