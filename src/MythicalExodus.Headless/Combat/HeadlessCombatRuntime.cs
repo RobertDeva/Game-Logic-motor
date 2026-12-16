@@ -35,6 +35,7 @@ public sealed class HeadlessCombatRuntime
     private readonly LegacyQueuedCombatActionCompatibilityPolicy _legacyQueuedActions;
     private readonly PlayerCombatActionAdmissionPolicy _playerActionAdmission;
     private readonly ICombatRuntimeCheckpointStore _runtimeCheckpointStore;
+    private readonly IGameSaveLifecycle _saveLifecycle;
     private int _checkpointSuppressionDepth;
     private readonly CombatActionInputRouter _actionInputs;
     private readonly CombatSpatialSimulation _spatialSimulation;
@@ -84,6 +85,7 @@ public sealed class HeadlessCombatRuntime
         durableStore.ConfigureTickRate(settings.TicksPerSecond);
         _stateStore = durableStore;
         _runtimeCheckpointStore = durableStore;
+        _saveLifecycle = durableStore;
         _playerCharacters = durableStore;
         _soulWallets = durableStore;
         _playerEnergies = durableStore;
@@ -235,7 +237,7 @@ public sealed class HeadlessCombatRuntime
                 throw new InvalidDataException("The pending temporal tick journal does not match the persisted logical clock.");
             _stepCoordinator.RestorePendingTemporalPhase(_clock.Now);
         }
-        _actionScheduler.StateChanged += PersistRuntimeCheckpointIfAllowed;
+        _actionScheduler.StateChanged += OnActionSchedulerStateChanged;
         _spatialSimulation.StateChanged += PersistRuntimeCheckpointIfAllowed;
         _weaponImpactLedger.StateChanged += PersistRuntimeCheckpointIfAllowed;
         _contactRearmTracker.StateChanged += PersistRuntimeCheckpointIfAllowed;
@@ -385,6 +387,15 @@ public sealed class HeadlessCombatRuntime
         return new CheckpointSuppression(this);
     }
 
+    private void OnActionSchedulerStateChanged()
+    {
+        // The first committed player action enters combat before any checkpoint can be written.
+        if (!_saveLifecycle.IsCombatInProgress && _actionScheduler.GetAllActiveActions().Count > 0)
+            _saveLifecycle.BeginCombat();
+
+        PersistRuntimeCheckpointIfAllowed();
+    }
+
     private void PersistRuntimeCheckpointIfAllowed()
     {
         if (_checkpointSuppressionDepth > 0) return;
@@ -430,6 +441,36 @@ public sealed class HeadlessCombatRuntime
             _owner._checkpointSuppressionDepth--;
             _owner = null;
         }
+    }
+
+    /// <summary>True while the current encounter is suspending durable player-save writes.</summary>
+    public bool IsCombatInProgress => _saveLifecycle.IsCombatInProgress;
+
+    /// <summary>Explicitly enters the encounter save boundary before combat begins.</summary>
+    public void BeginCombat() => _saveLifecycle.BeginCombat();
+
+    /// <summary>Commits the final encounter state after all combat work has resolved.</summary>
+    public void CompleteCombat()
+    {
+        if (_pendingTickJournal is not null || _pendingImpactRetry is not null ||
+            _stepCoordinator.HasPendingTemporalPhase)
+            throw new InvalidOperationException("A combat encounter cannot be saved while an impact or temporal phase is pending.");
+
+        var schedulerState = _actionScheduler.CaptureState();
+        if (schedulerState.ActiveActions.Count > 0 || schedulerState.PendingActions.Count > 0)
+            throw new InvalidOperationException("A combat encounter cannot be saved while scheduled or queued combat actions remain.");
+
+        _saveLifecycle.CompleteCombat();
+    }
+
+    /// <summary>Commits a player snapshot at a rest point outside combat.</summary>
+    public void SaveAtRest()
+    {
+        if (_pendingTickJournal is not null || _pendingImpactRetry is not null ||
+            _stepCoordinator.HasPendingTemporalPhase)
+            throw new InvalidOperationException("A rest save cannot be created while a combat tick is pending.");
+
+        _saveLifecycle.SaveAtRest();
     }
 
     public SimulationInstant Now => _clock.Now;
@@ -845,6 +886,9 @@ public sealed class HeadlessCombatRuntime
         IReadOnlyList<ScheduledCombatGeometryImpactRequest>? geometryRequests,
         IReadOnlyList<ScheduledCombatWeaponImpactRequest>? weaponGeometryRequests)
     {
+        if (!_saveLifecycle.IsCombatInProgress)
+            _saveLifecycle.BeginCombat();
+
         if (elapsed.Ticks <= 0)
         {
             return Result<CombatSimulationStepResult<IReadOnlyList<CombatImpactResolutionResult>>>.Failure(
