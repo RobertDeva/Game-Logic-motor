@@ -4,9 +4,9 @@ name: .NET
 
 on:
   push:
-    branches: [ main, refactor/combat-scheduler-neutral-admission-v1, feature/shared-action-execution-coordinator-v1, feature/runtime-checkpoint-delivery-contract-v1 ]
+    branches: [ '**' ]
   pull_request:
-    branches: [ main, feature/combat-player-input-admission-v1 ]
+    branches: [ '**' ]
 
 permissions:
   contents: read
