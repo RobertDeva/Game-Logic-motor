@@ -36,6 +36,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     private readonly PlayerCombatActionAdmissionPolicy _playerActionAdmission;
     private readonly ICombatRuntimeCheckpointStore _runtimeCheckpointStore;
     private readonly IGameSaveLifecycle _saveLifecycle;
+    private readonly IPlayerSaveSafetyAuthority? _saveSafetyAuthority;
     private int _checkpointSuppressionDepth;
     private readonly CombatActionInputRouter _actionInputs;
     private readonly CombatSpatialSimulation _spatialSimulation;
@@ -59,8 +60,11 @@ public sealed class HeadlessCombatRuntime : IDisposable
     private readonly HeadlessCombatImpactEventSink _eventSink;
 
     /// <summary>Opens a legacy JSON save file without changing its storage format.</summary>
-    public HeadlessCombatRuntime(string saveFilePath, decimal ticksPerSecond)
-        : this(new JsonCombatTemporalStateStore(saveFilePath), ticksPerSecond)
+    public HeadlessCombatRuntime(
+        string saveFilePath,
+        decimal ticksPerSecond,
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority = null)
+        : this(new JsonCombatTemporalStateStore(saveFilePath), ticksPerSecond, saveSafetyAuthority)
     {
     }
 
@@ -72,14 +76,19 @@ public sealed class HeadlessCombatRuntime : IDisposable
         string databasePath,
         string slotId,
         decimal ticksPerSecond,
-        string? legacyJsonPath = null)
-        : this(new SqliteCombatTemporalStateStore(databasePath, slotId, legacyJsonPath), ticksPerSecond)
+        string? legacyJsonPath = null,
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority = null)
+        : this(new SqliteCombatTemporalStateStore(databasePath, slotId, legacyJsonPath), ticksPerSecond, saveSafetyAuthority)
     {
     }
 
-    private HeadlessCombatRuntime(JsonCombatTemporalStateStore durableStore, decimal ticksPerSecond)
+    private HeadlessCombatRuntime(
+        JsonCombatTemporalStateStore durableStore,
+        decimal ticksPerSecond,
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority)
     {
         ArgumentNullException.ThrowIfNull(durableStore);
+        _saveSafetyAuthority = saveSafetyAuthority;
         _ticksPerSecond = ticksPerSecond;
         var settings = new CombatTemporalSettings(ticksPerSecond);
         durableStore.ConfigureTickRate(settings.TicksPerSecond);
@@ -349,6 +358,13 @@ public sealed class HeadlessCombatRuntime : IDisposable
         if (schedulerState.ActiveActions.Count > 0 || schedulerState.PendingActions is { Count: > 0 })
             throw new InvalidOperationException("A combat encounter cannot be saved while scheduled or queued combat actions remain.");
 
+        var authorization = _saveSafetyAuthority?.EvaluateCombatCompletion()
+            ?? PlayerSaveAuthorizationDecision.Rejected(
+                "The host has not configured an authoritative combat-completion and world-safety provider.");
+        if (!authorization.IsAuthorized)
+            throw new InvalidOperationException(
+                authorization.Reason ?? "The host has not authorized completion of this combat encounter.");
+
         _saveLifecycle.CompleteCombat();
     }
 
@@ -358,6 +374,13 @@ public sealed class HeadlessCombatRuntime : IDisposable
         if (_pendingTickJournal is not null || _pendingImpactRetry is not null ||
             _stepCoordinator.HasPendingTemporalPhase)
             throw new InvalidOperationException("A rest save cannot be created while a combat tick is pending.");
+
+        var authorization = _saveSafetyAuthority?.EvaluateRestSave()
+            ?? PlayerSaveAuthorizationDecision.Rejected(
+                "The host has not configured an authoritative player/world safety provider.");
+        if (!authorization.IsAuthorized)
+            throw new InvalidOperationException(
+                authorization.Reason ?? "The host has not authorized a save at this location.");
 
         _saveLifecycle.SaveAtRest();
     }
