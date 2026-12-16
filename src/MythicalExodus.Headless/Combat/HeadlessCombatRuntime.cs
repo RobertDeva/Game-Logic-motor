@@ -126,30 +126,6 @@ public sealed class HeadlessCombatRuntime
             _checkpointSuppressionDepth > 0 || _pendingTickJournal is null);
         _spatialSimulation.SetExternalMutationGuard(() =>
             _checkpointSuppressionDepth > 0 || _pendingTickJournal is null);
-        _actionInputs = new CombatActionInputRouter(_actionScheduler);
-        _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: durableStore);
-
-        var calculationCoordinator = new CalculationCoordinator();
-        _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
-        _eventSink = new HeadlessCombatImpactEventSink();
-
-        // The same durable store receives resolved impact state and temporal commits.
-        CombatImpactConsumerRegistration.Register(
-            calculationCoordinator,
-            durableStore,
-            _eligibilitySink,
-            _eventSink);
-
-        _impactResolver = new CombatImpactResolutionCoordinator(calculationCoordinator);
-        var temporalCoordinator = new CombatTemporalCoordinator(_clock, durableStore, settings);
-        _stepCoordinator = new CombatSimulationStepCoordinator(temporalCoordinator);
-        if (_pendingTickJournal?.Phase == CombatTickJournalPhase.TemporalPending ||
-            _stateStore.GetActiveCombatants().Any(state => state.LastProcessedAt.Tick < _clock.Now.Tick))
-        {
-            if (_pendingTickJournal is { Phase: CombatTickJournalPhase.TemporalPending } journal && journal.Tick != _clock.Now.Tick)
-                throw new InvalidDataException("The pending temporal tick journal does not match the persisted logical clock.");
-            _stepCoordinator.RestorePendingTemporalPhase(_clock.Now);
-        }
         _actionScheduler.StateChanged += OnActionSchedulerStateChanged;
         _spatialSimulation.StateChanged += PersistRuntimeCheckpointIfAllowed;
         _weaponImpactLedger.StateChanged += PersistRuntimeCheckpointIfAllowed;
