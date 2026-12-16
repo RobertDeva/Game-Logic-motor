@@ -23,6 +23,8 @@ public sealed class SaveTransaction
         long? expectedRevision,
         IEnumerable<SaveSectionData> sections)
     {
+        if (string.IsNullOrWhiteSpace(slotId.Value))
+            throw new ArgumentException("A valid save slot identifier is required.", nameof(slotId));
         if (string.IsNullOrWhiteSpace(gameId))
             throw new ArgumentException("A game identifier is required.", nameof(gameId));
         if (string.IsNullOrWhiteSpace(saveId))
