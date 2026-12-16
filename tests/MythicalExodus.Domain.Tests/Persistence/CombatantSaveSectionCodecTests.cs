@@ -34,6 +34,15 @@ public sealed class CombatantSaveSectionCodecTests
         Assert.Equal(state.LastProcessedAt, restored.State.LastProcessedAt);
         Assert.Equal(state.PressureReceivedSinceLastUpdate, restored.State.PressureReceivedSinceLastUpdate);
         Assert.Equal(state.Revision, restored.State.Revision);
+        Assert.Equal(state.ResourceStatistics.MaximumVitality, restored.State.ResourceStatistics.MaximumVitality);
+        Assert.Equal(state.ResourceStatistics.MaximumPosture, restored.State.ResourceStatistics.MaximumPosture);
+        Assert.Equal(state.ResourceStatistics.PostureRecoveryRate, restored.State.ResourceStatistics.PostureRecoveryRate);
+        Assert.Equal(state.ResourceStatistics.MaximumAura, restored.State.ResourceStatistics.MaximumAura);
+        Assert.Equal(state.ResourceStatistics.MaximumMana, restored.State.ResourceStatistics.MaximumMana);
+        Assert.Equal(state.ResourceStatistics.MaximumPrana, restored.State.ResourceStatistics.MaximumPrana);
+        Assert.Equal(state.ResourceStatistics.MaximumNaturalEnergy, restored.State.ResourceStatistics.MaximumNaturalEnergy);
+        Assert.Equal(state.ResourceStatistics.MaximumAstralPower, restored.State.ResourceStatistics.MaximumAstralPower);
+        Assert.Equal(state.ResourceStatistics.MaximumAbyssalEnergy, restored.State.ResourceStatistics.MaximumAbyssalEnergy);
         Assert.True(restored.IsActive);
         Assert.Equal("combatant.temporal", section.SectionId);
         Assert.Equal(1, section.SchemaVersion);
@@ -62,6 +71,18 @@ public sealed class CombatantSaveSectionCodecTests
             CombatantSaveSectionCodec.SectionId,
             CombatantSaveSectionCodec.CurrentSchemaVersion,
             duplicatePayload);
+
+        Assert.Throws<InvalidDataException>(() => CombatantSaveSectionCodec.Read(section));
+    }
+
+    [Fact]
+    public void Read_RejectsNullCombatantRecords()
+    {
+        using var document = JsonDocument.Parse("[null]");
+        var section = new SaveSectionData(
+            CombatantSaveSectionCodec.SectionId,
+            CombatantSaveSectionCodec.CurrentSchemaVersion,
+            document.RootElement);
 
         Assert.Throws<InvalidDataException>(() => CombatantSaveSectionCodec.Read(section));
     }
