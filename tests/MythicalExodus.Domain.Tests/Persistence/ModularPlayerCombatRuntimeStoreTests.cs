@@ -135,9 +135,38 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         Assert.Equal(2, snapshot.Revision);
     }
 
+    [Fact]
+    public void ModularWorldSafetyFactoryBindsAuthorityToThePlayerSaveLifecycle()
+    {
+        using var directory = new TemporaryDirectory();
+        var player = CreatePlayer();
+        var world = new SafeWorldState();
+        using var runtime = HeadlessCombatRuntime.CreateModularWithWorldSafety(
+            directory.Path, "modular-world-safety", 60m, world);
+        runtime.PlayerCharacters.Save(player);
+
+        runtime.SaveAtRest();
+        runtime.BeginCombat();
+        runtime.CompleteCombat();
+
+        var snapshot = new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path))
+            .LoadAsync(new SaveSlotId("modular-world-safety")).AsTask().GetAwaiter().GetResult();
+        Assert.NotNull(snapshot);
+        Assert.Equal(2, snapshot.Revision);
+    }
+
     private static PlayerCharacter CreatePlayer() =>
         new(EntityId.New(), PlayerClass.Warrior,
             PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+
+    private sealed class SafeWorldState : MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState
+    {
+        public bool IsEncounterResolved => true;
+        public bool IsPlayerAtSafeRestPoint => true;
+        public bool HasPendingWorldMutations => false;
+        public string? UnsafeReason => null;
+    }
 
     private sealed class AllowSaveAuthority : IPlayerSaveSafetyAuthority
     {
