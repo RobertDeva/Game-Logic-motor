@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Data.Sqlite;
 using MythicalExodus.Application.Persistence;
 using MythicalExodus.Domain.Characters;
@@ -25,10 +27,20 @@ public static class LegacyPlayerSaveImporter
         IPlayerSaveSafetyAuthority safetyAuthority)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(legacyJsonPath);
-        var json = File.ReadAllText(Path.GetFullPath(legacyJsonPath));
-        EnsureNoPendingImpactOutbox(json);
-        using var legacy = new LegacySnapshotReader(json, revision: 1);
-        return Import(legacy, saveDirectory, targetSlotId, safetyAuthority);
+        var fullPath = Path.GetFullPath(legacyJsonPath);
+        var sourceLease = new GameSaveCombatLease(fullPath + ".combat.lock");
+        sourceLease.Acquire();
+        try
+        {
+            var json = File.ReadAllText(fullPath);
+            EnsureNoPendingImpactOutbox(json);
+            using var legacy = new LegacySnapshotReader(json, revision: 1);
+            return Import(legacy, saveDirectory, targetSlotId, safetyAuthority);
+        }
+        finally
+        {
+            sourceLease.Release();
+        }
     }
 
     public static LegacyPlayerSaveImportResult ImportSqliteSlot(
@@ -40,10 +52,21 @@ public static class LegacyPlayerSaveImporter
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceSlotId);
-        var (json, revision) = ReadSqliteSlot(databasePath, sourceSlotId);
-        EnsureNoPendingImpactOutbox(json);
-        using var legacy = new LegacySnapshotReader(json, revision);
-        return Import(legacy, saveDirectory, targetSlotId, safetyAuthority);
+        var fullPath = Path.GetFullPath(databasePath);
+        var slotHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sourceSlotId)));
+        var sourceLease = new GameSaveCombatLease(fullPath + "." + slotHash + ".combat.lock");
+        sourceLease.Acquire();
+        try
+        {
+            var (json, revision) = ReadSqliteSlot(fullPath, sourceSlotId);
+            EnsureNoPendingImpactOutbox(json);
+            using var legacy = new LegacySnapshotReader(json, revision);
+            return Import(legacy, saveDirectory, targetSlotId, safetyAuthority);
+        }
+        finally
+        {
+            sourceLease.Release();
+        }
     }
 
     private static LegacyPlayerSaveImportResult Import(
