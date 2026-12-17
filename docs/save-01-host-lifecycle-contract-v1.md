@@ -53,6 +53,7 @@ Las pruebas actuales usan proveedores controlados de estado seguro/no seguro. Ve
 - El checkpoint operativo de la composición modular es volátil y no se convierte en una fuente de reanudación.
 - Todas las operaciones de repositorio player-owned expuestas por `ModularPlayerCombatRuntimeStore` comparten un único gate con los límites de lifecycle y la transacción de progresión. Esto serializa lecturas/escrituras/actualizaciones/borrados de personajes, wallets, energías y supervivencia respecto a `SaveAtRest`, `CompleteCombat` y `TryCommitPlayerProgression`.
 - La transacción de subida de atributo preserva clase, baseline y ciclo de vida; aumenta exactamente un atributo; exige un débito de Almas con revisión incrementada; y valida los snapshots esperados antes de publicar el `.sav`.
+- En la fachada modular, eliminar un personaje elimina también sus registros asociados de Almas, energía y supervivencia para no dejar referencias huérfanas. La eliminación se rechaza (`false`) si el personaje aún está registrado en el runtime temporal de combate.
 
 La persistencia espacial de enemigos y la reversión de sus posiciones a la entrada del encuentro pertenecen al futuro sistema de mundo. Esa regla está especificada en `world-enemy-reset-after-interrupted-session-v1.md`, pero no está implementada porque todavía no existe el repositorio persistente de posiciones/estados del mundo.
 
