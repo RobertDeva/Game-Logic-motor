@@ -179,3 +179,28 @@ This procedure is a migration tool, not a deployment-wide cutover: legacy constr
 **Legacy-data limitation:** this importer can only transfer the last durable document that actually exists. It cannot reconstruct an earlier safe snapshot if a pre-SAVE-01 build had already overwritten it with mid-combat data. The importer therefore does not claim retroactive recovery; installations with uncertain legacy integrity require a separate recovery decision rather than an assumed-safe conversion.
 
 The importer starts `player.combat-survival` at its own revision baseline (`0`); it does not carry forward the legacy combatant revision, because that counter also tracked encounter-temporal changes and is not the revision history of the new player-owned projection.
+
+## Import compatibility hardening — 2026-12-17
+
+Before any target slot is created, the importer now recalculates the current resource contracts from each persisted character's actual class/attribute state and checks:
+
+- Aura, Mana, Prana and all higher-energy pool maxima against the current derived-statistics contract. Current values and specialization unlock flags are retained; only profile maxima are compared.
+- Posture resource identity and maximum against the deterministic player resource definition.
+- Vitality resource IDs and maxima against the valid remaining suffix of the character's current Vitality profile. This allows bars already consumed in the legacy encounter to remain consumed, but rejects a changed/incompatible profile.
+- Imported player combat-survival revision is initialized at `0`; the legacy combatant revision is deliberately not reused because it also counted encounter-temporal changes.
+- Empty legacy documents with no player characters are rejected rather than producing a successful but unusable empty `.sav` slot.
+
+These checks run before constructing the target transaction store. A mismatch is a hard import failure that preserves the legacy source and does not publish a target `.sav`. Tests cover an upgraded character whose legacy resource profile still reflects the old attributes, the imported revision baseline, and an old schema-v5 document with no player characters.
+
+## Controlled cutover checklist (not yet executed)
+
+1. Back up the original legacy JSON file or SQLite database outside the target save directory and record a cryptographic hash.
+2. Ensure the source is at a safe rest boundary; the importer rejects an active combat lease and any pending impact outbox deliveries.
+3. Select the legacy source format/path/slot and a distinct, previously unused modular target slot. Never point the importer at the legacy source as its target.
+4. Run the explicit importer with the host's real `IPlayerSaveSafetyAuthority`; do not use a permissive test authority in production.
+5. Verify imported counts and open the new `.sav` with `PlayerSaveSnapshotLoader`; verify character IDs, attributes, wallets, energy current/max/unlock state, and Vitality/Posture current/max values.
+6. Launch the modular runtime against the new target slot and verify the player can be registered with the restored resource profile. Exercise a safe save, resolved combat commit, and interrupted-combat restart.
+7. Keep the original source untouched and retained through acceptance. Do not delete or overwrite legacy saves as part of import.
+8. Only after per-installation acceptance may the host configuration be switched to the modular runtime. Keep the legacy constructor available for rollback until the cutover has been explicitly accepted.
+
+This checklist is an operator procedure, not an automatic migration. No bulk migration, automatic startup conversion, or removal of legacy constructors is included in PR #96. The cutover remains blocked on CI for the current HEAD and host-level acceptance against representative real legacy save fixtures.
