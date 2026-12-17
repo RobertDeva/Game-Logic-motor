@@ -50,6 +50,37 @@ public sealed class JsonPlayerSaveStateStoreTests
     }
 
     [Fact]
+    public void InterruptedCombatRestoresTheLastCommittedPlayerSurvivalSnapshot()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var authority = new AllowPlayerSaveAuthority();
+        var slot = new SaveSlotId("slot-interrupted-survival");
+        var store = new JsonPlayerSaveStateStore(durable, slot, authority);
+        var id = EntityId.New();
+        store.Save(new PlayerCharacter(id, PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
+        store.SaveCombatSurvivalState(new PlayerCombatSurvivalState(id,
+            new CombatantResourceState(
+                new VitalityTrack([new ResourcePool(new ResourceId("vitality"), 80m, 100m)]),
+                new ResourcePool(new ResourceId("posture"), 20m, 100m)), 1));
+        store.SaveAtRest();
+
+        store.BeginCombat();
+        store.SaveCombatSurvivalState(new PlayerCombatSurvivalState(id,
+            new CombatantResourceState(
+                new VitalityTrack([new ResourcePool(new ResourceId("vitality"), 10m, 100m)]),
+                new ResourcePool(new ResourceId("posture"), 95m, 100m)), 2));
+
+        Assert.Throws<InvalidOperationException>(() => store.SaveAtRest());
+        var afterInterruption = new JsonPlayerSaveStateStore(durable, slot, authority);
+        var restored = afterInterruption.LoadCombatSurvivalState(id)!;
+        Assert.Equal(80m, restored.Resources.Vitality.CurrentBar!.Current);
+        Assert.Equal(20m, restored.Resources.Posture.Current);
+        Assert.Equal(1, restored.Revision);
+        Assert.Equal(1, durable.Snapshot!.Revision);
+    }
+
+    [Fact]
     public void StalePlayerSessionCannotOverwriteNewerSaveRevision()
     {
         var durable = new InMemorySaveTransactionStore();
