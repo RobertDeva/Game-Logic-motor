@@ -35,7 +35,7 @@ La simulación espacial actual mantiene posición decimal, orientación planar y
 
 La integración temporal conserva el orden impactos → fase temporal de recuperación/descarga. El checkpoint lógico avanza antes de resolver el lote. La atomicidad es por impacto individual, no por lote global. La outbox ofrece entrega al menos una vez; los consumidores externos necesitan deduplicación durable.
 
-## Estado implementado comprobado en main
+## Estado implementado comprobado en el baseline main y extensiones de esta rama
 
 - Solución .NET 8/C# 12 con Domain, Application, Infrastructure, Headless y pruebas.
 - Identidad/ciclo de vida del jugador, clases, atributos y 54 estadísticas derivadas tipadas, con grafo de dependencias y caché selectiva.
