@@ -278,12 +278,16 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
 
         var staleExpected = new CombatTemporalState(
             player.Id, resources, contracts.Resources, 0.25m, 100m, 2m, SimulationInstant.Zero);
+        var updatedCharacter = PlayerCharacter.Restore(
+            player.Id, player.Class, player.InitialAttributes,
+            player.Attributes.Increase(CharacterAttribute.Strength));
+        var debitedWallet = wallet.TryDebit(10).Value;
         var proposed = new CombatTemporalState(
             player.Id, resources, contracts.Resources, 0m, 100m, 2m,
             SimulationInstant.Zero, revision: state.Revision + 1);
 
         Assert.False(store.TryCommitPlayerProgression(
-            player, player, wallet, wallet, staleExpected, proposed));
+            player, updatedCharacter, wallet, debitedWallet, staleExpected, proposed));
 
         Assert.True(store.TryGet(player.Id, out var current));
         Assert.Equal(state, current);
@@ -315,11 +319,15 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         store.SaveAtRest();
         authority.AllowRestSave = false;
 
+        var updatedCharacter = PlayerCharacter.Restore(
+            player.Id, player.Class, player.InitialAttributes,
+            player.Attributes.Increase(CharacterAttribute.Strength));
+        var debitedWallet = wallet.TryDebit(10).Value;
         var proposed = new CombatTemporalState(
             player.Id, resources, contracts.Resources, 0m, 100m, 2m,
             SimulationInstant.Zero, revision: state.Revision + 1);
         Assert.False(store.TryCommitPlayerProgression(
-            player, player, wallet, wallet, state, proposed));
+            player, updatedCharacter, wallet, debitedWallet, state, proposed));
 
         Assert.True(store.TryGet(player.Id, out var current));
         Assert.Equal(state, current);
@@ -353,13 +361,16 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         var staleCharacter = PlayerCharacter.Restore(
             player.Id, player.Class, player.InitialAttributes,
             player.Attributes.Increase(CharacterAttribute.Strength));
+        var updatedStaleCharacter = PlayerCharacter.Restore(
+            player.Id, player.Class, player.InitialAttributes,
+            staleCharacter.Attributes.Increase(CharacterAttribute.Agility));
         var debitedWallet = wallet.TryDebit(10).Value;
         var proposedCombatant = new CombatTemporalState(
             player.Id, resources, contracts.Resources, 0m, 100m, 2m,
             SimulationInstant.Zero, revision: state.Revision + 1);
 
         Assert.False(store.TryCommitPlayerProgression(
-            staleCharacter, staleCharacter, wallet, debitedWallet, state, proposedCombatant));
+            staleCharacter, updatedStaleCharacter, wallet, debitedWallet, state, proposedCombatant));
 
         Assert.True(store.TryGet(player.Id, out var current));
         Assert.Equal(state, current);
