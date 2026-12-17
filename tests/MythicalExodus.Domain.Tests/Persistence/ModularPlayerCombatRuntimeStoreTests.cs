@@ -74,7 +74,7 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
             resources.Posture);
         var interrupted = new CombatantResourceState(
             safe.Vitality,
-            safe.TrySetPostureValue(safe.Posture.Maximum).Value.Posture);
+            safe.TrySetPostureValue(safe.Posture.Maximum / 2m).Value.Posture);
 
         using (var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority))
         {
