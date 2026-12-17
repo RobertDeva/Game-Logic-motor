@@ -55,3 +55,7 @@ Las especificaciones funcionales pueden describir capacidades futuras, pero debe
 ## 6. Hallazgo de concurrencia adicional
 
 La auditoría de `TryCommitPlayerProgression` encontró que la entidad `PlayerCharacter` define igualdad por identidad. La comprobación de snapshot esperado se cambió para comparar por valor identidad, clase, baseline inicial, atributos actuales y ciclo de vida. Se añadieron pruebas de regresión para el mismo ID con atributos obsoletos, snapshot temporal obsoleto, denegación de seguridad y conflicto CAS entre dos sesiones modulares. El objetivo es impedir que una sesión obsoleta debite Almas o publique una progresión basada en un personaje desactualizado.
+
+## 7. Validación CI de la corrección transaccional
+
+El commit de código/pruebas `3d1bf9284c10bea542fd3831d69bbccefab2e803` completó correctamente los workflows push (#50158919170) y pull_request (#50158930148). En ambos terminaron con éxito Restore, Build, Test, BenchmarkDotNet y Upload performance reports. Los commits posteriores de esta rama hasta este informe son actualizaciones documentales; no modifican el código ni las pruebas.
