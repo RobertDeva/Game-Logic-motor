@@ -22,7 +22,8 @@ public sealed class JsonPlayerSaveStateStore :
     IPlayerEnergyStateRepository,
     IPlayerCombatSurvivalStateRepository,
     IPlayerSaveStateRestorer,
-    IGameSaveLifecycle
+    IGameSaveLifecycle,
+    IGameSaveTransactionStore
 {
     private readonly object _gate = new();
     private readonly SaveSlotId _slotId;
@@ -252,6 +253,97 @@ public sealed class JsonPlayerSaveStateStore :
             foreach (var pair in newEnergies) _energies.Add(pair.Key, pair.Value);
             _combatSurvival.Clear();
             foreach (var pair in newCombatSurvival) _combatSurvival.Add(pair.Key, pair.Value);
+        }
+    }
+
+    public bool TryCommitPlayerProgression(
+        PlayerCharacter expectedCharacter,
+        PlayerCharacter updatedCharacter,
+        SoulWallet expectedWallet,
+        SoulWallet updatedWallet,
+        CombatTemporalState expectedCombatant,
+        CombatTemporalState updatedCombatant) =>
+        TryCommitPlayerProgression(expectedCharacter, updatedCharacter, expectedWallet, updatedWallet,
+            expectedCombatant, updatedCombatant, null, null);
+
+    public bool TryCommitPlayerProgression(
+        PlayerCharacter expectedCharacter,
+        PlayerCharacter updatedCharacter,
+        SoulWallet expectedWallet,
+        SoulWallet updatedWallet,
+        CombatTemporalState expectedCombatant,
+        CombatTemporalState updatedCombatant,
+        PlayerEnergyState? expectedEnergyState,
+        PlayerEnergyState? updatedEnergyState)
+    {
+        ArgumentNullException.ThrowIfNull(expectedCharacter);
+        ArgumentNullException.ThrowIfNull(updatedCharacter);
+        ArgumentNullException.ThrowIfNull(expectedWallet);
+        ArgumentNullException.ThrowIfNull(updatedWallet);
+        ArgumentNullException.ThrowIfNull(expectedCombatant);
+        ArgumentNullException.ThrowIfNull(updatedCombatant);
+        if ((expectedEnergyState is null) != (updatedEnergyState is null))
+            throw new ArgumentException("Expected and updated energy snapshots must be supplied together.");
+        if (expectedCharacter.Id != updatedCharacter.Id ||
+            expectedWallet.PlayerId != expectedCharacter.Id ||
+            updatedWallet.PlayerId != expectedCharacter.Id ||
+            expectedCombatant.EntityId != expectedCharacter.Id ||
+            updatedCombatant.EntityId != expectedCharacter.Id ||
+            updatedCombatant.Revision != checked(expectedCombatant.Revision + 1))
+            throw new ArgumentException("Progression snapshots must preserve one player identity and advance combat revision once.");
+        if (expectedEnergyState is not null &&
+            (expectedEnergyState.PlayerId != expectedCharacter.Id ||
+             updatedEnergyState!.PlayerId != expectedCharacter.Id ||
+             updatedEnergyState.Revision != checked(expectedEnergyState.Revision + 1)))
+            throw new ArgumentException("Energy progression snapshots must preserve player identity and advance revision once.");
+
+        lock (_gate)
+        {
+            if (_combatInProgress ||
+                !_safetyAuthority.EvaluateRestSave().IsAuthorized ||
+                !_characters.TryGetValue(expectedCharacter.Id, out var character) || character != expectedCharacter ||
+                !_wallets.TryGetValue(expectedWallet.PlayerId, out var wallet) || wallet != expectedWallet ||
+                (expectedEnergyState is not null &&
+                 (!_energies.TryGetValue(expectedEnergyState.PlayerId, out var energy) || energy != expectedEnergyState)))
+                return false;
+
+            var hadSurvival = _combatSurvival.TryGetValue(expectedCharacter.Id, out var oldSurvival);
+            var survivalRevision = hadSurvival ? checked(oldSurvival!.Revision + 1) : 0;
+            var updatedSurvival = new PlayerCombatSurvivalState(
+                expectedCharacter.Id, updatedCombatant.Resources, survivalRevision);
+
+            _characters[updatedCharacter.Id] = Clone(updatedCharacter);
+            _wallets[updatedWallet.PlayerId] = updatedWallet;
+            if (updatedEnergyState is not null)
+                _energies[updatedEnergyState.PlayerId] = updatedEnergyState;
+            _combatSurvival[updatedCharacter.Id] = updatedSurvival;
+
+            try
+            {
+                CommitSnapshot();
+                return true;
+            }
+            catch (InvalidOperationException exception) when (
+                exception.Message.Contains("changed concurrently", StringComparison.Ordinal))
+            {
+                _characters[expectedCharacter.Id] = character;
+                _wallets[expectedWallet.PlayerId] = wallet;
+                if (expectedEnergyState is not null)
+                    _energies[expectedEnergyState.PlayerId] = expectedEnergyState;
+                if (hadSurvival) _combatSurvival[expectedCharacter.Id] = oldSurvival!;
+                else _combatSurvival.Remove(expectedCharacter.Id);
+                return false;
+            }
+            catch
+            {
+                _characters[expectedCharacter.Id] = character;
+                _wallets[expectedWallet.PlayerId] = wallet;
+                if (expectedEnergyState is not null)
+                    _energies[expectedEnergyState.PlayerId] = expectedEnergyState;
+                if (hadSurvival) _combatSurvival[expectedCharacter.Id] = oldSurvival!;
+                else _combatSurvival.Remove(expectedCharacter.Id);
+                throw;
+            }
         }
     }
 
