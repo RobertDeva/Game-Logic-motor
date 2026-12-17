@@ -3,6 +3,7 @@ using MythicalExodus.Application.Economy;
 using MythicalExodus.Application.Persistence;
 using MythicalExodus.Application.Resources;
 using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Resources;
@@ -19,6 +20,7 @@ public sealed class JsonPlayerSaveStateStore :
     IPlayerCharacterRepository,
     ISoulWalletRepository,
     IPlayerEnergyStateRepository,
+    IPlayerCombatSurvivalStateRepository,
     IPlayerSaveStateRestorer,
     IGameSaveLifecycle
 {
@@ -30,6 +32,7 @@ public sealed class JsonPlayerSaveStateStore :
     private readonly Dictionary<EntityId, PlayerCharacter> _characters = [];
     private readonly Dictionary<EntityId, SoulWallet> _wallets = [];
     private readonly Dictionary<EntityId, PlayerEnergyState> _energies = [];
+    private readonly Dictionary<EntityId, PlayerCombatSurvivalState> _combatSurvival = [];
     private long? _revision;
     private bool _combatInProgress;
 
@@ -49,7 +52,7 @@ public sealed class JsonPlayerSaveStateStore :
         if (snapshot is not null)
         {
             _revision = snapshot.Revision;
-            ReplaceAll(snapshot.Characters, snapshot.SoulWallets, snapshot.EnergyStates);
+            ReplaceAll(snapshot.Characters, snapshot.SoulWallets, snapshot.EnergyStates, snapshot.CombatSurvivalStates);
         }
 
         _commitCoordinator = new SaveSlotCommitCoordinator(
@@ -58,7 +61,8 @@ public sealed class JsonPlayerSaveStateStore :
             {
                 PlayerSaveSectionCodec.CreateCharacterExporter(this),
                 PlayerSaveSectionCodec.CreateSoulWalletExporter(this),
-                PlayerSaveSectionCodec.CreateEnergyExporter(this)
+                PlayerSaveSectionCodec.CreateEnergyExporter(this),
+                PlayerCombatSurvivalSectionCodec.CreateExporter(this)
             }));
     }
 
@@ -196,19 +200,46 @@ public sealed class JsonPlayerSaveStateStore :
         lock (_gate) return _energies.Remove(playerId);
     }
 
+    public void SaveCombatSurvivalState(PlayerCombatSurvivalState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        lock (_gate) _combatSurvival[state.PlayerId] = state;
+    }
+
+    public PlayerCombatSurvivalState? LoadCombatSurvivalState(EntityId playerId)
+    {
+        if (playerId.IsEmpty) throw new ArgumentException("A valid player identifier is required.", nameof(playerId));
+        lock (_gate) return _combatSurvival.GetValueOrDefault(playerId);
+    }
+
+    public IReadOnlyList<PlayerCombatSurvivalState> LoadAllCombatSurvivalStates()
+    {
+        lock (_gate) return Array.AsReadOnly(_combatSurvival.Values.OrderBy(x => x.PlayerId.Value).ToArray());
+    }
+
+    public bool DeleteCombatSurvivalState(EntityId playerId)
+    {
+        if (playerId.IsEmpty) throw new ArgumentException("A valid player identifier is required.", nameof(playerId));
+        lock (_gate) return _combatSurvival.Remove(playerId);
+    }
+
     public void ReplaceAll(
         IReadOnlyList<PlayerCharacter> characters,
         IReadOnlyList<SoulWallet> soulWallets,
-        IReadOnlyList<PlayerEnergyState> energyStates)
+        IReadOnlyList<PlayerEnergyState> energyStates,
+        IReadOnlyList<PlayerCombatSurvivalState> combatSurvivalStates)
     {
         ArgumentNullException.ThrowIfNull(characters);
         ArgumentNullException.ThrowIfNull(soulWallets);
         ArgumentNullException.ThrowIfNull(energyStates);
+        ArgumentNullException.ThrowIfNull(combatSurvivalStates);
         var newCharacters = characters.ToDictionary(x => x.Id, Clone);
         var newWallets = soulWallets.ToDictionary(x => x.PlayerId);
         var newEnergies = energyStates.ToDictionary(x => x.PlayerId);
+        var newCombatSurvival = combatSurvivalStates.ToDictionary(x => x.PlayerId);
         if (newWallets.Keys.Any(id => !newCharacters.ContainsKey(id)) ||
-            newEnergies.Keys.Any(id => !newCharacters.ContainsKey(id)))
+            newEnergies.Keys.Any(id => !newCharacters.ContainsKey(id)) ||
+            newCombatSurvival.Keys.Any(id => !newCharacters.ContainsKey(id)))
             throw new InvalidDataException("Every wallet and energy state must belong to a restored player character.");
 
         lock (_gate)
@@ -219,6 +250,8 @@ public sealed class JsonPlayerSaveStateStore :
             foreach (var pair in newWallets) _wallets.Add(pair.Key, pair.Value);
             _energies.Clear();
             foreach (var pair in newEnergies) _energies.Add(pair.Key, pair.Value);
+            _combatSurvival.Clear();
+            foreach (var pair in newCombatSurvival) _combatSurvival.Add(pair.Key, pair.Value);
         }
     }
 
@@ -226,8 +259,9 @@ public sealed class JsonPlayerSaveStateStore :
     {
         var characterIds = _characters.Keys.ToHashSet();
         if (_wallets.Keys.Any(id => !characterIds.Contains(id)) ||
-            _energies.Keys.Any(id => !characterIds.Contains(id)))
-            throw new InvalidDataException("Every wallet and energy state must belong to a player character before a snapshot can be committed.");
+            _energies.Keys.Any(id => !characterIds.Contains(id)) ||
+            _combatSurvival.Keys.Any(id => !characterIds.Contains(id)))
+            throw new InvalidDataException("Every wallet, energy state and combat-survival state must belong to a player character before a snapshot can be committed.");
 
         var result = _commitCoordinator.CommitAtRevisionAsync(
             _slotId, PlayerSaveSnapshotLoader.GameId, "mythical-exodus-player", 1, _revision)
