@@ -66,3 +66,15 @@ Una prueba debe comenzar desde un snapshot seguro conocido, avanzar un encuentro
 Cuando exista el sistema de mundo, otra prueba deberá verificar que los enemigos participantes vuelven a sus posiciones previas al encuentro y que los enemigos no participantes y los cambios persistentes anteriores permanecen intactos.
 
 Una prueba de finalización normal debe confirmar el encuentro, resolver sus consecuencias persistentes a través del propietario correspondiente y solo entonces confirmar el snapshot seguro del jugador.
+
+
+## Implementación parcial — estado temporal player-owned
+
+El runtime headless de producción abre ahora el almacén heredado con la política explícita `playerOnlyPersistence`. Bajo esa política:
+- solo se guardan/restauran registros temporales cuyo identificador pertenece a un `PlayerCharacter` persistido;
+- los registros temporales de enemigos/NPC heredados se descartan al abrir la sesión y quedan excluidos de escrituras posteriores;
+- el ledger local del encuentro, el outbox pendiente y el checkpoint operativo no se restauran ni exportan;
+- los valores temporales de combate del propio jugador siguen dentro del mismo documento atómico heredado para no romper la transacción existente entre personaje, Almas, energías y estado temporal del jugador;
+- no se permite completar un combate con entregas de impactos pendientes.
+
+Esto no equivale todavía al corte modular .sav: la persistencia de supervivencia del jugador necesita su sección/contrato player-owned y la migración modular sigue pendiente. Tampoco implementa todavía la restauración espacial de enemigos, porque el sistema de mundo aún no existe.

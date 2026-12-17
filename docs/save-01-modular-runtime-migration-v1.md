@@ -132,3 +132,15 @@ A new runtime session starts with empty scheduler, action, spatial, contact and 
 SAVE-01 is not complete until the player-owned persistence contracts are complete, the player combat-survival gap is resolved, all writes pass through one authorized atomic player-save boundary, and the runtime no longer restores enemy/encounter-temporal data as player progress.
 
 The current isolated combatant and impact-ledger codecs do not satisfy this rule and are not part of the player-save target. The persistent world and enemy-position rollback remain future work for the world-system phase.
+
+
+## Implementation update — player-scoped combat persistence
+
+The production headless runtime now opens the legacy temporal store with the explicit `playerOnlyPersistence` policy. In this mode:
+- only combat temporal records whose entity IDs have a persisted `PlayerCharacter` owner are written and restored;
+- legacy enemy/NPC combatant temporal records are discarded when the player runtime opens the slot and are excluded from subsequent durable writes;
+- encounter-local impact receipts/fingerprints, pending impact outbox entries and runtime checkpoint JSON are not restored or exported;
+- the safe player snapshot retains the player's own temporal combat values in the same legacy atomic document, preserving the existing character/wallet/energy/player-combat transaction boundary;
+- `CompleteCombat` is rejected while impact outbox deliveries remain pending, and a new encounter cannot begin with undelivered entries.
+
+This is an incremental isolation boundary, not the final modular `.sav` cutover. The player temporal values still reside in the legacy aggregate; a dedicated player-owned survival section and the modular store integration remain future migration work. The world and enemy spatial rollback are still not implemented.
