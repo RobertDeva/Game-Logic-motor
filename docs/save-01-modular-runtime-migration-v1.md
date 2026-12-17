@@ -144,7 +144,7 @@ The production headless runtime now opens the legacy temporal store with the exp
 - the safe player snapshot retains the player's own temporal combat values in the same legacy atomic document, preserving the existing character/wallet/energy/player-combat transaction boundary;
 - `CompleteCombat` is rejected while impact outbox deliveries remain pending, and a new encounter cannot begin with undelivered entries.
 
-This is an incremental isolation boundary, not the final modular `.sav` cutover. The player temporal values still reside in the legacy aggregate; a dedicated player-owned survival section and the modular store integration remain future migration work. The world and enemy spatial rollback are still not implemented.
+This is the compatibility path for existing JSON/SQLite saves. New hosts can use the modular `HeadlessCombatRuntime(saveDirectoryPath, slotId, ticksPerSecond, saveSafetyAuthority)` constructor or `CreateModularWithWorldSafety`. That composition uses `JsonFileSaveTransactionStore` for the player `.sav` and `InMemoryCombatTemporalStateStore` for encounter execution. It does not dual-write the legacy aggregate. The legacy constructors remain available for existing installations and must be migrated explicitly; the world and enemy spatial rollback are still not implemented.
 
 
 ## Implementation update — player combat-survival section
@@ -154,4 +154,10 @@ This is an incremental isolation boundary, not the final modular `.sav` cutover.
 - JsonPlayerSaveStateStore now exports and restores the survival section together with characters, Souls and energies in one complete snapshot transaction.
 - PlayerSaveSnapshotLoader requires the section, validates its schema/domain invariants and rejects records without a matching PlayerCharacter before any state is restored.
 - The atomic restorer replaces all four domains together. Tests cover exact Vitality/Posture round-trip, malformed Vitality tracks, duplicate player records, orphan ownership and one-transaction persistence.
-- This is modular-store capability, not yet production runtime cutover. HeadlessCombatRuntime still uses the legacy aggregate; no dual-write was introduced and SAVE-01 remains incomplete.
+- The modular runtime path is now connected: `ModularPlayerCombatRuntimeStore` composes the player `.sav` repositories/lifecycle with an in-memory combat temporal store and in-memory operational checkpoints.
+- `HeadlessCombatRuntime` exposes a modular constructor and a `CreateModularWithWorldSafety` factory. The latter binds save authorization to the host's authoritative world-safety provider.
+- At `SaveAtRest` and `CompleteCombat`, the adapter captures only combatant records whose IDs have a persisted `PlayerCharacter`, projects Vitality/Posture into `player.combat-survival`, then commits all four player-owned sections through the same `SaveSlotCommitCoordinator` transaction.
+- Enemy temporal records, impact receipts/outbox, logical encounter clock and runtime checkpoints remain in memory and are never exported to the player `.sav`. Disposing an interrupted session therefore leaves the prior durable player snapshot untouched.
+- `CombatantRegistrationService` restores the saved survival projection when the player re-enters combat, validating the resource profile against the authoritative definition.
+- Attribute progression now has a modular `IGameSaveTransactionStore` implementation that commits character, Souls, energy and updated survival projection in one CAS snapshot; the runtime adapter serializes this with the in-memory combat-state transition.
+- Legacy JSON/SQLite constructors remain as compatibility paths. The modular path is integrated and tested, but a deployment-wide cutover/import of existing legacy saves and future world-owned enemy-position rollback remain separate tasks; SAVE-01 must not be marked globally complete until those are resolved.
