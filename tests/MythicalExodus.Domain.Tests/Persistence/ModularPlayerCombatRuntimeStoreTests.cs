@@ -317,6 +317,66 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
     }
 
     [Fact]
+    public async Task ProgressionCannotRefillEnergyOrUnlockSpecializations()
+    {
+        using var directory = new TemporaryDirectory();
+        const string slot = "modular-progression-energy-invariants";
+        var authority = new AllowSaveAuthority();
+        var player = CreatePlayer();
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var resources = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var state = new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero);
+        var wallet = MythicalExodus.Domain.Economy.SoulWallet.Create(player.Id, 500);
+        var energy = PlayerEnergyState.Create(player.Id, contracts.Resources);
+
+        using var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority);
+        store.Save(player);
+        store.SaveWallet(wallet);
+        store.SaveEnergyState(energy);
+        store.Register(state);
+        store.SaveAtRest();
+
+        var updatedCharacter = PlayerCharacter.Restore(
+            player.Id, player.Class, player.InitialAttributes,
+            player.Attributes.Increase(CharacterAttribute.Strength));
+        var debitedWallet = wallet.TryDebit(10).Value;
+        var updatedCombatant = new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m,
+            SimulationInstant.Zero, revision: state.Revision + 1);
+
+        var refilledEnergy = PlayerEnergyState.Restore(
+            player.Id, energy.Revision + 1,
+            new ResourcePool(energy.Aura.Id, energy.Aura.Current - 1m, energy.Aura.Maximum),
+            energy.Mana, energy.Prana, energy.NaturalEnergy, energy.NaturalEnergyUnlocked,
+            energy.AstralPower, energy.AstralPowerUnlocked,
+            energy.AbyssalEnergy, energy.AbyssalEnergyUnlocked);
+        var unlockedEnergy = PlayerEnergyState.Restore(
+            player.Id, energy.Revision + 1,
+            energy.Aura, energy.Mana, energy.Prana,
+            energy.NaturalEnergy, true,
+            energy.AstralPower, energy.AstralPowerUnlocked,
+            energy.AbyssalEnergy, energy.AbyssalEnergyUnlocked);
+
+        Assert.Throws<ArgumentException>(() => store.TryCommitPlayerProgression(
+            player, updatedCharacter, wallet, debitedWallet, state, updatedCombatant,
+            energy, refilledEnergy));
+        Assert.Throws<ArgumentException>(() => store.TryCommitPlayerProgression(
+            player, updatedCharacter, wallet, debitedWallet, state, updatedCombatant,
+            energy, unlockedEnergy));
+
+        Assert.True(store.TryGet(player.Id, out var current));
+        Assert.Equal(state, current);
+        var snapshot = (await new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
+        Assert.Equal(1, snapshot.Revision);
+        Assert.Equal(player.Attributes, Assert.Single(snapshot.Characters).Attributes);
+        Assert.Equal(wallet, Assert.Single(snapshot.SoulWallets));
+        Assert.Equal(energy, Assert.Single(snapshot.EnergyStates));
+    }
+
+    [Fact]
     public async Task ProgressionRejectsStaleTemporalSnapshotWithoutChangingDurableOrTemporalState()
     {
         using var directory = new TemporaryDirectory();
