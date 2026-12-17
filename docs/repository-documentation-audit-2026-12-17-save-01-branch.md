@@ -64,3 +64,10 @@ La auditoría de `TryCommitPlayerProgression` encontró que la entidad `PlayerCh
 ## 7. Validación CI de la corrección transaccional
 
 El commit de código/pruebas `3d1bf9284c10bea542fd3831d69bbccefab2e803` completó correctamente los workflows push (#50158919170) y pull_request (#50158930148). En ambos terminaron con éxito Restore, Build, Test, BenchmarkDotNet y Upload performance reports. Los commits posteriores de esta rama hasta este informe son actualizaciones documentales; no modifican el código ni las pruebas.
+## 8. Serialización de repositorios y validación de progresión
+
+La revisión posterior detectó que los métodos de repositorio delegaban directamente en `JsonPlayerSaveStateStore` sin adquirir el gate de `ModularPlayerCombatRuntimeStore`. Esto permitía que una escritura de wallet/personaje/energía se intercalara con la captura de supervivencia y el commit de descanso. La fachada ahora serializa todas las operaciones player-owned —lecturas, escrituras, actualizaciones y borrados— con el mismo gate usado por lifecycle, combate temporal y progresión.
+
+La transacción durable también refuerza las invariantes de `PurchaseAttributePoint`: conserva clase, baseline inicial y ciclo de vida; acepta exactamente un punto en un único atributo; y exige que la wallet se debite y avance su revisión exactamente una vez. Se añadieron pruebas de concurrencia y de rechazo de cambios de clase/créditos indebidos. Esta validación es complementaria a la capa de aplicación, que comprueba el coste aprobado, la propiedad, el perfil de combate y los seis máximos de energía derivados.
+
+La validación CI de este conjunto de cambios queda asociada al HEAD actual de PR #96 y se registrará cuando ambos workflows finalicen.
