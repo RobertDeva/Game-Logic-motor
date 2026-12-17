@@ -15,7 +15,7 @@ No debe persistirse primero el personaje, después la wallet y finalmente el com
 
 ## 2. Contrato de transacción
 
-`IGameSaveTransactionStore.TryCommitPlayerProgression` recibe snapshots esperados y actualizados de personaje, wallet y combatiente, además de snapshots de energía cuando el jugador ya posee ese estado. `JsonCombatTemporalStateStore` implementa la operación con una única escritura atómica del documento v8. Si existe un estado de energía persistido, omitirlo impide confirmar la progresión.
+`IGameSaveTransactionStore.TryCommitPlayerProgression` recibe snapshots esperados y actualizados de personaje, wallet y combatiente, además de snapshots de energía cuando el jugador ya posee ese estado. En el runtime modular SAVE-01, `JsonPlayerSaveStateStore` proyecta personaje, wallet, energías y supervivencia Vitalidad/Postura en una única escritura atómica del snapshot `.sav` completo. La transición temporal del combatiente se aplica después al almacén en memoria, bajo el mismo gate del runtime; la comprobación previa del snapshot temporal y la exclusión de mutaciones concurrentes hacen que ese commit temporal sea determinista. Si existe un estado de energía persistido, omitirlo impide confirmar la progresión.
 
 La operación valida:
 
@@ -41,8 +41,9 @@ Si cualquiera de los snapshots participantes está obsoleto, devuelve `false` y 
 - conserva Deuda de Impacto y tiempo lógico;
 - crea la siguiente revisión;
 - cuando existe estado de energía, exige snapshots esperados y actualizados explícitos; el llamador conserva las cantidades actuales de los seis pools y usa `PlayerEnergyState.TryReconfigure` para aplicar los nuevos máximos derivados;
-- compromete personaje, wallet, combate y energías mediante el puerto transaccional;
-- actualiza la composición en memoria solo después del commit exitoso.
+- exige que no haya un combate activo y que `IPlayerSaveSafetyAuthority.EvaluateRestSave()` autorice la operación; la progresión de este contrato ocurre en un límite seguro de descanso, no durante un encuentro;
+- compromete personaje, wallet, energías y la proyección de supervivencia mediante el puerto transaccional;
+- actualiza el estado temporal en memoria solo después del commit durable exitoso. El runtime modular serializa ambas fases bajo un gate compartido y comprueba previamente el snapshot esperado.
 
 `HeadlessCombatRuntime.PurchaseAttributePoint` expone este caso de uso.
 
@@ -60,7 +61,7 @@ La implementación durable sigue siendo single-process/single-instance. La coord
 
 ## 6. Pruebas
 
-- Commit exitoso de un punto de atributo, débito de Almas y transición de recursos en una sola operación.
+- Commit exitoso de un punto de atributo, débito de Almas, energías y supervivencia player-owned en un único snapshot durable `.sav`; la transición temporal del combatiente se aplica bajo el mismo gate del runtime.
 - Rechazo por saldo insuficiente sin mutar ninguno de los tres dominios.
 - Rechazo de una wallet obsoleta sin commit parcial.
 - Persistencia y restauración de los tres dominios.
