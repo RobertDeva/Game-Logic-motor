@@ -130,8 +130,8 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
             store.CompleteCombat();
         }
 
-        var snapshot = new PlayerSaveSnapshotLoader(
-            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)).AsTask().GetAwaiter().GetResult()!;
+        var snapshot = (await new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
         Assert.Equal(finalResources, Assert.Single(snapshot.CombatSurvivalStates).Resources);
         Assert.Equal(2, snapshot.Revision);
     }
