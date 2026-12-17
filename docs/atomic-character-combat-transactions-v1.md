@@ -26,7 +26,9 @@ La operación valida:
 3. que el personaje aumente exactamente un nivel mediante un único punto de atributo;
 4. que la wallet pertenezca al mismo jugador, reduzca el saldo y avance su revisión exactamente una vez;
 5. que la revisión del estado de combate avance exactamente una vez;
-6. que, cuando existe estado de energía, ambos snapshots pertenezcan al mismo jugador, la revisión avance exactamente una vez y los seis máximos coincidan con el contrato de recursos actualizado;
+7. que la wallet avance su revisión exactamente una vez y represente un débito real, no un crédito;
+8. que la transición del personaje preserve clase, baseline y ciclo de vida y aumente exactamente un atributo en un punto;
+6. que, cuando existe estado de energía, ambos snapshots pertenezcan al mismo jugador y la revisión avance exactamente una vez; la capa de aplicación verifica además que los seis máximos coincidan con el contrato de recursos actualizado;
 7. que los snapshots esperados de todos los participantes sigan siendo los almacenados.
 
 Si cualquiera de los snapshots participantes está obsoleto, devuelve `false` y no persiste ninguno de los cambios.
@@ -45,7 +47,7 @@ Si cualquiera de los snapshots participantes está obsoleto, devuelve `false` y 
 - cuando existe estado de energía, exige snapshots esperados y actualizados explícitos; el llamador conserva las cantidades actuales de los seis pools y usa `PlayerEnergyState.TryReconfigure` para aplicar los nuevos máximos derivados;
 - exige que no haya un combate activo y que `IPlayerSaveSafetyAuthority.EvaluateRestSave()` autorice la operación; la progresión de este contrato ocurre en un límite seguro de descanso, no durante un encuentro;
 - compromete personaje, wallet, energías y la proyección de supervivencia mediante el puerto transaccional;
-- actualiza el estado temporal en memoria solo después del commit durable exitoso. El runtime modular serializa ambas fases bajo un gate compartido y comprueba previamente el snapshot esperado.
+- actualiza el estado temporal en memoria solo después del commit durable exitoso. El runtime modular serializa ambas fases bajo un gate compartido y comprueba previamente el snapshot esperado. Todas las operaciones de repositorio player-owned expuestas por la fachada (guardar, cargar, actualizar y borrar personajes, wallets, energías y supervivencia) usan ese mismo gate; por ello no pueden intercalarse entre la captura de supervivencia y el commit de descanso/finalización ni durante una transacción de progresión.
 
 `HeadlessCombatRuntime.PurchaseAttributePoint` expone este caso de uso.
 
@@ -68,4 +70,6 @@ La implementación durable sigue siendo single-process/single-instance. La coord
 - Rechazo de una wallet obsoleta sin commit parcial.
 - Persistencia y restauración de los tres dominios.
 - Rechazo de reintento con snapshot obsoleto.
+- Rechazo de cambios de clase/baseline/ciclo de vida, aumentos distintos de un único punto y transiciones de wallet que no debitan Almas.
+- Prueba concurrente que bloquea el límite de guardado y verifica que una mutación de wallet espera hasta que el snapshot de descanso se haya confirmado.
 - Ausencia de commit parcial cuando el personaje ya cambió.
