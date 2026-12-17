@@ -504,14 +504,13 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
             if (_playerOnlyPersistence && _pendingImpactOutbox.Count > 0)
                 throw new InvalidOperationException(
                     "A new encounter cannot begin while the previous encounter still has undelivered impact events.");
+            _combatLeaseStorage.AcquireCombatLease();
             if (_playerOnlyPersistence)
             {
                 _committedImpactIds.Clear();
                 _committedImpactFingerprints.Clear();
                 _pendingImpactOutbox.Clear();
             }
-
-            _combatLeaseStorage.AcquireCombatLease();
             _combatInProgress = true;
         }
     }
@@ -532,12 +531,6 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
             try
             {
                 Persist(_states, _activeCombatants, _currentInstant, _ticksPerSecond);
-                if (_playerOnlyPersistence)
-                {
-                    _committedImpactIds.Clear();
-                    _committedImpactFingerprints.Clear();
-                    _pendingImpactOutbox.Clear();
-                }
                 _combatLeaseStorage.ReleaseCombatLease();
             }
             catch
@@ -1091,7 +1084,7 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var effectivePlayers = playerCharacters ?? _playerCharacters;
-        var persistedStates = _playerOnlyPersistence
+        IEnumerable<CombatTemporalState> persistedStates = _playerOnlyPersistence
             ? states.Values.Where(state => effectivePlayers.ContainsKey(state.EntityId))
             : states.Values;
         var persistedActive = _playerOnlyPersistence

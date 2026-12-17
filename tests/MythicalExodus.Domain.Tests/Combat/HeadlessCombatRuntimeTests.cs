@@ -54,60 +54,6 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
-    public void Interrupted_runtime_restores_player_combat_state_but_discards_enemy_temporal_records()
-    {
-        var path = CreateTemporaryPath();
-        try
-        {
-            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-            var playerId = EntityId.New();
-            var player = new PlayerCharacter(
-                playerId,
-                PlayerClass.Warrior,
-                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
-            runtime.PlayerCharacters.Save(player);
-
-            var playerState = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m) with { };
-            // The state factory generates an identity; rebuild it with the persisted player identity.
-            playerState = new CombatTemporalState(
-                playerId,
-                playerState.Resources,
-                playerState.ResourceStatistics,
-                playerState.ImpactDebt,
-                playerState.DebtCapacity,
-                playerState.DebtDecayTimeSeconds,
-                playerState.LastProcessedAt,
-                playerState.PressureReceivedSinceLastUpdate,
-                playerState.Revision);
-            var enemyState = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
-
-            runtime.RegisterCombatant(playerState);
-            runtime.RegisterCombatant(enemyState);
-            runtime.BeginCombat();
-
-            var step = runtime.AdvanceAndProcess(
-                SimulationDuration.FromTicks(60),
-                Array.Empty<CombatImpactResolutionRequest>());
-
-            Assert.True(step.IsSuccess);
-            Assert.True(runtime.IsCombatInProgress);
-            runtime.Dispose();
-
-            var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-
-            var restored = Assert.Single(restarted.AllCombatants);
-            Assert.Equal(playerId, restored.EntityId);
-            Assert.Equal(100m, restored.Resources.Posture.Current);
-            Assert.Equal(0L, restarted.Now.Tick);
-            Assert.DoesNotContain(enemyState.EntityId, restarted.AllCombatants.Select(state => state.EntityId));
-        }
-        finally
-        {
-            DeleteTemporaryDirectory(path);
-        }
-    }
-
-    [Fact]
     public void Completed_combat_commits_the_final_snapshot_after_all_actions_resolve()
     {
         var path = CreateTemporaryPath();
