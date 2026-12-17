@@ -279,6 +279,50 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         Assert.Equal(wallet, Assert.Single(snapshot.SoulWallets));
     }
 
+    [Fact]
+    public async Task ProgressionCasConflictLeavesStaleRuntimeTemporalStateUnchanged()
+    {
+        using var directory = new TemporaryDirectory();
+        const string slot = "modular-progression-cas-conflict";
+        var authority = new AllowSaveAuthority();
+        var player = CreatePlayer();
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var resources = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var state = new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero);
+        var wallet = MythicalExodus.Domain.Economy.SoulWallet.Create(player.Id, 500);
+
+        using (var seed = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority))
+        {
+            seed.Save(player);
+            seed.SaveWallet(wallet);
+            seed.Register(state);
+            seed.SaveAtRest();
+        }
+
+        using var first = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority);
+        using var stale = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority);
+        first.Register(state);
+        stale.Register(state);
+        var debited = wallet.TryDebit(10).Value;
+        var proposed = new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m,
+            SimulationInstant.Zero, revision: state.Revision + 1);
+
+        Assert.True(first.TryCommitPlayerProgression(
+            player, player, wallet, debited, state, proposed));
+        Assert.False(stale.TryCommitPlayerProgression(
+            player, player, wallet, debited, state, proposed));
+
+        Assert.True(stale.TryGet(player.Id, out var staleCurrent));
+        Assert.Equal(state, staleCurrent);
+        var snapshot = (await new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
+        Assert.Equal(2, snapshot.Revision);
+        Assert.Equal(debited, Assert.Single(snapshot.SoulWallets));
+    }
+
     private static void AssertResourcesEqual(CombatantResourceState expected, CombatantResourceState actual)
     {
         Assert.Equal(
