@@ -205,6 +205,80 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         AssertResourcesEqual(finalResources, Assert.Single(restarted.ActiveCombatants).Resources);
     }
 
+    [Fact]
+    public async Task ProgressionRejectsStaleTemporalSnapshotWithoutChangingDurableOrTemporalState()
+    {
+        using var directory = new TemporaryDirectory();
+        const string slot = "modular-progression-stale-temporal";
+        var authority = new AllowSaveAuthority();
+        var player = CreatePlayer();
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var resources = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var state = new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero);
+        var wallet = MythicalExodus.Domain.Economy.SoulWallet.Create(player.Id, 500);
+
+        using var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority);
+        store.Save(player);
+        store.SaveWallet(wallet);
+        store.Register(state);
+        store.SaveAtRest();
+
+        var staleExpected = new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0.25m, 100m, 2m, SimulationInstant.Zero);
+        var proposed = new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m,
+            SimulationInstant.Zero, revision: state.Revision + 1);
+
+        Assert.False(store.TryCommitPlayerProgression(
+            player, player, wallet, wallet, staleExpected, proposed));
+
+        Assert.True(store.TryGet(player.Id, out var current));
+        Assert.Equal(state, current);
+        var snapshot = (await new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
+        Assert.Equal(1, snapshot.Revision);
+        Assert.Equal(player.Attributes, Assert.Single(snapshot.Characters).Attributes);
+        Assert.Equal(wallet, Assert.Single(snapshot.SoulWallets));
+    }
+
+    [Fact]
+    public async Task ProgressionDeniedByRestSafetyDoesNotChangeDurableOrTemporalState()
+    {
+        using var directory = new TemporaryDirectory();
+        const string slot = "modular-progression-denied";
+        var authority = new ToggleSaveAuthority();
+        var player = CreatePlayer();
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var resources = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var state = new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero);
+        var wallet = MythicalExodus.Domain.Economy.SoulWallet.Create(player.Id, 500);
+
+        using var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority);
+        store.Save(player);
+        store.SaveWallet(wallet);
+        store.Register(state);
+        store.SaveAtRest();
+        authority.AllowRestSave = false;
+
+        var proposed = new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m,
+            SimulationInstant.Zero, revision: state.Revision + 1);
+        Assert.False(store.TryCommitPlayerProgression(
+            player, player, wallet, wallet, state, proposed));
+
+        Assert.True(store.TryGet(player.Id, out var current));
+        Assert.Equal(state, current);
+        var snapshot = (await new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
+        Assert.Equal(1, snapshot.Revision);
+        Assert.Equal(player.Attributes, Assert.Single(snapshot.Characters).Attributes);
+        Assert.Equal(wallet, Assert.Single(snapshot.SoulWallets));
+    }
+
     private static void AssertResourcesEqual(CombatantResourceState expected, CombatantResourceState actual)
     {
         Assert.Equal(
@@ -225,6 +299,15 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         public bool IsPlayerAtSafeRestPoint => true;
         public bool HasPendingWorldMutations => false;
         public string? UnsafeReason => null;
+    }
+
+    private sealed class ToggleSaveAuthority : IPlayerSaveSafetyAuthority
+    {
+        public bool AllowRestSave { get; set; } = true;
+        public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() => PlayerSaveAuthorizationDecision.Authorized();
+        public PlayerSaveAuthorizationDecision EvaluateRestSave() => AllowRestSave
+            ? PlayerSaveAuthorizationDecision.Authorized()
+            : PlayerSaveAuthorizationDecision.Denied("The test host denied the rest save.");
     }
 
     private sealed class AllowSaveAuthority : IPlayerSaveSafetyAuthority
