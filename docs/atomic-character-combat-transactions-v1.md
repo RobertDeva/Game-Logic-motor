@@ -17,6 +17,8 @@ No debe persistirse primero el personaje, después la wallet y finalmente el com
 
 `IGameSaveTransactionStore.TryCommitPlayerProgression` recibe snapshots esperados y actualizados de personaje, wallet y combatiente, además de snapshots de energía cuando el jugador ya posee ese estado. En el runtime modular SAVE-01, `JsonPlayerSaveStateStore` proyecta personaje, wallet, energías y supervivencia Vitalidad/Postura en una única escritura atómica del snapshot `.sav` completo. La transición temporal del combatiente se aplica después al almacén en memoria, bajo el mismo gate del runtime; la comprobación previa del snapshot temporal y la exclusión de mutaciones concurrentes hacen que ese commit temporal sea determinista. Si existe un estado de energía persistido, omitirlo impide confirmar la progresión.
 
+La operación valida el snapshot esperado del personaje por valor —identidad, clase, baseline inicial, atributos actuales y ciclo de vida—, no solo por ID. Esto evita que una instancia obsoleta del mismo personaje supere el control de concurrencia.
+
 La operación valida:
 
 1. una misma identidad para personaje, wallet y combatiente;
