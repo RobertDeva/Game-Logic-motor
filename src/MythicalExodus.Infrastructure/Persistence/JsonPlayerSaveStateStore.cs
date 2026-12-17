@@ -368,6 +368,13 @@ public sealed class JsonPlayerSaveStateStore :
         PlayerCharacter.Restore(character.Id, character.Class, character.InitialAttributes,
             character.Attributes, character.IsActive);
 
+    private static bool HasSameCharacterState(PlayerCharacter first, PlayerCharacter second) =>
+        first.Id == second.Id &&
+        first.Class == second.Class &&
+        first.InitialAttributes == second.InitialAttributes &&
+        first.Attributes == second.Attributes &&
+        first.IsActive == second.IsActive;
+
     private static bool HasSameEnergyProfile(PlayerEnergyState expected, PlayerEnergyState updated) =>
         expected.Aura.Id == updated.Aura.Id && expected.Aura.Maximum == updated.Aura.Maximum &&
         expected.Mana.Id == updated.Mana.Id && expected.Mana.Maximum == updated.Mana.Maximum &&
