@@ -117,15 +117,25 @@ public sealed class ModularPlayerCombatRuntimeStore :
         SoulWallet expectedWallet, SoulWallet updatedWallet, CombatTemporalState expectedCombatant,
         CombatTemporalState updatedCombatant, PlayerEnergyState? expectedEnergy, PlayerEnergyState? updatedEnergy)
     {
+        ArgumentNullException.ThrowIfNull(expectedCharacter);
+        ArgumentNullException.ThrowIfNull(updatedCharacter);
+        ArgumentNullException.ThrowIfNull(expectedWallet);
+        ArgumentNullException.ThrowIfNull(updatedWallet);
+        ArgumentNullException.ThrowIfNull(expectedCombatant);
+        ArgumentNullException.ThrowIfNull(updatedCombatant);
+
         lock (_gate)
         {
+            // Preflight the complete temporal snapshot before any durable write. Every
+            // temporal mutation exposed by this adapter takes the same gate, so the
+            // checked state cannot change between this comparison and TryCommit below.
             if (!_combat.TryGet(expectedCombatant.EntityId, out var current) || current != expectedCombatant)
                 return false;
             if (!_player.TryCommitPlayerProgression(expectedCharacter, updatedCharacter, expectedWallet,
                     updatedWallet, expectedCombatant, updatedCombatant, expectedEnergy, updatedEnergy))
                 return false;
             if (!_combat.TryCommit(expectedCombatant, updatedCombatant))
-                throw new InvalidOperationException("The in-memory combat state changed while the modular player snapshot was committing.");
+                throw new InvalidOperationException("The prevalidated in-memory combat state changed despite the modular runtime gate; durable snapshot was already committed.");
             return true;
         }
     }
