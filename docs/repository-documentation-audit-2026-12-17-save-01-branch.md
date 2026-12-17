@@ -70,4 +70,6 @@ La revisión posterior detectó que los métodos de repositorio delegaban direct
 
 La transacción durable también refuerza las invariantes de `PurchaseAttributePoint`: conserva clase, baseline inicial y ciclo de vida; acepta exactamente un punto en un único atributo; y exige que la wallet se debite y avance su revisión exactamente una vez. Se añadieron pruebas de concurrencia y de rechazo de cambios de clase/créditos indebidos. Esta validación es complementaria a la capa de aplicación, que comprueba el coste aprobado, la propiedad, el perfil de combate y los seis máximos de energía derivados.
 
+También se cerró la integridad referencial al eliminar personajes: la ruta modular elimina en conjunto wallet, energía y supervivencia; la fachada rechaza la operación si el personaje sigue registrado en el estado temporal del combate. Las pruebas verifican el snapshot posterior sin registros huérfanos y la protección de personajes aún registrados.
+
 La validación CI de este conjunto de cambios queda asociada al HEAD actual de PR #96 y se registrará cuando ambos workflows finalicen.
