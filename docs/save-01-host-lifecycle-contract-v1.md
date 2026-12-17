@@ -68,10 +68,10 @@ La suite cubre, entre otros:
 6. Rechazo de estados huérfanos que no pertenecen a un personaje.
 7. Rechazo de escrituras durante combate y conservación de la revisión durable anterior.
 8. Protección CAS contra sesiones obsoletas.
-11. Serialización de mutaciones de repositorio frente a snapshots de descanso mediante gate compartido.
-12. Rechazo de transiciones de progresión que cambien clase/baseline o no representen un único punto de atributo y un débito de Almas.
 9. Validación de autorización del host para combate resuelto, descanso seguro y mutaciones pendientes.
 10. Importación legacy con bloqueo de fuente, validación de esquemas y preservación del origen.
+11. Serialización de mutaciones de repositorio frente a snapshots de descanso mediante gate compartido.
+12. Rechazo de transiciones de progresión que cambien clase/baseline o no representen un único punto de atributo y un débito de Almas.
 
 Estas pruebas verifican la implementación modular y sus contratos. No sustituyen pruebas con archivos legacy reales de cada versión ni pruebas de integración contra una futura simulación persistente del mundo.
 
