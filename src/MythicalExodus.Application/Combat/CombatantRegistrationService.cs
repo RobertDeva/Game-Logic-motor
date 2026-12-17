@@ -24,6 +24,7 @@ public sealed class CombatantRegistrationService
     private readonly Func<SimulationInstant> _currentInstant;
     private readonly DerivedStatisticsProjectionCache _statisticsProjectionCache;
     private readonly IGameSaveTransactionStore? _saveTransactionStore;
+    private readonly IPlayerCombatSurvivalStateRepository? _combatSurvivalRepository;
     private readonly DataOwnershipGuard _ownershipGuard;
     private readonly ProgressionCostCalculator _progressionCostCalculator;
     private readonly DerivedStatisticsContractFactory _contractFactory;
@@ -40,12 +41,14 @@ public sealed class CombatantRegistrationService
         DerivedStatisticsProjectionCache? statisticsProjectionCache = null,
         IGameSaveTransactionStore? saveTransactionStore = null,
         DataOwnershipGuard? ownershipGuard = null,
-        ProgressionCostCalculator? progressionCostCalculator = null)
+        ProgressionCostCalculator? progressionCostCalculator = null,
+        IPlayerCombatSurvivalStateRepository? combatSurvivalRepository = null)
     {
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
         _currentInstant = currentInstant ?? throw new ArgumentNullException(nameof(currentInstant));
         _statisticsProjectionCache = statisticsProjectionCache ?? new DerivedStatisticsProjectionCache(statisticsCalculator);
         _saveTransactionStore = saveTransactionStore ?? stateStore as IGameSaveTransactionStore;
+        _combatSurvivalRepository = combatSurvivalRepository;
         _ownershipGuard = ownershipGuard ?? CurrentDataOwnershipCatalog.CreateGuard();
         _progressionCostCalculator = progressionCostCalculator ?? new ProgressionCostCalculator();
         EnsureCombatStateOwnership();
@@ -65,6 +68,16 @@ public sealed class CombatantRegistrationService
                 throw new InvalidOperationException($"Combatant '{definition.EntityId}' already has an attached authoritative definition.");
 
             var composition = Compose(definition);
+            if (definition.Role == CombatantRole.Player &&
+                _combatSurvivalRepository?.LoadCombatSurvivalState(definition.EntityId) is { } savedSurvival)
+            {
+                if (savedSurvival.Resources.Posture.Maximum != composition.Resources.Posture.Maximum ||
+                    !MatchesRemainingVitalityProfile(savedSurvival.Resources.Vitality, composition.Resources.Vitality))
+                    throw new InvalidOperationException(
+                        $"The saved player Vitality/Posture profile for '{definition.EntityId}' does not match its authoritative character definition.");
+                composition = composition with { Resources = savedSurvival.Resources };
+            }
+
             var state = new CombatTemporalState(
                 definition.EntityId,
                 composition.Resources,
