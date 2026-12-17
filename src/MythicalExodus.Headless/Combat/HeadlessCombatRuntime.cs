@@ -210,11 +210,25 @@ public sealed class HeadlessCombatRuntime : IDisposable
         MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState)
     {
         ArgumentNullException.ThrowIfNull(worldSafetyState);
-        var authority = new MythicalExodus.Headless.Persistence.HeadlessPlayerSaveSafetyAuthority(
-            () => false, worldSafetyState);
-        var runtime = new HeadlessCombatRuntime(saveDirectoryPath, slotId, ticksPerSecond, authority);
-        runtime.BindWorldSafetyAuthority(worldSafetyState);
+        var authority = new DeferredPlayerSaveSafetyAuthority();
+        var store = ModularPlayerSaveRuntimeFactory.Open(saveDirectoryPath, slotId, authority);
+        var runtime = new HeadlessCombatRuntime(store, ticksPerSecond, authority);
+        authority.Bind(new MythicalExodus.Headless.Persistence.HeadlessPlayerSaveSafetyAuthority(
+            () => runtime.IsCombatInProgress, worldSafetyState));
         return runtime;
+    }
+
+    private sealed class DeferredPlayerSaveSafetyAuthority : IPlayerSaveSafetyAuthority
+    {
+        private IPlayerSaveSafetyAuthority? _inner;
+        public void Bind(IPlayerSaveSafetyAuthority authority) =>
+            _inner = authority ?? throw new ArgumentNullException(nameof(authority));
+        public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() =>
+            (_inner ?? throw new InvalidOperationException("The modular save authority has not been bound."))
+            .EvaluateCombatCompletion();
+        public PlayerSaveAuthorizationDecision EvaluateRestSave() =>
+            (_inner ?? throw new InvalidOperationException("The modular save authority has not been bound."))
+            .EvaluateRestSave();
     }
 
     private void BindWorldSafetyAuthority(
