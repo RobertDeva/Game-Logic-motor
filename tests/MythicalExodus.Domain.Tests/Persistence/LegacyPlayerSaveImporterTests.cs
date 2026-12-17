@@ -181,6 +181,46 @@ public sealed class LegacyPlayerSaveImporterTests
         Assert.False(Directory.Exists(saveDirectory));
     }
 
+
+    [Fact]
+    public void JsonImportRefusesToReadASourceLockedByAnActiveCombatSession()
+    {
+        using var directory = new TemporaryDirectory();
+        var legacyPath = Path.Combine(directory.Path, "legacy.json");
+        var saveDirectory = Path.Combine(directory.Path, "modular");
+        File.WriteAllText(legacyPath, "{}");
+        using var activeCombatLease = new FileStream(
+            legacyPath + ".combat.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            LegacyPlayerSaveImporter.ImportJsonFile(
+                legacyPath, saveDirectory, "campaign", new AllowSaveAuthority()));
+
+        Assert.Contains("locked", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(saveDirectory) && Directory.GetFiles(saveDirectory, "*.sav").Length > 0);
+    }
+
+    [Fact]
+    public void SqliteImportRefusesToReadASourceLockedByAnActiveCombatSession()
+    {
+        using var directory = new TemporaryDirectory();
+        var databasePath = Path.Combine(directory.Path, "legacy.sqlite3");
+        var saveDirectory = Path.Combine(directory.Path, "modular");
+        File.WriteAllBytes(databasePath, []);
+        var slotHash = Convert.ToHexString(SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes("old-campaign")));
+        using var activeCombatLease = new FileStream(
+            databasePath + "." + slotHash + ".combat.lock",
+            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            LegacyPlayerSaveImporter.ImportSqliteSlot(
+                databasePath, "old-campaign", saveDirectory, "campaign", new AllowSaveAuthority()));
+
+        Assert.Contains("locked", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(saveDirectory) && Directory.GetFiles(saveDirectory, "*.sav").Length > 0);
+    }
+
     private static PlayerCharacter CreatePlayer() =>
         new(EntityId.New(), PlayerClass.Warrior,
             PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
