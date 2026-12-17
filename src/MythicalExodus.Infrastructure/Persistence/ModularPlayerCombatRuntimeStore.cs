@@ -89,23 +89,31 @@ public sealed class ModularPlayerCombatRuntimeStore :
         }
     }
 
-    public void Save(PlayerCharacter character) => _player.Save(character);
-    public PlayerCharacter? Load(EntityId id) => _player.Load(id);
-    public IReadOnlyList<PlayerCharacter> LoadAll() => _player.LoadAll();
-    public bool Delete(EntityId id) => _player.Delete(id);
-    public void SaveWallet(SoulWallet wallet) => _player.SaveWallet(wallet);
-    public SoulWallet? LoadWallet(EntityId id) => _player.LoadWallet(id);
-    public IReadOnlyList<SoulWallet> LoadAllWallets() => _player.LoadAllWallets();
-    public bool DeleteWallet(EntityId id) => _player.DeleteWallet(id);
-    public void SaveEnergyState(PlayerEnergyState state) => _player.SaveEnergyState(state);
-    public bool TryUpdateEnergyState(PlayerEnergyState expected, PlayerEnergyState updated) => _player.TryUpdateEnergyState(expected, updated);
-    public PlayerEnergyState? LoadEnergyState(EntityId id) => _player.LoadEnergyState(id);
-    public IReadOnlyList<PlayerEnergyState> LoadAllEnergyStates() => _player.LoadAllEnergyStates();
-    public bool DeleteEnergyState(EntityId id) => _player.DeleteEnergyState(id);
-    public void SaveCombatSurvivalState(PlayerCombatSurvivalState state) => _player.SaveCombatSurvivalState(state);
-    public PlayerCombatSurvivalState? LoadCombatSurvivalState(EntityId id) => _player.LoadCombatSurvivalState(id);
-    public IReadOnlyList<PlayerCombatSurvivalState> LoadAllCombatSurvivalStates() => _player.LoadAllCombatSurvivalStates();
-    public bool DeleteCombatSurvivalState(EntityId id) => _player.DeleteCombatSurvivalState(id);
+    // Player-domain operations share the runtime gate with lifecycle snapshots and
+    // progression commits. This prevents a repository write from interleaving between
+    // combat-survival capture and the durable rest/completion transaction.
+    public void Save(PlayerCharacter character) { lock (_gate) _player.Save(character); }
+    public PlayerCharacter? Load(EntityId id) { lock (_gate) return _player.Load(id); }
+    public IReadOnlyList<PlayerCharacter> LoadAll() { lock (_gate) return _player.LoadAll(); }
+    public bool Delete(EntityId id) { lock (_gate) return _player.Delete(id); }
+    public void SaveWallet(SoulWallet wallet) { lock (_gate) _player.SaveWallet(wallet); }
+    public SoulWallet? LoadWallet(EntityId id) { lock (_gate) return _player.LoadWallet(id); }
+    public IReadOnlyList<SoulWallet> LoadAllWallets() { lock (_gate) return _player.LoadAllWallets(); }
+    public bool DeleteWallet(EntityId id) { lock (_gate) return _player.DeleteWallet(id); }
+    public void SaveEnergyState(PlayerEnergyState state) { lock (_gate) _player.SaveEnergyState(state); }
+    public bool TryUpdateEnergyState(PlayerEnergyState expected, PlayerEnergyState updated)
+    { lock (_gate) return _player.TryUpdateEnergyState(expected, updated); }
+    public PlayerEnergyState? LoadEnergyState(EntityId id) { lock (_gate) return _player.LoadEnergyState(id); }
+    public IReadOnlyList<PlayerEnergyState> LoadAllEnergyStates() { lock (_gate) return _player.LoadAllEnergyStates(); }
+    public bool DeleteEnergyState(EntityId id) { lock (_gate) return _player.DeleteEnergyState(id); }
+    public void SaveCombatSurvivalState(PlayerCombatSurvivalState state)
+    { lock (_gate) _player.SaveCombatSurvivalState(state); }
+    public PlayerCombatSurvivalState? LoadCombatSurvivalState(EntityId id)
+    { lock (_gate) return _player.LoadCombatSurvivalState(id); }
+    public IReadOnlyList<PlayerCombatSurvivalState> LoadAllCombatSurvivalStates()
+    { lock (_gate) return _player.LoadAllCombatSurvivalStates(); }
+    public bool DeleteCombatSurvivalState(EntityId id)
+    { lock (_gate) return _player.DeleteCombatSurvivalState(id); }
 
     public bool TryCommitPlayerProgression(PlayerCharacter expectedCharacter, PlayerCharacter updatedCharacter,
         SoulWallet expectedWallet, SoulWallet updatedWallet, CombatTemporalState expectedCombatant,
