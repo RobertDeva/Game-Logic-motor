@@ -1,6 +1,6 @@
 # Estado runtime de energías del jugador — v1.0
 
-**Estado:** modelo de dominio inmutable, persistencia JSON v8, compare-and-swap de progresión (PR #30) y servicio de mutación runtime revisionado (PR #32) implementados.
+**Estado (17 de diciembre de 2026):** modelo de dominio inmutable y servicio runtime revisionado implementados. La persistencia JSON v8 y su CAS corresponden al esquema/agregado legacy; el runtime modular SAVE-01 persiste los seis pools en la sección `player.energies` schema v1 del snapshot `.sav`.
 
 ## 1. Energías representadas
 
@@ -35,7 +35,7 @@ Cada pool tiene un ResourceId determinista asociado al jugador y al tipo de ener
 
 ## 5. Límites pendientes
 
-Esta entrega integra persistencia JSON v8, migración de guardados, mutaciones revisionadas y compare-and-swap con la transacción de progresión cuando existe estado. Todavía no integra:
+La ruta legacy integra persistencia JSON v8, migración de guardados, mutaciones revisionadas y compare-and-swap con la transacción de progresión cuando existe estado. La ruta modular SAVE-01 exporta/restaura los seis pools mediante `player.energies` y los confirma con los demás dominios player-owned. Los límites funcionales de energía descritos a continuación siguen vigentes.
 - desbloqueo conectado al sistema de misiones de especialización;
 - reposición conectada al sistema de puntos de descanso;
 - acciones/Artes de Combate que consuman estos pools;
