@@ -49,12 +49,12 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
             new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
         Assert.Single(snapshot.CombatSurvivalStates);
         Assert.Equal(player.Id, snapshot.CombatSurvivalStates[0].PlayerId);
-        Assert.Equal(changed, snapshot.CombatSurvivalStates[0].Resources);
+        AssertResourcesEqual(changed, snapshot.CombatSurvivalStates[0].Resources);
 
         using var runtime = new HeadlessCombatRuntime(directory.Path, slot, 60m, authority);
         runtime.RegisterCombatant(definition);
         var restored = Assert.Single(runtime.ActiveCombatants);
-        Assert.Equal(changed, restored.Resources);
+        AssertResourcesEqual(changed, restored.Resources);
         Assert.DoesNotContain(enemyId, runtime.AllCombatants.Select(state => state.EntityId));
     }
 
@@ -95,8 +95,8 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         using var restarted = new HeadlessCombatRuntime(directory.Path, slot, 60m, authority);
         restarted.RegisterCombatant(definition);
         var restored = Assert.Single(restarted.ActiveCombatants);
-        Assert.Equal(safe, restored.Resources);
-        Assert.NotEqual(interrupted, restored.Resources);
+        AssertResourcesEqual(safe, restored.Resources);
+        Assert.NotEqual(interrupted.Posture.Current, restored.Resources.Posture.Current);
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
 
         var snapshot = (await new PlayerSaveSnapshotLoader(
             new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
-        Assert.Equal(finalResources, Assert.Single(snapshot.CombatSurvivalStates).Resources);
+        AssertResourcesEqual(finalResources, Assert.Single(snapshot.CombatSurvivalStates).Resources);
         Assert.Equal(2, snapshot.Revision);
     }
 
@@ -155,6 +155,16 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
             .LoadAsync(new SaveSlotId("modular-world-safety"));
         Assert.NotNull(snapshot);
         Assert.Equal(2, snapshot.Revision);
+    }
+
+    private static void AssertResourcesEqual(CombatantResourceState expected, CombatantResourceState actual)
+    {
+        Assert.Equal(
+            expected.Vitality.Bars.Select(bar => (bar.Id, bar.Current, bar.Maximum)),
+            actual.Vitality.Bars.Select(bar => (bar.Id, bar.Current, bar.Maximum)));
+        Assert.Equal(expected.Posture.Id, actual.Posture.Id);
+        Assert.Equal(expected.Posture.Current, actual.Posture.Current);
+        Assert.Equal(expected.Posture.Maximum, actual.Posture.Maximum);
     }
 
     private static PlayerCharacter CreatePlayer() =>
