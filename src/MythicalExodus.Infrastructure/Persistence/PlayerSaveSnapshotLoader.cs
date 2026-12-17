@@ -51,7 +51,7 @@ public sealed class PlayerSaveSnapshotLoader
             if (!sections.ContainsKey(sectionId))
                 throw new InvalidDataException($"The player save snapshot is missing required section '{sectionId}'.");
 
-        // Decode all three domains before returning. No repository is mutated here.
+        // Decode every player-owned domain before returning. No repository is mutated here.
         var characters = PlayerSaveSectionCodec.ReadCharacters(sections[PlayerSaveSectionCodec.CharacterSectionId]);
         var wallets = PlayerSaveSectionCodec.ReadSoulWallets(sections[PlayerSaveSectionCodec.SoulWalletSectionId]);
         var energies = PlayerSaveSectionCodec.ReadEnergyStates(sections[PlayerSaveSectionCodec.EnergySectionId]);
