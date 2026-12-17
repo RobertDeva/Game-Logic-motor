@@ -136,7 +136,7 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
     }
 
     [Fact]
-    public void ModularWorldSafetyFactoryBindsAuthorityToThePlayerSaveLifecycle()
+    public async Task ModularWorldSafetyFactoryBindsAuthorityToThePlayerSaveLifecycle()
     {
         using var directory = new TemporaryDirectory();
         var player = CreatePlayer();
@@ -149,9 +149,9 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         runtime.BeginCombat();
         runtime.CompleteCombat();
 
-        var snapshot = new PlayerSaveSnapshotLoader(
+        var snapshot = await new PlayerSaveSnapshotLoader(
             new JsonFileSaveTransactionStore(directory.Path))
-            .LoadAsync(new SaveSlotId("modular-world-safety")).AsTask().GetAwaiter().GetResult();
+            .LoadAsync(new SaveSlotId("modular-world-safety"));
         Assert.NotNull(snapshot);
         Assert.Equal(2, snapshot.Revision);
     }
