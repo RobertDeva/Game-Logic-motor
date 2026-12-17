@@ -12,8 +12,9 @@ namespace MythicalExodus.Application.Persistence;
 public interface IGameSaveTransactionStore
 {
     /// <summary>
-    /// Commits the character, Soul wallet and combatant snapshots together. Returns false
-    /// when any expected snapshot is stale; none of the three domains is changed on failure.
+    /// Commits character, Soul wallet, combatant survival and optional energy snapshots
+    /// together. Returns false when authorization or any expected snapshot fails; no
+    /// durable player domain is changed on failure.
     /// </summary>
     bool TryCommitPlayerProgression(
         PlayerCharacter expectedCharacter,
