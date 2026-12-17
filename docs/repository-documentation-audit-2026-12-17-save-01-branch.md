@@ -25,6 +25,7 @@ La documentación de esta rama se ha reconciliado con la implementación modular
 | `docs/sqlite-game-save-storage-v1.md` | Reetiquetado como ruta heredada de compatibilidad, no como backend modular SAVE-01. |
 | `docs/safe-combat-save-policy-v1.md` | Reescrito según la composición modular, las cuatro secciones, interrupción, autorización, progresión y límites. |
 | `docs/save-01-modular-runtime-migration-v1.md` | Fases A/B marcadas como implementadas en la rama; cutover separado de la integración técnica. |
+| `docs/phase-1-lifecycle-memory-campaign.md` | Estado histórico corregido: PR #81 está fusionada y su CI/benchmarks quedaron validados. |
 | `docs/player-combat-survival-save-contract-v1.md` | Estado de importación/cutover actualizado; eliminada la afirmación de que el runtime de esta rama sigue usando solo el agregado legacy. |
 | `src/MythicalExodus.Application/Persistence/IGameSaveTransactionStore.cs` | Comentario del contrato actualizado para reflejar supervivencia y energía como participantes de la transacción. |
 
