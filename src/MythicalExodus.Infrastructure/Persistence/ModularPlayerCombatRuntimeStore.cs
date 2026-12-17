@@ -1,0 +1,146 @@
+using MythicalExodus.Application.Combat;
+using MythicalExodus.Application.Characters;
+using MythicalExodus.Application.Economy;
+using MythicalExodus.Application.Persistence;
+using MythicalExodus.Application.Resources;
+using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Economy;
+using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Resources;
+
+namespace MythicalExodus.Infrastructure.Persistence;
+
+/// <summary>
+/// Runtime composition for the modular player save. Combat execution state and
+/// impact delivery live only in memory; player-owned repositories and lifecycle
+/// commits are backed by one atomic .sav snapshot.
+/// </summary>
+public sealed class ModularPlayerCombatRuntimeStore :
+    ICombatTemporalStateStore,
+    IPlayerCharacterRepository,
+    ISoulWalletRepository,
+    IPlayerEnergyStateRepository,
+    IPlayerCombatSurvivalStateRepository,
+    IGameSaveLifecycle,
+    IGameSaveTransactionStore,
+    ICombatRuntimeCheckpointStore,
+    IDisposable
+{
+    private readonly object _gate = new();
+    private readonly InMemoryCombatTemporalStateStore _combat = new();
+    private readonly JsonPlayerSaveStateStore _player;
+    private string? _runtimeCheckpoint;
+
+    public ModularPlayerCombatRuntimeStore(JsonPlayerSaveStateStore playerStore) =>
+        _player = playerStore ?? throw new ArgumentNullException(nameof(playerStore));
+
+    public SimulationInstant CurrentInstant => _combat.CurrentInstant;
+    public bool IsCombatInProgress => _player.IsCombatInProgress;
+
+    public void SetCurrentInstant(SimulationInstant instant) { lock (_gate) _combat.SetCurrentInstant(instant); }
+    public IReadOnlyList<CombatTemporalState> GetAllCombatants() { lock (_gate) return _combat.GetAllCombatants(); }
+    public IReadOnlyList<CombatTemporalState> GetActiveCombatants() { lock (_gate) return _combat.GetActiveCombatants(); }
+    public bool TryGet(EntityId id, out CombatTemporalState? state) { lock (_gate) return _combat.TryGet(id, out state); }
+    public void Register(CombatTemporalState state) { lock (_gate) _combat.Register(state); }
+    public void SetActive(EntityId id, bool active, SimulationInstant instant) { lock (_gate) _combat.SetActive(id, active, instant); }
+    public void Update(EntityId id, CombatantResourceState resources, decimal debt) { lock (_gate) _combat.Update(id, resources, debt); }
+    public void RecordImpact(EntityId id, CombatantResourceState resources, decimal debt, decimal pressure) { lock (_gate) _combat.RecordImpact(id, resources, debt, pressure); }
+    public bool CommitImpactBatch(Guid id, IReadOnlyList<CombatantImpactStateMutation> mutations, CombatImpactResolutionResult resolution) { lock (_gate) return _combat.CommitImpactBatch(id, mutations, resolution); }
+    public bool CommitImpactBatch(Guid id, IReadOnlyList<CombatantImpactStateMutation> mutations, CombatImpactResolutionResult resolution, string fingerprint) { lock (_gate) return _combat.CommitImpactBatch(id, mutations, resolution, fingerprint); }
+    public IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox() { lock (_gate) return _combat.GetPendingImpactOutbox(); }
+    public bool MarkImpactOutboxDelivered(Guid id) { lock (_gate) return _combat.MarkImpactOutboxDelivered(id); }
+    public bool TryCommit(CombatTemporalState expected, CombatTemporalState updated) { lock (_gate) return _combat.TryCommit(expected, updated); }
+
+    public void BeginCombat() { lock (_gate) _player.BeginCombat(); }
+
+    public void CompleteCombat()
+    {
+        lock (_gate)
+        {
+            CapturePlayerSurvival();
+            _player.CompleteCombat();
+            _runtimeCheckpoint = null;
+        }
+    }
+
+    public void SaveAtRest()
+    {
+        lock (_gate)
+        {
+            CapturePlayerSurvival();
+            _player.SaveAtRest();
+        }
+    }
+
+    private void CapturePlayerSurvival()
+    {
+        foreach (var state in _combat.GetAllCombatants())
+        {
+            if (_player.Load(state.EntityId) is null)
+                continue;
+
+            var previous = _player.LoadCombatSurvivalState(state.EntityId);
+            if (previous is not null && previous.Resources == state.Resources)
+                continue;
+
+            _player.SaveCombatSurvivalState(new PlayerCombatSurvivalState(
+                state.EntityId, state.Resources, previous is null ? 0 : checked(previous.Revision + 1)));
+        }
+    }
+
+    public void Save(PlayerCharacter character) => _player.Save(character);
+    public PlayerCharacter? Load(EntityId id) => _player.Load(id);
+    public IReadOnlyList<PlayerCharacter> LoadAll() => _player.LoadAll();
+    public bool Delete(EntityId id) => _player.Delete(id);
+    public void SaveWallet(SoulWallet wallet) => _player.SaveWallet(wallet);
+    public SoulWallet? LoadWallet(EntityId id) => _player.LoadWallet(id);
+    public IReadOnlyList<SoulWallet> LoadAllWallets() => _player.LoadAllWallets();
+    public bool DeleteWallet(EntityId id) => _player.DeleteWallet(id);
+    public void SaveEnergyState(PlayerEnergyState state) => _player.SaveEnergyState(state);
+    public bool TryUpdateEnergyState(PlayerEnergyState expected, PlayerEnergyState updated) => _player.TryUpdateEnergyState(expected, updated);
+    public PlayerEnergyState? LoadEnergyState(EntityId id) => _player.LoadEnergyState(id);
+    public IReadOnlyList<PlayerEnergyState> LoadAllEnergyStates() => _player.LoadAllEnergyStates();
+    public bool DeleteEnergyState(EntityId id) => _player.DeleteEnergyState(id);
+    public void SaveCombatSurvivalState(PlayerCombatSurvivalState state) => _player.SaveCombatSurvivalState(state);
+    public PlayerCombatSurvivalState? LoadCombatSurvivalState(EntityId id) => _player.LoadCombatSurvivalState(id);
+    public IReadOnlyList<PlayerCombatSurvivalState> LoadAllCombatSurvivalStates() => _player.LoadAllCombatSurvivalStates();
+    public bool DeleteCombatSurvivalState(EntityId id) => _player.DeleteCombatSurvivalState(id);
+
+    public bool TryCommitPlayerProgression(PlayerCharacter expectedCharacter, PlayerCharacter updatedCharacter,
+        SoulWallet expectedWallet, SoulWallet updatedWallet, CombatTemporalState expectedCombatant,
+        CombatTemporalState updatedCombatant) =>
+        TryCommitPlayerProgression(expectedCharacter, updatedCharacter, expectedWallet, updatedWallet,
+            expectedCombatant, updatedCombatant, null, null);
+
+    public bool TryCommitPlayerProgression(PlayerCharacter expectedCharacter, PlayerCharacter updatedCharacter,
+        SoulWallet expectedWallet, SoulWallet updatedWallet, CombatTemporalState expectedCombatant,
+        CombatTemporalState updatedCombatant, PlayerEnergyState? expectedEnergy, PlayerEnergyState? updatedEnergy)
+    {
+        lock (_gate)
+        {
+            if (!_combat.TryGet(expectedCombatant.EntityId, out var current) || current != expectedCombatant)
+                return false;
+            if (!_player.TryCommitPlayerProgression(expectedCharacter, updatedCharacter, expectedWallet,
+                    updatedWallet, expectedCombatant, updatedCombatant, expectedEnergy, updatedEnergy))
+                return false;
+            if (!_combat.TryCommit(expectedCombatant, updatedCombatant))
+                throw new InvalidOperationException("The in-memory combat state changed while the modular player snapshot was committing.");
+            return true;
+        }
+    }
+
+    public string? LoadRuntimeCheckpoint() { lock (_gate) return _runtimeCheckpoint; }
+    public void SaveRuntimeCheckpoint(string json) { ArgumentNullException.ThrowIfNull(json); lock (_gate) _runtimeCheckpoint = json; }
+    public void SaveRuntimeCheckpoint(string json, SimulationInstant completedInstant)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        lock (_gate)
+        {
+            _combat.SetCurrentInstant(completedInstant);
+            _runtimeCheckpoint = json;
+        }
+    }
+
+    public void Dispose() { }
+}
