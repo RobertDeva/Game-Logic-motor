@@ -78,7 +78,7 @@ dotnet test --no-build
 - [Arquitectura de datos autoritativos y dependencias derivadas v1.0](docs/authoritative-data-and-derived-dependencies-v1.md)
 - [Persistencia del personaje jugador v1.0](docs/player-character-persistence-v1.md)
 - [Almacén compartido de guardado v1.0](docs/shared-game-save-store-v1.md)
-- [Persistencia SQLite con slots v1.0](docs/sqlite-game-save-storage-v1.md)
+- [Persistencia SQLite legacy con slots v1.0](docs/sqlite-game-save-storage-v1.md)
 - [Sistema de guardado independiente y contrato transaccional v1](docs/independent-save-system-contract-v1.md)
 - [Política SAVE-01 de guardado seguro y combate no recuperable](docs/safe-combat-save-policy-v1.md)
 - [Bloqueos del ciclo de vida SAVE-01](docs/save-01-host-lifecycle-contract-v1.md)
