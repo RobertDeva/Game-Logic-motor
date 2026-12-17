@@ -54,6 +54,58 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
+    public void Player_runtime_discards_legacy_enemy_temporal_records_when_opening_a_slot()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var playerId = EntityId.New();
+            var player = new PlayerCharacter(
+                playerId,
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            var generatedPlayerState = CreateState(SimulationInstant.Zero, postureCurrent: 100m, impactDebt: 0m);
+            var playerState = new CombatTemporalState(
+                playerId,
+                generatedPlayerState.Resources,
+                generatedPlayerState.ResourceStatistics,
+                generatedPlayerState.ImpactDebt,
+                generatedPlayerState.DebtCapacity,
+                generatedPlayerState.DebtDecayTimeSeconds,
+                generatedPlayerState.LastProcessedAt,
+                generatedPlayerState.PressureReceivedSinceLastUpdate,
+                generatedPlayerState.Revision);
+            var enemyState = CreateState(SimulationInstant.Zero, postureCurrent: 100m, impactDebt: 0m);
+
+            // Simulate a legacy document containing both player and enemy temporal records.
+            using (var legacyStore = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path))
+            {
+                legacyStore.Save(player);
+                legacyStore.Register(playerState);
+                legacyStore.Register(enemyState);
+            }
+
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var restored = Assert.Single(runtime.AllCombatants);
+
+            Assert.Equal(playerId, restored.EntityId);
+            Assert.Equal(100m, restored.Resources.Posture.Current);
+            Assert.Equal(0L, runtime.Now.Tick);
+            Assert.DoesNotContain(enemyState.EntityId, runtime.AllCombatants.Select(state => state.EntityId));
+
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            Assert.Equal(1, document.RootElement.GetProperty("Combatants").GetArrayLength());
+            Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("RuntimeCheckpointJson").ValueKind);
+            Assert.Empty(document.RootElement.GetProperty("CommittedImpactIds").EnumerateArray());
+            Assert.Empty(document.RootElement.GetProperty("PendingImpactOutbox").EnumerateArray());
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Completed_combat_commits_the_final_snapshot_after_all_actions_resolve()
     {
         var path = CreateTemporaryPath();
