@@ -1,103 +1,134 @@
-# SAVE-01 — Modular runtime migration design v1
+# SAVE-01 — Modular player-save migration design v2
 
-Status: implementation design for PR #96. This document does not declare the migration complete.
+**Status:** corrected target architecture for PR #96. This document supersedes the six-section target proposed in v1. It does not declare SAVE-01 complete.
 
-## 1. Current source of truth
+## 1. Governing rule
 
-The headless runtime currently constructs `JsonCombatTemporalStateStore` and passes the same instance to:
+The recoverable player save protects confirmed player progression. It does not preserve the execution of a combat encounter and must not become a vehicle for restoring an interrupted battle.
 
-- `ICombatTemporalStateStore`
-- `IPlayerCharacterRepository`
-- `ISoulWalletRepository`
-- `IPlayerEnergyStateRepository`
-- `IGameSaveTransactionStore`
-- `ICombatRuntimeCheckpointStore`
-- `IGameSaveLifecycle`
+The persistent world is a separate domain. Its model has not yet been developed for Mythical Exodus, so this migration must not invent world snapshots, enemy spawn records, spatial persistence, a world clock, or world-event journals.
 
-This is an important property: character progression, Soul wallets, energy pools, combatant temporal state, impact idempotency receipts/fingerprints, and pending impact outbox entries are currently committed through one atomic legacy document. Do not split these writes across independent stores.
+## 2. Current implementation — legacy transitional store
 
-During an active encounter, `Persist` intentionally returns without writing. Runtime mutations remain in memory. A successful, host-authorized safe boundary writes one complete document. Process interruption therefore leaves the last safe durable state intact.
+The headless runtime currently constructs JsonCombatTemporalStateStore and shares it across player repositories, combat temporal state, the save transaction port, the operational checkpoint port, and the save lifecycle.
 
-## 2. Target player snapshot
+Its legacy document currently contains:
+- player characters;
+- Soul wallets;
+- player energy pools;
+- combatant temporal resources and statistics;
+- impact idempotency receipts and pending impact outbox entries;
+- simulation time metadata and runtime checkpoint JSON.
 
-The modular `.sav` slot must become the only player-recoverable durable snapshot. It is a complete replacement snapshot committed once through `ISaveTransactionStore.CommitAsync` and the retained revision token (CAS).
+Writes are held in memory during an active combat boundary, and the last durable document remains unchanged until an authorized safe boundary. A new runtime session does not rehydrate the operational checkpoint as executable encounter state.
 
-Required domain sections:
+**Important limitation:** the constructor still loads legacy combatant temporal records and impact-ledger metadata from that shared document. The current runtime has therefore not yet achieved the target separation described below. The old document is a transitional implementation detail, not the definition of the future player save. Do not claim that all enemy combatant state is already discarded on restart.
+
+Do not split the existing legacy atomic write path or introduce dual-write while the replacement aggregate is incomplete.
+
+## 3. Target recoverable player snapshot
+
+The modular .sav player slot is a complete, versioned snapshot committed atomically through ISaveTransactionStore with the retained revision token (CAS).
+
+The player-owned sections currently defined and supported by codecs are:
 
 | Section | Owner | Contents |
 |---|---|---|
-| `player.characters` | Character subsystem | Character identity, class, initial attribute baseline, current attributes, lifecycle state |
-| `player.souls` | Economy subsystem | Soul balance and wallet revision |
-| `player.energies` | Resource subsystem | All six energy pools, unlock flags and revision |
-| `combatant.temporal` | Combat subsystem | Vitality bars, posture, resource maxima/statistics, impact debt, debt capacity/decay, last processed tick, pressure marker, combatant revision and participation state |
-| `combat.impact-ledger` | Combat subsystem | Committed impact IDs and request fingerprints, plus pending outbox envelopes required for idempotent event delivery |
-| `world.clock` | Simulation/host subsystem | Last committed simulation instant and tick-rate contract needed to interpret combatant temporal timestamps |
+| player.characters | Character subsystem | Character identity, class, initial attribute baseline, current attributes and lifecycle state |
+| player.souls | Economy subsystem | Soul balance and wallet revision |
+| player.energies | Resource subsystem | Aura, Mana, Prana and unlocked higher-energy pools, with revisions |
 
-The exact section schemas must be versioned and owned by the subsystem that defines their meaning. The save system stores them as opaque JSON.
+These three sections are the present migration scope, not a claim that every player-owned progression domain is already represented.
 
-The player snapshot must not contain scheduler queues, action execution instances, spatial simulation caches, collision/contact trackers, pending tick journals, pending retry delegates, or other in-flight encounter execution state.
+### Player combat-survival state remains an explicit design gap
 
-## 3. Impact ledger semantics
+The current combatant temporal model includes vitality and posture, but it does not distinguish player-owned survival state from enemy encounter state at the persistence boundary. Before SAVE-01 cutover, the project must define which player survival values must persist between sessions and give them a player-owned contract/section. Do not solve this by copying every combatant into the player save.
 
-The impact ledger is consistency metadata, not a resumable combat encounter.
+No player-vitality section is approved or implemented by this document. Its domain semantics and relationship to rest points, death, and encounter completion must be defined before adding it.
 
-- The impact state mutations, committed impact ID, fingerprint and outbox envelope are created by one impact transaction in memory.
-- They become durable together only when the complete safe player snapshot is committed.
-- A pending outbox entry must survive a restart after that safe snapshot so delivery can be retried without applying damage again.
-- A committed impact ID must remain associated with its fingerprint. Reuse with different content is an integrity error; reuse with identical content is a successful no-op.
-- Acknowledging delivery removes the pending outbox entry in a subsequent complete safe snapshot; it must not erase the committed receipt/fingerprint.
-- If the process stops during an active encounter, both the encounter's uncommitted combatant mutations and its uncommitted impact ledger mutations are discarded together. No partial impact receipt or outbox item may leak into the last safe snapshot.
+## 4. Data that must not be part of the recoverable player save
 
-Do not persist operational delivery attempts as a player save unless they are required to guarantee exactly-once state application. Delivery remains at-least-once with stable IDs and consumer idempotency; the outbox is acknowledged only after all required consumers accept the event.
+The following are not player progression sections and must not be exported into the player .sav:
 
-## 4. Operational diagnostics
+- enemy combatant vitality/posture and other encounter-temporal state;
+- enemy participation/active markers;
+- impact receipts and request fingerprints belonging to an encounter;
+- pending combat-impact outbox envelopes;
+- encounter simulation clock/tick metadata;
+- scheduler queues, action instances, phases, intentions and targets;
+- spatial/contact/collision state and pending tick journals;
+- runtime checkpoints or any state from which an interrupted encounter could be reconstructed.
 
-Operational logs and diagnostic checkpoints belong to a separate operational store or append-only log stream. They may help diagnose a crash but must never be used to resume an interrupted encounter.
+The exploratory codecs CombatantSaveSectionCodec and CombatImpactLedgerSaveSectionCodec are not part of the target player-save contract. They must not be registered in the player .sav exporter registry or used by the production player-save loader. Their existence is not approval to persist these sections. Revisit or remove them when the runtime migration reaches that work item.
 
-A new runtime session must continue to initialize scheduler, action, spatial, contact and pending-tick state from an empty session baseline. The previous runtime checkpoint must not be loaded as executable state.
+## 5. Interrupted encounters and future world persistence
 
-## 5. Migration sequence
+When a session is interrupted during combat, the next session loads the last safe player snapshot. The interrupted encounter is discarded and never resumed.
 
-### Phase A — complete the codecs and restoration contracts
+The approved future-world rule is:
+- enemies that participated in the interrupted encounter return to the positions they occupied immediately before that encounter began;
+- this is a rollback of that encounter's unconfirmed world mutations, not a global reset of every enemy;
+- previously confirmed world changes and consequences of completed encounters remain intact.
 
-1. Add the combat impact-ledger section codec, including strict validation for duplicate/empty IDs, missing fingerprints, duplicate outbox IDs, and malformed envelopes.
-2. Add a world-clock section codec with monotonic tick validation and a validated tick-rate value.
-3. Add explicit import/restore ports owned by the combat and simulation subsystems. A codec alone is not a restoration implementation.
-4. Validate all required sections and cross-section identity relationships before mutating any live repository.
+The persistent world system has not yet been developed. Consequently, this document does not prescribe a world schema or claim that enemy positions can already be restored. When world persistence is designed, it must own the pre-encounter reference state or provide an equivalent transactional rollback boundary. The player .sav must not be expanded with ad hoc enemy-position records to compensate for the absence of a world model.
 
-### Phase B — compose one aggregate runtime store
+## 6. Impact idempotency and event delivery
 
-1. Implement one runtime aggregate that exposes the existing repository and combat ports while holding the domain sections in one in-memory session.
-2. Register all required exporters in one `SaveSectionExportRegistry`.
-3. Route every durable boundary through one `SaveSlotCommitCoordinator.CommitAtRevisionAsync` call.
-4. Retain the revision loaded at session start; never reload a fresh revision immediately before commit to conceal stale state.
-5. On a CAS conflict, preserve the in-memory session as uncommitted and report the conflict. Do not silently retry against the new revision.
-6. Keep combat mutation writes volatile while combat is active. A completed encounter or safe rest must export every required section and atomically commit one snapshot.
-7. Ensure impact state, idempotency receipt, fingerprint and outbox are exported from the same aggregate state observed by the other sections. No dual-write to the legacy document and `.sav`.
+Impact idempotency is needed while processing a combat session, but it does not make the interrupted encounter recoverable.
 
-### Phase C — legacy migration and cutover
+- During an encounter, impact receipts, fingerprints and pending delivery data are transient to that encounter/runtime session.
+- On interruption, unconfirmed impact mutations and their encounter-local idempotency metadata are discarded together.
+- On normal resolution, required consumers must finish applying the encounter's definitive consequences before the host authorizes the safe player-save boundary.
+- If the future world/event architecture requires durable retry after encounter resolution, that mechanism must be owned by the world/event subsystem and must not be represented as a resumable combat ledger inside the player save.
 
-1. Read and validate the legacy document without modifying or deleting it.
-2. Convert every authoritative player/combat domain into the corresponding versioned sections.
-3. Preserve impact IDs, fingerprints and pending outbox entries exactly; preserve revisions and the simulation clock.
-4. Commit the complete converted snapshot to a new `.sav` slot using an absent-slot CAS expectation.
-5. Re-open the new slot through the production loader and compare the restored domain state with the validated legacy source.
-6. Only after parity tests pass, switch the runtime factory to the aggregate `.sav` implementation.
-7. Keep legacy read/import support for a compatibility window. Do not delete or rewrite the source legacy file as part of import.
+The world event journal and its delivery guarantees are not designed by this document. Do not create a speculative durable outbox section in the player .sav.
 
-## 6. Required acceptance tests
+## 7. Operational diagnostics
 
-- A safe-rest snapshot contains all six required sections and is committed in one transaction.
-- A combat interruption discards character, wallet, energy, combatant, clock and impact-ledger mutations made after the last safe snapshot.
-- A completed encounter commits all required sections exactly once.
-- A world-safety denial leaves the previous durable snapshot and retained revision unchanged.
-- A CAS conflict cannot overwrite another session's newer snapshot.
-- A pending outbox entry survives restart and is redelivered without applying its impact a second time.
-- An acknowledged outbox entry remains represented by its committed ID/fingerprint receipt.
-- A legacy import preserves all player/combatant state and impact ledger metadata, and does not resume runtime checkpoints.
-- Invalid or missing required sections fail before any live state is replaced.
-- No production path dual-writes the legacy document and the `.sav` slot.
+Operational logs may record that an encounter was interrupted and may help diagnose faults. They must be physically or logically separate from the recoverable player snapshot and must never be used to resume an encounter.
 
-## 7. Cutover rule
+A new runtime session starts with empty scheduler, action, spatial, contact and pending-tick execution state. Diagnostic data is observational only.
 
-The legacy runtime store may be removed from production construction only when Phases A–C and every acceptance test above are complete. Until then it remains the runtime's authoritative atomic store. The current isolated combatant codec is progress toward this design, not evidence that the runtime has migrated.
+## 8. Migration sequence
+
+### Phase A — establish player-owned contracts
+1. Keep the three existing player codecs as the current .sav section set.
+2. Define the player combat-survival persistence contract separately from enemy combatant temporal state.
+3. Identify and route every player progression mutation through one authorized safe-save boundary.
+4. Keep enemy/world persistence outside the player-save migration until the world model exists.
+
+### Phase B — compose one atomic player snapshot
+1. Implement one aggregate player-save runtime store for the player-owned sections.
+2. Register only approved player-owned exporters.
+3. Commit the complete snapshot once through SaveSlotCommitCoordinator.CommitAtRevisionAsync.
+4. Retain the revision loaded at session start; reject stale sessions through CAS.
+5. Validate all required player sections and cross-section ownership before replacing live player state.
+6. Do not dual-write to the legacy document and .sav.
+
+### Phase C — remove legacy coupling safely
+1. Inventory every consumer of JsonCombatTemporalStateStore, including player combat-survival state and enemy combatant temporal state.
+2. Split player-owned persistent values from encounter/world-owned transient values without losing required player progression.
+3. Ensure enemy encounter-temporal state is not restored as a continuation of an interrupted encounter.
+4. Keep any required diagnostics in a separate non-restorable channel.
+5. Import only validated player-owned domains into .sav; do not import enemy combatant state, encounter ledgers, pending outbox envelopes or runtime checkpoints.
+6. Verify parity for all player-owned data before switching the runtime factory.
+7. Remove the legacy production path only after integration and interruption tests pass.
+
+## 9. Required acceptance tests
+
+- The player .sav contains only approved player-owned sections; the current baseline is characters, Souls and energies.
+- Any future player combat-survival section has explicit player ownership and does not include enemy combatant records.
+- An interruption leaves the last safe player snapshot unchanged.
+- No encounter execution state, enemy temporal state, impact ledger or runtime checkpoint is loaded from the player .sav.
+- An interrupted encounter is never resumed.
+- Once the world model exists, an interrupted encounter restores participating enemies to their pre-encounter positions without resetting unrelated enemies or undoing previously confirmed world changes.
+- A normally resolved encounter commits definitive world consequences through the future world owner before the player save is authorized.
+- Safe-save denial and CAS conflicts cannot replace the last confirmed player snapshot.
+- Invalid player sections fail before any live player state is replaced.
+- No production path dual-writes the legacy store and .sav.
+
+## 10. Cutover rule
+
+SAVE-01 is not complete until the player-owned persistence contracts are complete, the player combat-survival gap is resolved, all writes pass through one authorized atomic player-save boundary, and the runtime no longer restores enemy/encounter-temporal data as player progress.
+
+The current isolated combatant and impact-ledger codecs do not satisfy this rule and are not part of the player-save target. The persistent world and enemy-position rollback remain future work for the world-system phase.
