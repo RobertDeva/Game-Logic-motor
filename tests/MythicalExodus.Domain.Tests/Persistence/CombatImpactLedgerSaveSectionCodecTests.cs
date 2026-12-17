@@ -43,7 +43,7 @@ public sealed class CombatImpactLedgerSaveSectionCodecTests
           "PendingOutbox": [
             {
               "ImpactId": "11111111-1111-1111-1111-111111111111",
-              "Resolution": {},
+              "Resolution": null,
               "EligibilityUpdates": []
             }
           ]

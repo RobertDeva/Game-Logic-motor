@@ -61,11 +61,12 @@ public static class CombatImpactLedgerSaveSectionCodec
         var pendingIds = new HashSet<Guid>();
         foreach (var entry in record.PendingOutbox)
         {
-            if (entry is null || entry.ImpactId == Guid.Empty || entry.Resolution is null ||
-                entry.EligibilityUpdates is null)
-                throw new InvalidDataException("The impact ledger contains an incomplete outbox entry.");
+            if (entry is null || entry.ImpactId == Guid.Empty)
+                throw new InvalidDataException("The impact ledger contains an invalid outbox identity.");
             if (!receipts.ContainsKey(entry.ImpactId))
                 throw new InvalidDataException($"Outbox impact '{entry.ImpactId}' has no committed receipt.");
+            if (entry.Resolution is null || entry.EligibilityUpdates is null)
+                throw new InvalidDataException("The impact ledger contains an incomplete outbox entry.");
             if (!pendingIds.Add(entry.ImpactId))
                 throw new InvalidDataException($"Duplicate pending outbox impact '{entry.ImpactId}'.");
             if (entry.EligibilityUpdates.Any(update => update is null || update.EntityId.IsEmpty) ||
