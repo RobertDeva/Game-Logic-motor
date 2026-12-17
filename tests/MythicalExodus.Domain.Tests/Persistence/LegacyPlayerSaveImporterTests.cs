@@ -154,6 +154,20 @@ public sealed class LegacyPlayerSaveImporterTests
     }
 
     [Fact]
+    public void ImportRejectsOlderLegacySchemaWithoutPlayerCharactersInsteadOfCreatingAnEmptySlot()
+    {
+        using var directory = new TemporaryDirectory();
+        var legacyPath = Path.Combine(directory.Path, "legacy-v5.json");
+        var saveDirectory = Path.Combine(directory.Path, "modular");
+        File.WriteAllText(legacyPath,
+            """{"SchemaVersion":5,"CurrentTick":12,"TicksPerSecond":60,"Combatants":[],"CommittedImpactIds":[],"PendingImpactOutbox":[]}""");
+
+        Assert.Throws<InvalidDataException>(() => LegacyPlayerSaveImporter.ImportJsonFile(
+            legacyPath, saveDirectory, "campaign", new AllowSaveAuthority()));
+        Assert.False(Directory.Exists(saveDirectory) && Directory.GetFiles(saveDirectory, "*.sav").Length > 0);
+    }
+
+    [Fact]
     public void ImportRejectsLegacySnapshotsWithUndeliveredImpactEventsBeforeCreatingTarget()
     {
         using var directory = new TemporaryDirectory();
