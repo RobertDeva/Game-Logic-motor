@@ -51,6 +51,8 @@ Las pruebas actuales usan proveedores controlados de estado seguro/no seguro. Ve
 - Las mutaciones realizadas durante el encuentro permanecen en memoria; no sustituyen el snapshot durable hasta un límite autorizado.
 - Al interrumpirse el proceso, el siguiente runtime carga el último snapshot confirmado. No restaura el combate interrumpido.
 - El checkpoint operativo de la composición modular es volátil y no se convierte en una fuente de reanudación.
+- Todas las operaciones de repositorio player-owned expuestas por `ModularPlayerCombatRuntimeStore` comparten un único gate con los límites de lifecycle y la transacción de progresión. Esto serializa lecturas/escrituras/actualizaciones/borrados de personajes, wallets, energías y supervivencia respecto a `SaveAtRest`, `CompleteCombat` y `TryCommitPlayerProgression`.
+- La transacción de subida de atributo preserva clase, baseline y ciclo de vida; aumenta exactamente un atributo; exige un débito de Almas con revisión incrementada; y valida los snapshots esperados antes de publicar el `.sav`.
 
 La persistencia espacial de enemigos y la reversión de sus posiciones a la entrada del encuentro pertenecen al futuro sistema de mundo. Esa regla está especificada en `world-enemy-reset-after-interrupted-session-v1.md`, pero no está implementada porque todavía no existe el repositorio persistente de posiciones/estados del mundo.
 
@@ -66,6 +68,8 @@ La suite cubre, entre otros:
 6. Rechazo de estados huérfanos que no pertenecen a un personaje.
 7. Rechazo de escrituras durante combate y conservación de la revisión durable anterior.
 8. Protección CAS contra sesiones obsoletas.
+11. Serialización de mutaciones de repositorio frente a snapshots de descanso mediante gate compartido.
+12. Rechazo de transiciones de progresión que cambien clase/baseline o no representen un único punto de atributo y un débito de Almas.
 9. Validación de autorización del host para combate resuelto, descanso seguro y mutaciones pendientes.
 10. Importación legacy con bloqueo de fuente, validación de esquemas y preservación del origen.
 
