@@ -8,21 +8,11 @@ The recoverable player save protects confirmed player progression. It does not p
 
 The persistent world is a separate domain. Its model has not yet been developed for Mythical Exodus, so this migration must not invent world snapshots, enemy spawn records, spatial persistence, a world clock, or world-event journals.
 
-## 2. Current implementation — legacy transitional store
+## 2. Legacy compatibility implementation
 
-The headless runtime currently constructs JsonCombatTemporalStateStore and shares it across player repositories, combat temporal state, the save transaction port, the operational checkpoint port, and the save lifecycle.
+The legacy JSON/SQLite constructors continue to use `JsonCombatTemporalStateStore` / `SqliteCombatTemporalStateStore` as a transitional aggregate for installations that have not yet imported a modular `.sav` slot. That legacy document may contain player characters, Soul wallets, player energy pools, combatant temporal records, impact idempotency metadata, simulation time and runtime checkpoint JSON.
 
-Its legacy document currently contains:
-- player characters;
-- Soul wallets;
-- player energy pools;
-- combatant temporal resources and statistics;
-- impact idempotency receipts and pending impact outbox entries;
-- simulation time metadata and runtime checkpoint JSON.
-
-Writes are held in memory during an active combat boundary, and the last durable document remains unchanged until an authorized safe boundary. A new runtime session does not rehydrate the operational checkpoint as executable encounter state.
-
-**Important limitation:** the constructor still loads legacy combatant temporal records and impact-ledger metadata from that shared document. The current runtime has therefore not yet achieved the target separation described below. The old document is a transitional implementation detail, not the definition of the future player save. Do not claim that all enemy combatant state is already discarded on restart.
+The legacy compatibility path uses its own player-only persistence policy and safe-boundary write lifecycle. It is intentionally distinct from the modular runtime composition described in the implementation updates below. Do not interpret legacy document contents as the contract for a new player `.sav`, and do not remove this compatibility path before an installation has completed a verified cutover.
 
 Do not split the existing legacy atomic write path or introduce dual-write while the replacement aggregate is incomplete.
 
@@ -41,11 +31,11 @@ The player-owned sections currently defined and supported by codecs are:
 
 The modular JsonPlayerSaveStateStore now exports and restores these four player-owned sections through one SaveSlotCommitCoordinator transaction and one CAS revision. The loader validates all four sections and verifies that survival records belong to saved PlayerCharacters.
 
-### Production runtime integration remains a cutover gap
+### Production modular runtime integration
 
-The player combat-survival domain contract, section codec, modular repository, atomic restorer and loader integration are implemented. The production HeadlessCombatRuntime still uses the legacy temporal store as its source of truth, however; the modular repository is not yet wired to the runtime's player combat resource mutations or runtime factory.
+The modular `HeadlessCombatRuntime` constructor and `CreateModularWithWorldSafety` factory are wired to `ModularPlayerCombatRuntimeStore`. In this composition, the `.sav` is the source of truth for the four player-owned domains, while encounter execution uses an in-memory temporal store. At safe rest and resolved-combat boundaries, only combatants whose IDs belong to persisted `PlayerCharacter` records are projected into player combat-survival and committed with characters, Souls and energies through one transaction/CAS revision.
 
-Do not switch production persistence or dual-write the legacy aggregate and .sav. The legacy store remains the only production source of truth until the runtime can restore and capture all four player-owned domains through this single modular transaction. Do not solve this by copying every combatant into the player save.
+The legacy JSON/SQLite constructors remain compatibility paths for existing installations. They are not dual-written with `.sav`, and migration remains an explicit operator action through `LegacyPlayerSaveImporter`. Keep the legacy path available for rollback until each installation completes its own backup, import verification and runtime acceptance. Do not copy enemy combatants into the player save.
 
 ## 4. Data that must not be part of the recoverable player save
 
