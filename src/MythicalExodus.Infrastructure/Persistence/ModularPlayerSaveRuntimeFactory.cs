@@ -8,13 +8,15 @@ public static class ModularPlayerSaveRuntimeFactory
 {
     public static ModularPlayerCombatRuntimeStore Open(
         string saveDirectory,
-        SaveSlotId slotId,
+        string slotId,
         IPlayerSaveSafetyAuthority safetyAuthority)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
         ArgumentNullException.ThrowIfNull(safetyAuthority);
         var transactions = new JsonFileSaveTransactionStore(saveDirectory);
-        var playerStore = new JsonPlayerSaveStateStore(transactions, slotId, safetyAuthority);
+        if (string.IsNullOrWhiteSpace(slotId))
+            throw new ArgumentException("A valid save slot identifier is required.", nameof(slotId));
+        var playerStore = new JsonPlayerSaveStateStore(transactions, new SaveSlotId(slotId), safetyAuthority);
         return new ModularPlayerCombatRuntimeStore(playerStore);
     }
 }
