@@ -16,10 +16,12 @@ using MythicalExodus.Domain.Statistics;
 namespace MythicalExodus.Infrastructure.Persistence;
 
 /// <summary>
-/// Shared file-backed game-save store for player-character records and authoritative combat
-/// temporal state. Every mutation writes the complete versioned document through a same-directory
-/// atomic replacement. An OS-exclusive slot lease prevents concurrent writes during combat, and
-/// persisted revisions reject stale JSON writers after the lease is released.
+/// Transitional legacy file-backed store shared by player progression, combatant temporal
+/// state, impact metadata and operational checkpoints. It preserves their historical atomic
+/// document boundary; it is not the target player-save aggregate. Every mutation writes the
+/// complete versioned document through a same-directory atomic replacement. An OS-exclusive
+/// slot lease prevents concurrent writes during combat, and persisted revisions reject stale
+/// JSON writers after the lease is released. Do not add new player-save section exporters here.
 /// </summary>
 public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore, ICombatRuntimeCheckpointStore, IGameSaveLifecycle, ICombatImpactLedgerSnapshotSource, IDisposable
 {
