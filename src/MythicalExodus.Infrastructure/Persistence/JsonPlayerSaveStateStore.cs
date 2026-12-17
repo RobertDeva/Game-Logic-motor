@@ -240,7 +240,7 @@ public sealed class JsonPlayerSaveStateStore :
         if (newWallets.Keys.Any(id => !newCharacters.ContainsKey(id)) ||
             newEnergies.Keys.Any(id => !newCharacters.ContainsKey(id)) ||
             newCombatSurvival.Keys.Any(id => !newCharacters.ContainsKey(id)))
-            throw new InvalidDataException("Every wallet and energy state must belong to a restored player character.");
+            throw new InvalidDataException("Every wallet, energy state and combat-survival state must belong to a restored player character.");
 
         lock (_gate)
         {
