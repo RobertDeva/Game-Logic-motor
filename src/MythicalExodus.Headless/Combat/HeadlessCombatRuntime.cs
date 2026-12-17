@@ -99,7 +99,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
         decimal ticksPerSecond,
         IPlayerSaveSafetyAuthority? saveSafetyAuthority)
         : this(durableStore, durableStore, durableStore, durableStore, durableStore, durableStore,
-            durableStore, durableStore, ticksPerSecond, saveSafetyAuthority)
+            durableStore, null, ticksPerSecond, saveSafetyAuthority)
     {
     }
 
