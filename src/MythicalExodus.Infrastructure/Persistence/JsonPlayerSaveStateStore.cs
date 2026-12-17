@@ -301,7 +301,7 @@ public sealed class JsonPlayerSaveStateStore :
         {
             if (_combatInProgress ||
                 !_safetyAuthority.EvaluateRestSave().IsAuthorized ||
-                !_characters.TryGetValue(expectedCharacter.Id, out var character) || character != expectedCharacter ||
+                !_characters.TryGetValue(expectedCharacter.Id, out var character) || !HasSameCharacterState(character, expectedCharacter) ||
                 !_wallets.TryGetValue(expectedWallet.PlayerId, out var wallet) || wallet != expectedWallet ||
                 (expectedEnergyState is not null &&
                  (!_energies.TryGetValue(expectedEnergyState.PlayerId, out var energy) || energy != expectedEnergyState)))
