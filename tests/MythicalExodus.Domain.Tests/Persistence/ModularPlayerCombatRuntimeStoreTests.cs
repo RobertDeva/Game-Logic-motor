@@ -14,7 +14,7 @@ namespace MythicalExodus.Domain.Tests.Persistence;
 public sealed class ModularPlayerCombatRuntimeStoreTests
 {
     [Fact]
-    public void SafeSaveCapturesPlayerSurvivalButNeverEnemyTemporalState_AndRuntimeReattachesIt()
+    public async Task SafeSaveCapturesPlayerSurvivalButNeverEnemyTemporalState_AndRuntimeReattachesIt()
     {
         using var directory = new TemporaryDirectory();
         const string slot = "modular-combat";
@@ -44,8 +44,8 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
             store.SaveAtRest();
         }
 
-        var snapshot = new PlayerSaveSnapshotLoader(
-            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)).AsTask().GetAwaiter().GetResult()!;
+        var snapshot = (await new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
         Assert.Single(snapshot.CombatSurvivalStates);
         Assert.Equal(player.Id, snapshot.CombatSurvivalStates[0].PlayerId);
         Assert.Equal(changed, snapshot.CombatSurvivalStates[0].Resources);
@@ -99,7 +99,7 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
     }
 
     [Fact]
-    public void ResolvedCombatCommitsFinalPlayerSurvivalInTheSamePlayerSnapshot()
+    public async Task ResolvedCombatCommitsFinalPlayerSurvivalInTheSamePlayerSnapshot()
     {
         using var directory = new TemporaryDirectory();
         const string slot = "modular-complete";
