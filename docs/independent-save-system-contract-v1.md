@@ -91,7 +91,7 @@ The Infrastructure layer defines stable schema-v1 sections for `player.character
 
 ## 11. Host-owned save safety
 
-`HeadlessPlayerSaveSafetyAuthority` evaluates two separate facts: encounter resolution and world-mutation stability for combat completion; and absence of combat, a safe rest point, resolved encounter state and world-mutation stability for rest saves. The runtime factory `HeadlessCombatRuntime.CreateWithWorldSafety` binds this authority to the headless runtime's own combat lifecycle. If the world provider denies completion, the combat boundary remains active.
+`HeadlessPlayerSaveSafetyAuthority` evaluates two separate facts: encounter resolution and world-mutation stability for combat completion; and absence of combat, a safe rest point, resolved encounter state and world-mutation stability for rest saves. The modular factory `HeadlessCombatRuntime.CreateModularWithWorldSafety` binds this authority to the modular runtime's own combat lifecycle. The legacy `CreateWithWorldSafety` factory remains associated with the legacy JSON path. If the world provider denies completion, the combat boundary remains active.
 
 The world adapter remains responsible for implementing `IHeadlessPlayerSaveSafetyState` from authoritative simulation state. A UI rest-menu flag or scheduler emptiness is not an acceptable substitute.
 
