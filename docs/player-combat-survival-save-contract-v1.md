@@ -77,3 +77,8 @@ The runtime cutover must not dual-write the legacy aggregate and modular .sav. U
 ## 7. Scope boundary
 
 This contract does not implement world persistence or enemy-position rollback. The future world system remains responsible for restoring only enemies that participated in an interrupted encounter to their pre-encounter positions. It also does not define healing, resurrection, death, or rest-point gameplay rules.
+
+
+## 8. Compatibility boundary
+
+The modular player-save loader now requires the player.combat-survival section. A prior three-section modular snapshot without this section is rejected rather than silently assigned fabricated Vitality/Posture values. No automatic import from enemy combatant records is permitted. An explicit validated migration for any pre-existing modular .sav data must be designed before production cutover; the current production runtime still uses the legacy aggregate and has not switched to this modular store.
