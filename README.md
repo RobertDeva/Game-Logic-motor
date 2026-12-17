@@ -36,6 +36,7 @@ La PR #78 está integrada en `main` (merge `7c8db946a9227c001a179a212f59422fb23f
 Consulta:
 - [Arquitectura](docs/architecture.md) para capas, responsabilidades y límites.
 - [Auditoría arquitectónica](docs/architecture-audit.md) para capacidades comprobadas.
+- [Auditoría documental SAVE-01 (17 de diciembre de 2026)](docs/repository-documentation-audit-2026-12-17-save-01-branch.md) para la reconciliación de la documentación con la rama PR #96.
 - [Matriz completa de validación](docs/complete-mechanics-validation-matrix.md) para cobertura y campaña pendiente.
 - [Auditoría documental actual](docs/repository-documentation-audit-2026-12-13-current-main.md) para discrepancias y decisiones de esta reconciliación.
 - [Movimiento espacial](docs/combat-spatial-movement-v1.md), [reconstrucción histórica de espada larga](docs/longsword-motion-source-reconstruction-v1.md), [tracks de espada larga](docs/longsword-animation-design-v1.md) y [reglas de choque entre armas](docs/weapon-clash-resolution-rules-v1.md) para los contratos de combate específicos.
