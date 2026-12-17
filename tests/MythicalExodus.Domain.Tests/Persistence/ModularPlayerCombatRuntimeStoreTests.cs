@@ -236,10 +236,16 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
             store.SaveWallet(updatedWallet);
         });
 
-        Assert.True(mutationStarted.Wait(TimeSpan.FromSeconds(5)));
-        Assert.False(walletMutation.IsCompleted);
+        try
+        {
+            Assert.True(mutationStarted.Wait(TimeSpan.FromSeconds(5)));
+            Assert.False(walletMutation.IsCompleted);
+        }
+        finally
+        {
+            authority.ReleaseRestSave.Set();
+        }
 
-        authority.ReleaseRestSave.Set();
         await restSave.WaitAsync(TimeSpan.FromSeconds(5));
         await walletMutation.WaitAsync(TimeSpan.FromSeconds(5));
 
