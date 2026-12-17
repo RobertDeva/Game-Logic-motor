@@ -1,6 +1,6 @@
 # SAVE-01 — Modular player-save migration design v2
 
-**Status:** corrected target architecture for PR #96. This document supersedes the six-section target proposed in v1. It does not declare SAVE-01 complete.
+**Status (17 December 2026):** the modular runtime integration described in this document is implemented and tested on PR #96's branch. The PR remains open/draft and unmerged. This document supersedes the six-section target proposed in v1. Deployment-wide legacy cutover and world persistence remain outside the implementation.
 
 ## 1. Governing rule
 
@@ -82,19 +82,19 @@ A new runtime session starts with empty scheduler, action, spatial, contact and 
 
 ## 8. Migration sequence
 
-### Phase A — establish player-owned contracts
-1. Keep the three existing player codecs as the current .sav section set.
-2. Define and implement the player combat-survival persistence contract separately from enemy combatant temporal state.
-3. Identify and route every player progression mutation through one authorized safe-save boundary.
-4. Keep enemy/world persistence outside the player-save migration until the world model exists.
+### Phase A — establish player-owned contracts (completed on PR #96 branch)
+1. Four player-owned codecs define characters, Souls, energies and combat-survival.
+2. Player Vitality/Posture is separated from enemy combat temporal state.
+3. Progression is routed through one authorized safe-rest transaction boundary.
+4. Enemy/world persistence remains outside the player-save migration until the world model exists.
 
-### Phase B — compose one atomic player snapshot
-1. Implement one aggregate player-save runtime store for the player-owned sections.
-2. Register only approved player-owned exporters.
-3. Commit the complete snapshot once through SaveSlotCommitCoordinator.CommitAtRevisionAsync.
-4. Retain the revision loaded at session start; reject stale sessions through CAS.
-5. Validate all required player sections and cross-section ownership before replacing live player state.
-6. Do not dual-write to the legacy document and .sav.
+### Phase B — compose one atomic player snapshot (completed on PR #96 branch)
+1. `ModularPlayerCombatRuntimeStore` composes the player repositories with in-memory encounter state.
+2. Only the four approved player-owned exporters are registered.
+3. `SaveSlotCommitCoordinator.CommitAtRevisionAsync` commits the complete snapshot once.
+4. The revision loaded at session start is retained; stale sessions are rejected through CAS.
+5. All required sections and cross-section ownership are validated before restoration.
+6. The modular runtime does not dual-write to the legacy document.
 
 ### Phase C — remove legacy coupling safely
 1. Inventory every consumer of JsonCombatTemporalStateStore, including player combat-survival state and enemy combatant temporal state.
@@ -120,7 +120,7 @@ A new runtime session starts with empty scheduler, action, spatial, contact and 
 
 ## 10. Cutover rule
 
-SAVE-01 is not complete until the player-owned persistence contracts are complete, the player combat-survival gap is resolved, all writes pass through one authorized atomic player-save boundary, and the runtime no longer restores enemy/encounter-temporal data as player progress.
+The modular SAVE-01 runtime and player-survival gap are implemented on PR #96's branch. Deployment-level SAVE-01 acceptance remains open until each installation performs a backed-up, verified import/cutover and the host supplies authoritative world facts. The world persistence model and enemy-position rollback remain future work, not requirements to be simulated inside the player `.sav`.
 
 The current isolated combatant and impact-ledger codecs do not satisfy this rule and are not part of the player-save target. The persistent world and enemy-position rollback remain future work for the world-system phase.
 
@@ -193,7 +193,7 @@ These checks run before constructing the target transaction store. A mismatch is
 7. Keep the original source untouched and retained through acceptance. Do not delete or overwrite legacy saves as part of import.
 8. Only after per-installation acceptance may the host configuration be switched to the modular runtime. Keep the legacy constructor available for rollback until the cutover has been explicitly accepted.
 
-This checklist is an operator procedure, not an automatic migration. No bulk migration, automatic startup conversion, or removal of legacy constructors is included in PR #96. The cutover remains blocked on CI for the current HEAD and host-level acceptance against representative real legacy save fixtures.
+This checklist is an operator procedure, not an automatic migration. No bulk migration, automatic startup conversion, or removal of legacy constructors is included in PR #96. The branch CI must pass for its current HEAD; deployment cutover additionally requires host-level acceptance and representative real legacy save fixtures. CI success alone does not complete an installation cutover.
 
 
 ## Import-source concurrency hardening — 2026-12-17
@@ -217,4 +217,4 @@ The importer compatibility boundary is now covered against all nine legacy schem
 | v8 | v7 domains plus player energy states | Import characters, wallets, energies and available survival state |
 | v9 | Current legacy domain set, plus later encounter metadata | Import only the approved player-owned domains; discard encounter-only metadata |
 
-`LegacyPlayerSaveImporterTests.ImportHandlesEverySupportedLegacySchemaWithoutChangingSource` builds downgraded JSON fixtures by removing fields absent from each historical schema, then checks the expected import/rejection behavior and source-file SHA-256 equality. Build and Test passed for commit `89dfa70`; performance benchmarks were still running at the time this note was written. This is schema-shape compatibility coverage using generated fixtures, not a claim that production player saves from every historical release have been sampled. Real archived saves should still be included in the final cutover rehearsal.
+`LegacyPlayerSaveImporterTests.ImportHandlesEverySupportedLegacySchemaWithoutChangingSource` builds downgraded JSON fixtures by removing fields absent from each historical schema, then checks the expected import/rejection behavior and source-file SHA-256 equality. Historical CI note for commit `89dfa70`: Build and Test had passed while benchmarks were still running at the time that note was written. Consult the PR checks for the current HEAD rather than treating that historical status as current. This is schema-shape compatibility coverage using generated fixtures, not a claim that production player saves from every historical release have been sampled. Real archived saves should still be included in the final cutover rehearsal.
