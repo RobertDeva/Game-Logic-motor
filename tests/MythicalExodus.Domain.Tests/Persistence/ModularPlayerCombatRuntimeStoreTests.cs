@@ -158,7 +158,7 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
     }
 
     [Fact]
-    public async Task RuntimeRestartRestoresAllFourPlayerDomainsFromOneResolvedSnapshot()
+    public void RuntimeRestartRestoresAllFourPlayerDomainsFromOneResolvedSnapshot()
     {
         using var directory = new TemporaryDirectory();
         const string slot = "modular-four-domains";
