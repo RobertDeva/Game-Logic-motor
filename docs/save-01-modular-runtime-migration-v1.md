@@ -204,3 +204,12 @@ These checks run before constructing the target transaction store. A mismatch is
 8. Only after per-installation acceptance may the host configuration be switched to the modular runtime. Keep the legacy constructor available for rollback until the cutover has been explicitly accepted.
 
 This checklist is an operator procedure, not an automatic migration. No bulk migration, automatic startup conversion, or removal of legacy constructors is included in PR #96. The cutover remains blocked on CI for the current HEAD and host-level acceptance against representative real legacy save fixtures.
+
+
+## Import-source concurrency hardening — 2026-12-17
+
+The explicit legacy importer now acquires the same exclusive per-source combat/save lease used by the legacy runtime before reading either source format, and holds it through validation and target commit. This prevents an import from racing an active encounter or a concurrent safe-save write and guarantees that the imported JSON/SQLite payload is one stable source snapshot. The lease is released in a finally path on success or failure. If another runtime owns the source lease, import fails before creating the target .sav.
+
+The JSON source lease uses the legacy file's .combat.lock path. The SQLite source lease uses the database path plus the same stable SHA-256 slot-key suffix used by the runtime. The source payload/database remains unchanged; the lock is coordination metadata, not a migration write.
+
+Regression tests cover rejection while either source lease is held. The importer remains explicit and one-way; no startup conversion or cutover is enabled.
