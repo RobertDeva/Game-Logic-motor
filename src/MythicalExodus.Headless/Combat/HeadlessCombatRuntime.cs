@@ -18,6 +18,7 @@ using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Combat.WeaponArts;
 using MythicalExodus.Infrastructure.Content;
 using MythicalExodus.Infrastructure.Persistence;
+using MythicalExodus.SaveSystem.Contracts;
 
 namespace MythicalExodus.Headless.Combat;
 
@@ -82,23 +83,65 @@ public sealed class HeadlessCombatRuntime : IDisposable
     {
     }
 
+    /// <summary>Opens the modular player-owned .sav runtime. Combat encounter state remains transient.</summary>
+    public HeadlessCombatRuntime(
+        string saveDirectoryPath,
+        SaveSlotId slotId,
+        decimal ticksPerSecond,
+        IPlayerSaveSafetyAuthority saveSafetyAuthority)
+        : this(ModularPlayerSaveRuntimeFactory.Open(saveDirectoryPath, slotId, saveSafetyAuthority),
+            ticksPerSecond, saveSafetyAuthority)
+    {
+    }
+
     private HeadlessCombatRuntime(
         JsonCombatTemporalStateStore durableStore,
         decimal ticksPerSecond,
         IPlayerSaveSafetyAuthority? saveSafetyAuthority)
+        : this(durableStore, durableStore, durableStore, durableStore, durableStore, durableStore,
+            durableStore, durableStore, ticksPerSecond, saveSafetyAuthority)
     {
-        ArgumentNullException.ThrowIfNull(durableStore);
+    }
+
+    private HeadlessCombatRuntime(
+        ModularPlayerCombatRuntimeStore modularStore,
+        decimal ticksPerSecond,
+        IPlayerSaveSafetyAuthority saveSafetyAuthority)
+        : this(modularStore, modularStore, modularStore, modularStore, modularStore, modularStore,
+            modularStore, modularStore, ticksPerSecond, saveSafetyAuthority)
+    {
+    }
+
+    private HeadlessCombatRuntime(
+        ICombatTemporalStateStore stateStore,
+        IPlayerCharacterRepository playerCharacters,
+        ISoulWalletRepository soulWallets,
+        IPlayerEnergyStateRepository playerEnergies,
+        IGameSaveLifecycle saveLifecycle,
+        ICombatRuntimeCheckpointStore runtimeCheckpointStore,
+        IGameSaveTransactionStore? saveTransactionStore,
+        IPlayerCombatSurvivalStateRepository? combatSurvivalRepository,
+        decimal ticksPerSecond,
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority)
+    {
+        ArgumentNullException.ThrowIfNull(stateStore);
+        ArgumentNullException.ThrowIfNull(playerCharacters);
+        ArgumentNullException.ThrowIfNull(soulWallets);
+        ArgumentNullException.ThrowIfNull(playerEnergies);
+        ArgumentNullException.ThrowIfNull(saveLifecycle);
+        ArgumentNullException.ThrowIfNull(runtimeCheckpointStore);
         _ticksPerSecond = ticksPerSecond;
         var settings = new CombatTemporalSettings(ticksPerSecond);
-        durableStore.ConfigureTickRate(settings.TicksPerSecond);
-        _stateStore = durableStore;
-        _runtimeCheckpointStore = durableStore;
-        _saveLifecycle = durableStore;
+        if (stateStore is JsonCombatTemporalStateStore legacyStore)
+            legacyStore.ConfigureTickRate(settings.TicksPerSecond);
+        _stateStore = stateStore;
+        _runtimeCheckpointStore = runtimeCheckpointStore;
+        _saveLifecycle = saveLifecycle;
         _saveSafetyAuthority = saveSafetyAuthority;
-        _playerCharacters = durableStore;
-        _soulWallets = durableStore;
-        _playerEnergies = durableStore;
-        _playerEnergyService = new PlayerEnergyStateService(durableStore);
+        _playerCharacters = playerCharacters;
+        _soulWallets = soulWallets;
+        _playerEnergies = playerEnergies;
+        _playerEnergyService = new PlayerEnergyStateService(playerEnergies);
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
         // Operational combat checkpoints are diagnostic records only. A new player
@@ -114,7 +157,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
         _contactRearmTracker = new CombatContactRearmTracker();
 
         _actionInputs = new CombatActionInputRouter(_actionScheduler);
-        _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: durableStore);
+        _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: saveTransactionStore, combatSurvivalRepository: combatSurvivalRepository);
 
         var calculationCoordinator = new CalculationCoordinator();
         _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
@@ -123,12 +166,12 @@ public sealed class HeadlessCombatRuntime : IDisposable
         // The same in-memory temporal store receives resolved impact state and temporal commits.
         CombatImpactConsumerRegistration.Register(
             calculationCoordinator,
-            durableStore,
+            _stateStore,
             _eligibilitySink,
             _eventSink);
 
         _impactResolver = new CombatImpactResolutionCoordinator(calculationCoordinator);
-        var temporalCoordinator = new CombatTemporalCoordinator(_clock, durableStore, settings);
+        var temporalCoordinator = new CombatTemporalCoordinator(_clock, _stateStore, settings);
         _stepCoordinator = new CombatSimulationStepCoordinator(temporalCoordinator);
 
         _actionScheduler.SetExternalMutationGuard(() =>
@@ -156,6 +199,21 @@ public sealed class HeadlessCombatRuntime : IDisposable
         ArgumentNullException.ThrowIfNull(worldSafetyState);
         var runtime = new HeadlessCombatRuntime(
             new JsonCombatTemporalStateStore(saveFilePath, playerOnlyPersistence: true), ticksPerSecond, saveSafetyAuthority: null);
+        runtime.BindWorldSafetyAuthority(worldSafetyState);
+        return runtime;
+    }
+
+    /// <summary>Creates the modular .sav runtime with authoritative world-safety authorization.</summary>
+    public static HeadlessCombatRuntime CreateModularWithWorldSafety(
+        string saveDirectoryPath,
+        SaveSlotId slotId,
+        decimal ticksPerSecond,
+        MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState)
+    {
+        ArgumentNullException.ThrowIfNull(worldSafetyState);
+        var authority = new MythicalExodus.Headless.Persistence.HeadlessPlayerSaveSafetyAuthority(
+            () => false, worldSafetyState);
+        var runtime = new HeadlessCombatRuntime(saveDirectoryPath, slotId, ticksPerSecond, authority);
         runtime.BindWorldSafetyAuthority(worldSafetyState);
         return runtime;
     }
