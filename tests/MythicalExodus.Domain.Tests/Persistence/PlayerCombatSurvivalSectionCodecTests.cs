@@ -48,7 +48,7 @@ public sealed class PlayerCombatSurvivalSectionCodecTests
     public void Read_RejectsDuplicatePlayerRecords()
     {
         var id = Guid.NewGuid();
-        var json = $$"""[{"PlayerId":"{{id}}","Revision":0,"VitalityBars":[],"Posture":{"Id":"posture","Current":0,"Maximum":100}},{"PlayerId":"{{id}}","Revision":0,"VitalityBars":[],"Posture":{"Id":"posture-2","Current":0,"Maximum":100}}]""";
+        var json = "[{\"PlayerId\":\"" + id + "\",\"Revision\":0,\"VitalityBars\":[],\"Posture\":{\"Id\":\"posture\",\"Current\":0,\"Maximum\":100}},{\"PlayerId\":\"" + id + "\",\"Revision\":0,\"VitalityBars\":[],\"Posture\":{\"Id\":\"posture-2\",\"Current\":0,\"Maximum\":100}}]";
         using var payload = JsonDocument.Parse(json);
         var section = new SaveSectionData(
             PlayerCombatSurvivalSectionCodec.SectionId,
@@ -62,7 +62,7 @@ public sealed class PlayerCombatSurvivalSectionCodecTests
     public void Read_RejectsMalformedVitalityTrack()
     {
         var id = Guid.NewGuid();
-        var json = $$"""[{"PlayerId":"{{id}}","Revision":0,"VitalityBars":[{"Id":"v1","Current":80,"Maximum":100},{"Id":"v2","Current":90,"Maximum":100}],"Posture":{"Id":"posture","Current":0,"Maximum":100}}]""";
+        var json = "[{\"PlayerId\":\"" + id + "\",\"Revision\":0,\"VitalityBars\":[{\"Id\":\"v1\",\"Current\":80,\"Maximum\":100},{\"Id\":\"v2\",\"Current\":90,\"Maximum\":100}],\"Posture\":{\"Id\":\"posture\",\"Current\":0,\"Maximum\":100}}]";
         using var payload = JsonDocument.Parse(json);
         var section = new SaveSectionData(
             PlayerCombatSurvivalSectionCodec.SectionId,
