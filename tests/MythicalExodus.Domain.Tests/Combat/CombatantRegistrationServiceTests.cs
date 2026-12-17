@@ -95,6 +95,7 @@ public sealed class CombatantRegistrationServiceTests
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.MagicSwordsman));
             var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
             var firstRuntime = new HeadlessCombatRuntime(path, 60m);
+            firstRuntime.PlayerCharacters.Save(player);
             firstRuntime.RegisterCombatant(definition);
             firstRuntime.SetCombatantActive(player.Id, false);
 
@@ -149,16 +150,19 @@ public sealed class CombatantRegistrationServiceTests
         try
         {
             var id = EntityId.New();
+            var player = new PlayerCharacter(
+                id,
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             var original = new CombatantDefinition(
-                id, CombatantRole.Enemy,
-                new CharacterAttributes(10, 10, 10, 10, 10, 10, 10, 10),
-                100m, 2m);
+                id, CombatantRole.Player, player.Attributes, 100m, 2m);
             var changed = new CombatantDefinition(
-                id, CombatantRole.Enemy,
+                id, CombatantRole.Player,
                 new CharacterAttributes(99, 99, 99, 99, 99, 99, 99, 99),
                 100m, 2m);
 
             var firstRuntime = new HeadlessCombatRuntime(path, 60m);
+            firstRuntime.PlayerCharacters.Save(player);
             firstRuntime.RegisterCombatant(original);
             var restoredRuntime = new HeadlessCombatRuntime(path, 60m);
 
