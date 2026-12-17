@@ -1,80 +1,77 @@
 # SAVE-01 — política de guardado en límites seguros
 
-**Estado:** frontera técnica parcial implementada; SAVE-01 no se declara completo.
+**Estado (17 de diciembre de 2026):** la integración modular del runtime headless está implementada y probada en la rama `feature/headless-combat-encounter-restart-v1`, mediante PR #96 (abierta, en borrador y sin fusionar). La persistencia real del mundo y el cutover de cada instalación siguen pendientes.
 
 ## 1. Regla del jugador
 
 - No existe guardado recuperable durante un combate.
 - Si el proceso termina durante un combate, el siguiente inicio carga el último snapshot seguro confirmado antes del encuentro.
-- El encuentro interrumpido se descarta. No se restauran acciones, intenciones pendientes, ticks pendientes, fases, postura ni reloj de ejecución del encuentro.
-- El guardado vuelve a estar disponible después de que el host confirme que el encuentro terminó y que el jugador/mundo está en un estado seguro, o cuando el jugador activa un punto de descanso autorizado.
+- El encuentro interrumpido se descarta. No se restauran acciones, intenciones, ticks, fases, reloj, ledger/outbox ni estado temporal del encuentro.
+- Un combate resuelto puede publicar la supervivencia final del jugador solo después de que el host autorice la finalización.
+- Un descanso solo puede guardar cuando el host confirma que el jugador está en un punto seguro y no hay combate ni mutaciones pendientes.
 
-## 2. Frontera técnica actual
+## 2. Composición modular implementada
 
-IGameSaveLifecycle expone BeginCombat(), CompleteCombat(), SaveAtRest() e IsCombatInProgress.
+El constructor modular de `HeadlessCombatRuntime` recibe directorio de guardado, slot, frecuencia de ticks y autoridad de seguridad. Compone:
 
-HeadlessCombatRuntime inicia la frontera antes de avanzar una simulación de combate y antes de escribir el primer checkpoint causado por una acción programada. El almacén mantiene las mutaciones en memoria mientras el combate está activo; el método de persistencia no escribe el documento durable en ese periodo. Por tanto, la copia durable permanece en el último estado anterior al combate. La frontera obtiene además un bloqueo exclusivo del slot mediante el sistema operativo.
+- `JsonFileSaveTransactionStore`: almacenamiento JSON `.sav` por slot, snapshot completo, escritura atómica y compare-and-swap por revisión.
+- `JsonPlayerSaveStateStore`: repositorios player-owned y ciclo de vida del guardado.
+- `ModularPlayerCombatRuntimeStore`: coordinación entre dominios durables y estado temporal.
+- `InMemoryCombatTemporalStateStore`: estado temporal del encuentro, mantenido solo en memoria.
 
-CompleteCombat() rechaza ticks/impactos/fases temporales pendientes y acciones activas o en cola. Estas comprobaciones son guardas técnicas necesarias, pero no demuestran por sí solas que el encuentro haya terminado ni que el mundo sea seguro. El host solo puede llamar a esta operación después de recibir esa confirmación de los contratos autoritativos del encuentro y del mundo.
+El snapshot durable contiene exactamente cuatro secciones player-owned:
+1. `player.characters`;
+2. `player.souls`;
+3. `player.energies`;
+4. `player.combat-survival` (Vitalidad y Postura del jugador).
 
-SaveAtRest() rechaza cualquier intento mientras la frontera de combate esté activa. Tanto SaveAtRest() como CompleteCombat() requieren una decisión explícita de IPlayerSaveSafetyAuthority. Si no existe proveedor o este deniega la transición, no se escribe el snapshot y el combate permanece activo. Dispose() descarta una sesión sin completar, libera el bloqueo sin confirmar las mutaciones del encuentro y conserva el último snapshot seguro.
+Los enemigos no se exportan al `.sav`. Tampoco se exportan reloj del encuentro, scheduler, acciones, intenciones, geometría, ledger/deuda de impactos, recibos/outbox ni checkpoints operativos.
 
-**Límite importante:** el runtime todavía utiliza JsonCombatTemporalStateStore, cuyo documento heredado también contiene estado temporal de combatientes, ledger de impactos y metadatos operativos. Aunque el checkpoint operativo no se rehidrata como ejecución, el constructor todavía carga registros temporales de combatientes y ledger desde ese documento. La separación completa con el futuro snapshot player-owned aún no está implementada.
+## 3. Ciclo de vida y autorización
 
-## 3. Interrupción y recuperación
+`IGameSaveLifecycle` expone `BeginCombat()`, `CompleteCombat()`, `SaveAtRest()` e `IsCombatInProgress`.
 
-La marca de combate activo es estado de sesión en memoria, no un indicador persistente que pueda usarse para reanudar el combate. Mientras está activa, las mutaciones no sustituyen el último snapshot durable.
+- `BeginCombat()` abre la frontera temporal; las mutaciones del encuentro permanecen en memoria.
+- `CompleteCombat()` captura la supervivencia final de combatientes asociados a personajes persistidos, exige autorización del host y confirma un único snapshot completo.
+- `SaveAtRest()` captura la supervivencia player-owned y confirma solo si no hay combate y la autoridad permite el descanso.
+- La autoridad fail-closed comprueba encuentro resuelto, punto de descanso seguro y ausencia de mutaciones pendientes según el tipo de operación.
+- `Dispose()` no fuerza commit; una sesión de combate no completada se descarta y permanece autoritativo el último snapshot durable.
 
-Los checkpoints de combate no son una ruta de continuación del jugador. Los registros operativos o diagnósticos pueden servir para auditoría, pero nunca para reconstruir o continuar el encuentro interrumpido.
+El proveedor `IHeadlessPlayerSaveSafetyState` debe exponer hechos reales del mundo. La implementación del contrato y las pruebas con proveedores controlados no significan que ya exista persistencia del mundo.
 
-## 4. Regla futura para la posición de enemigos
+## 4. Progresión y transacción
 
-El mundo persistente de Mythical Exodus todavía no está desarrollado. Por tanto, la siguiente regla queda documentada como requisito futuro y no como funcionalidad implementada:
+`TryCommitPlayerProgression` confirma personaje, wallet, energía cuando existe y proyección de supervivencia mediante un único snapshot `.sav`. Solo se permite fuera de combate y tras autorización de `EvaluateRestSave()`. Un estado temporal esperado obsoleto, un CAS conflictivo o una denegación de seguridad no deben mutar el combatiente temporal.
 
-- Si una sesión se interrumpe durante un combate, los enemigos que participaron en ese encuentro vuelven a las posiciones que ocupaban inmediatamente antes de que comenzara.
-- No se reinician indiscriminadamente todos los enemigos del mundo.
-- Se conservan los cambios del mundo confirmados antes del encuentro y las consecuencias persistentes de combates completados.
-- La restauración de posiciones será responsabilidad del futuro sistema persistente del mundo. No se añadirán posiciones de enemigos al guardado del jugador para simular un sistema de mundo que todavía no existe.
+El runtime modular protege la comprobación del combatiente, el commit durable y la actualización temporal posterior con un gate compartido. La progresión no forma parte de una transacción de encuentro en curso.
 
-Esta regla describe la reversión de los cambios no confirmados del encuentro, no la reanudación de la batalla.
+## 5. Interrupción y recuperación
 
-## 5. Alcance actual del snapshot modular
+La marca de combate activo es estado de sesión en memoria, no un indicador para reanudar. Al abrir una nueva instancia:
 
-Los codecs player-owned existentes cubren actualmente:
-- player.characters;
-- player.souls;
-- player.energies.
+- se restauran los cuatro dominios player-owned desde el último `.sav` confirmado;
+- se vuelven a registrar los combatientes del jugador desde sus definiciones actuales y se reanexan Vitalidad/Postura guardadas tras validar el perfil de recursos;
+- no se restauran enemigos ni estado ejecutable del encuentro;
+- los cambios temporales no confirmados del combate interrumpido no sustituyen el snapshot.
 
-El estado de supervivencia del jugador durante el combate (por ejemplo, vitalidad que deba persistir entre sesiones) todavía necesita un contrato explícito separado del estado temporal de enemigos. No se debe resolver copiando todos los combatientes al guardado del jugador.
+La restauración espacial de enemigos participantes a sus posiciones anteriores al encuentro es una regla futura del sistema persistente del mundo, no una capacidad actual del guardado del jugador.
 
-Los codecs exploratorios CombatantSaveSectionCodec y CombatImpactLedgerSaveSectionCodec no forman parte del contrato objetivo del .sav del jugador y no deben registrarse en sus exportadores ni en su loader.
+## 6. Compatibilidad legacy e importación
 
-## 6. Límites pendientes antes de completar SAVE-01
+Los constructores JSON y SQLite heredados siguen disponibles como rutas de compatibilidad. El runtime modular no realiza dual-write.
 
-1. Implementar y conectar las fuentes autoritativas del ciclo de vida del encuentro y del estado seguro del jugador/mundo.
-2. Definir la persistencia de los recursos de supervivencia del jugador sin incluir estado temporal de enemigos.
-3. Redirigir todas las mutaciones persistentes de personaje, wallet y energía a una única frontera de guardado del jugador.
-4. Conectar el repositorio .sav al host mediante un snapshot completo de dominios player-owned.
-5. Separar el estado operativo/temporal del documento heredado sin perder progreso legítimo del jugador.
-6. Definir la migración de documentos heredados y probar que ningún estado de encuentro interrumpido se restaura.
-7. Cuando se desarrolle el mundo, implementar y probar la restauración de enemigos participantes a sus posiciones previas al encuentro, preservando el resto del mundo.
+`LegacyPlayerSaveImporter` importa explícitamente JSON o SQLite a un slot modular nuevo. Valida el origen, adquiere un lease exclusivo para impedir importación concurrente con el runtime legacy, elimina del resultado los dominios temporales/no player-owned y confirma un único snapshot. La fuente se conserva intacta. La importación no es automática y no sobrescribe un destino existente.
 
-## 7. Criterio de aceptación
+La matriz estructural de schemas legacy v1–v9 usa fixtures generados a partir de las formas históricas; no sustituye la validación con archivos reales archivados de cada versión. El cutover de una instalación requiere respaldo, importación explícita y verificación.
 
-Una prueba debe comenzar desde un snapshot seguro conocido, avanzar un encuentro y forzar una interrupción sin llamar a CompleteCombat(). Al abrir una nueva instancia, todos los datos recuperables del jugador deben coincidir con el snapshot previo al combate y no debe existir estado que permita reanudar el encuentro.
+## 7. Límites que permanecen
 
-Cuando exista el sistema de mundo, otra prueba deberá verificar que los enemigos participantes vuelven a sus posiciones previas al encuentro y que los enemigos no participantes y los cambios persistentes anteriores permanecen intactos.
+- El host debe proporcionar hechos autoritativos reales mediante `IHeadlessPlayerSaveSafetyState`.
+- No existe todavía persistencia integral del mundo, posiciones de enemigos ni rollback espacial real.
+- No se ha validado el cutover con archivos reales archivados de todas las versiones legacy.
+- La compatibilidad legacy se mantiene; no debe eliminarse hasta completar el cutover por instalación.
+- El snapshot no incluye inventario, equipo, habilidades, efectos, heridas, compañeros, misiones ni reputación.
 
-Una prueba de finalización normal debe confirmar el encuentro, resolver sus consecuencias persistentes a través del propietario correspondiente y solo entonces confirmar el snapshot seguro del jugador.
+## 8. Criterio de aceptación
 
-
-## Implementación parcial — estado temporal player-owned
-
-El runtime headless de producción abre ahora el almacén heredado con la política explícita `playerOnlyPersistence`. Bajo esa política:
-- solo se guardan/restauran registros temporales cuyo identificador pertenece a un `PlayerCharacter` persistido;
-- los registros temporales de enemigos/NPC heredados se descartan al abrir la sesión y quedan excluidos de escrituras posteriores;
-- el ledger local del encuentro, el outbox pendiente y el checkpoint operativo no se restauran ni exportan;
-- los valores temporales de combate del propio jugador siguen dentro del mismo documento atómico heredado para no romper la transacción existente entre personaje, Almas, energías y estado temporal del jugador;
-- no se permite completar un combate con entregas de impactos pendientes.
-
-Esto no equivale todavía al corte modular .sav: la persistencia de supervivencia del jugador necesita su sección/contrato player-owned y la migración modular sigue pendiente. Tampoco implementa todavía la restauración espacial de enemigos, porque el sistema de mundo aún no existe.
+La cobertura debe demostrar guardado seguro, denegación fail-closed, interrupción sin reanudación, captura al resolver combate, restauración conjunta de los cuatro dominios, exclusión de enemigos/estado operativo, conflictos CAS y migración explícita sin alterar el origen. La cobertura de mundo y rollback espacial se añadirá cuando exista el sistema persistente del mundo.
