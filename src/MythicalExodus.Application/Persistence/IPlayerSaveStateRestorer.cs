@@ -1,4 +1,5 @@
 using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Resources;
 
@@ -14,5 +15,6 @@ public interface IPlayerSaveStateRestorer
     void ReplaceAll(
         IReadOnlyList<PlayerCharacter> characters,
         IReadOnlyList<SoulWallet> soulWallets,
-        IReadOnlyList<PlayerEnergyState> energyStates);
+        IReadOnlyList<PlayerEnergyState> energyStates,
+        IReadOnlyList<PlayerCombatSurvivalState> combatSurvivalStates);
 }
