@@ -1,0 +1,52 @@
+# Auditoría documental — SAVE-01 y persistencia modular (17 de diciembre de 2026)
+
+**Rama:** `feature/headless-combat-encounter-restart-v1`  
+**PR:** #96 — abierta, en borrador y sin fusionar.  
+**Alcance:** reconciliación de documentación de entrada, arquitectura, persistencia, progresión y validación con el código de la rama. Esta auditoría complementa, no sustituye, la auditoría histórica del baseline `main` del 13 de diciembre.
+
+## 1. Resultado
+
+Se detectaron contradicciones heredadas de etapas anteriores del diseño SAVE-01. En particular, varias páginas seguían afirmando que SQLite era el backend principal, que `JsonFileSaveTransactionStore` no estaba conectado al host, que el runtime modular solo tenía tres secciones player-owned o que el host headless continuaba usando exclusivamente el agregado legacy. Esas afirmaciones ya no describían la rama PR #96.
+
+La documentación de esta rama se ha reconciliado con la implementación modular: archivos JSON `.sav` por slot, cuatro secciones player-owned, estado temporal de encuentro en memoria, autorización fail-closed, importador explícito JSON/SQLite y compatibilidad legacy sin dual-write.
+
+## 2. Documentos actualizados
+
+| Documento | Reconciliación realizada |
+|---|---|
+| `README.md` | Fecha/estado de rama; diferencia entre runtime modular `.sav` y constructores legacy JSON/SQLite; estado no fusionado de PR #96. |
+| `docs/architecture.md` | Separación entre baseline histórico `main` y capacidades SAVE-01 de la rama; backend modular y límites de persistencia. |
+| `docs/architecture-audit.md` | Suplemento de auditoría de SAVE-01 sin reescribir el dictamen histórico de `main`. |
+| `docs/complete-mechanics-validation-matrix.md` | Matriz y escenarios de persistencia actualizados para `.sav`, CAS, recuperación e importación explícita. |
+| `docs/independent-save-system-contract-v1.md` | Secciones, loader, composición modular, autoridad y límites de migración corregidos. |
+| `docs/atomic-character-combat-transactions-v1.md` | Participantes reales de la transacción y restricción a un límite seguro de descanso documentados. |
+| `docs/player-character-persistence-v1.md` | Backend modular y rutas legacy diferenciados. |
+| `docs/soul-wallet-persistence-v1.md` | Wallet descrita como parte del snapshot `.sav` de cuatro dominios. |
+| `docs/sqlite-game-save-storage-v1.md` | Reetiquetado como ruta heredada de compatibilidad, no como backend modular SAVE-01. |
+| `docs/safe-combat-save-policy-v1.md` | Reescrito según la composición modular, las cuatro secciones, interrupción, autorización, progresión y límites. |
+| `docs/player-combat-survival-save-contract-v1.md` | Estado de importación/cutover actualizado; eliminada la afirmación de que el runtime de esta rama sigue usando solo el agregado legacy. |
+| `src/MythicalExodus.Application/Persistence/IGameSaveTransactionStore.cs` | Comentario del contrato actualizado para reflejar supervivencia y energía como participantes de la transacción. |
+
+Los documentos `docs/save-01-host-lifecycle-contract-v1.md`, `docs/save-01-modular-runtime-migration-v1.md` y `docs/world-enemy-reset-after-interrupted-session-v1.md` se revisaron como referencias de estado y se conservaron con sus límites explícitos: host world-safety aún depende de hechos reales del mundo, el rollback espacial es futuro y el cutover real requiere validación por instalación.
+
+## 3. Contrato vigente que la documentación debe preservar
+
+1. El snapshot modular `.sav` incluye exactamente `player.characters`, `player.souls`, `player.energies` y `player.combat-survival`.
+2. El estado temporal restante del encuentro vive en memoria y no se reanuda después de una interrupción.
+3. Enemigos, ledger/outbox, reloj, scheduler, acciones, intenciones, geometría y checkpoints operativos no pertenecen al snapshot player-owned.
+4. `SaveAtRest` y `CompleteCombat` requieren autorización explícita. El host aporta hechos autoritativos; la UI o la ausencia de acciones no bastan.
+5. `TryCommitPlayerProgression` se rechaza durante combate y requiere autorización de descanso. Un fallo de autorización, snapshot temporal obsoleto o conflicto CAS no debe modificar el estado temporal ni el snapshot durable.
+6. La ruta legacy JSON/SQLite permanece disponible por compatibilidad. La importación hacia `.sav` es explícita, unidireccional, con lease exclusivo, sin sobrescribir destino y sin alterar el origen.
+7. La cobertura de schemas legacy v1-v9 utiliza fixtures generados; no equivale a validar archivos reales archivados de todas las versiones.
+8. No existe todavía persistencia completa del mundo ni restauración espacial real de enemigos participantes.
+
+## 4. Pendientes documentales y técnicos
+
+- Mantener separada la descripción del baseline `main` de la descripción de la rama PR #96 hasta que haya un merge autorizado.
+- Cuando se obtengan archivos legacy reales, añadir resultados de importación y validación por versión sin sustituirlos por fixtures sintéticos.
+- Cuando exista el adaptador persistente del mundo, actualizar el contrato de seguridad con sus fuentes autoritativas y pruebas reales; no anticipar esa implementación.
+- Revisar nuevamente la documentación de integración tras el cierre de PR #96 y después de cada cambio de arquitectura de persistencia.
+
+## 5. Criterio de mantenimiento
+
+Las especificaciones funcionales pueden describir capacidades futuras, pero deben etiquetarlas como diseñadas o pendientes. Las auditorías deben indicar rama, commit y fecha. Una capacidad solo puede figurar como implementada cuando existe código y evidencia de prueba en la misma línea de trabajo; una prueba con proveedor controlado no demuestra la existencia del sistema de mundo real.
