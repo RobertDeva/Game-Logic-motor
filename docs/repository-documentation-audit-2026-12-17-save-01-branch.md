@@ -24,6 +24,7 @@ La documentación de esta rama se ha reconciliado con la implementación modular
 | `docs/soul-wallet-persistence-v1.md` | Wallet descrita como parte del snapshot `.sav` de cuatro dominios. |
 | `docs/sqlite-game-save-storage-v1.md` | Reetiquetado como ruta heredada de compatibilidad, no como backend modular SAVE-01. |
 | `docs/safe-combat-save-policy-v1.md` | Reescrito según la composición modular, las cuatro secciones, interrupción, autorización, progresión y límites. |
+| `docs/save-01-modular-runtime-migration-v1.md` | Fases A/B marcadas como implementadas en la rama; cutover separado de la integración técnica. |
 | `docs/player-combat-survival-save-contract-v1.md` | Estado de importación/cutover actualizado; eliminada la afirmación de que el runtime de esta rama sigue usando solo el agregado legacy. |
 | `src/MythicalExodus.Application/Persistence/IGameSaveTransactionStore.cs` | Comentario del contrato actualizado para reflejar supervivencia y energía como participantes de la transacción. |
 
@@ -50,3 +51,6 @@ Los documentos `docs/save-01-host-lifecycle-contract-v1.md`, `docs/save-01-modul
 ## 5. Criterio de mantenimiento
 
 Las especificaciones funcionales pueden describir capacidades futuras, pero deben etiquetarlas como diseñadas o pendientes. Las auditorías deben indicar rama, commit y fecha. Una capacidad solo puede figurar como implementada cuando existe código y evidencia de prueba en la misma línea de trabajo; una prueba con proveedor controlado no demuestra la existencia del sistema de mundo real.
+## 6. Hallazgo de concurrencia adicional
+
+La auditoría de `TryCommitPlayerProgression` encontró que la entidad `PlayerCharacter` define igualdad por identidad. La comprobación de snapshot esperado se cambió para comparar por valor identidad, clase, baseline inicial, atributos actuales y ciclo de vida. Se añadieron pruebas de regresión para el mismo ID con atributos obsoletos, snapshot temporal obsoleto, denegación de seguridad y conflicto CAS entre dos sesiones modulares. El objetivo es impedir que una sesión obsoleta debite Almas o publique una progresión basada en un personaje desactualizado.
