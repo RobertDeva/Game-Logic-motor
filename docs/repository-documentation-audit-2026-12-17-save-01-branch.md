@@ -72,7 +72,7 @@ La transacción durable también refuerza las invariantes de `PurchaseAttributeP
 
 También se cerró la integridad referencial al eliminar personajes: la ruta modular elimina en conjunto wallet, energía y supervivencia; la fachada rechaza la operación si el personaje sigue registrado en el estado temporal del combate. Las pruebas verifican el snapshot posterior sin registros huérfanos y la protección de personajes aún registrados.
 
-La validación CI de este conjunto de cambios queda asociada al HEAD actual de PR #96 y se registrará cuando ambos workflows finalicen.
+La CI previa validó el commit `3d1bf9284c10bea542fd3831d69bbccefab2e803`, antes de la nueva cobertura de invariantes de energía. Para el HEAD `63519f94d8ea7f3909b34219d80d5931a93b9e35`, la consulta de workflows push/pull_request y del estado combinado no devuelve ejecuciones ni checks. Por tanto, la nueva prueba todavía no puede declararse validada por CI; queda pendiente una ejecución confirmada.
 ## 9. Integridad de energía durante la progresión
 
 La revisión de la frontera transaccional detectó que el contrato modular validaba identidad y revisión del estado de energía, pero no impedía que un snapshot actualizado suministrado por el llamador cambiara las cantidades actuales o los indicadores de desbloqueo durante una compra de atributo. La capa de aplicación documentaba que esos valores debían conservarse, pero esa regla no estaba protegida en la frontera durable.
