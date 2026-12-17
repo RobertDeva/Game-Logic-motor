@@ -382,6 +382,52 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
     }
 
     [Fact]
+    public async Task ProgressionRejectsClassChangesAndSoulCreditsAsLevelUpTransitions()
+    {
+        using var directory = new TemporaryDirectory();
+        const string slot = "modular-progression-transition-invariants";
+        var authority = new AllowSaveAuthority();
+        var player = CreatePlayer();
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var resources = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var state = new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero);
+        var wallet = MythicalExodus.Domain.Economy.SoulWallet.Create(player.Id, 500);
+
+        using var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority);
+        store.Save(player);
+        store.SaveWallet(wallet);
+        store.Register(state);
+        store.SaveAtRest();
+
+        var validUpdatedCharacter = PlayerCharacter.Restore(
+            player.Id, player.Class, player.InitialAttributes,
+            player.Attributes.Increase(CharacterAttribute.Strength));
+        var classChangedCharacter = PlayerCharacter.Restore(
+            player.Id, PlayerClass.Mage, player.InitialAttributes,
+            player.Attributes.Increase(CharacterAttribute.Strength));
+        var debitedWallet = wallet.TryDebit(10).Value;
+        var creditedWallet = wallet.TryCredit(10).Value;
+        var updatedCombatant = new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m,
+            SimulationInstant.Zero, revision: state.Revision + 1);
+
+        Assert.Throws<ArgumentException>(() => store.TryCommitPlayerProgression(
+            player, classChangedCharacter, wallet, debitedWallet, state, updatedCombatant));
+        Assert.Throws<ArgumentException>(() => store.TryCommitPlayerProgression(
+            player, validUpdatedCharacter, wallet, creditedWallet, state, updatedCombatant));
+
+        Assert.True(store.TryGet(player.Id, out var current));
+        Assert.Equal(state, current);
+        var snapshot = (await new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
+        Assert.Equal(1, snapshot.Revision);
+        Assert.Equal(player, Assert.Single(snapshot.Characters));
+        Assert.Equal(wallet, Assert.Single(snapshot.SoulWallets));
+    }
+
+    [Fact]
     public async Task ProgressionCasConflictLeavesStaleRuntimeTemporalStateUnchanged()
     {
         using var directory = new TemporaryDirectory();
