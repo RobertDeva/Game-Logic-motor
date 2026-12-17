@@ -160,9 +160,9 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
     private static void AssertResourcesEqual(CombatantResourceState expected, CombatantResourceState actual)
     {
         Assert.Equal(
-            expected.Vitality.Bars.Select(bar => (bar.Id, bar.Current, bar.Maximum)),
-            actual.Vitality.Bars.Select(bar => (bar.Id, bar.Current, bar.Maximum)));
-        Assert.Equal(expected.Posture.Id, actual.Posture.Id);
+            expected.Vitality.Bars.Select(bar => (bar.Id.Value, bar.Current, bar.Maximum)),
+            actual.Vitality.Bars.Select(bar => (bar.Id.Value, bar.Current, bar.Maximum)));
+        Assert.Equal(expected.Posture.Id.Value, actual.Posture.Id.Value);
         Assert.Equal(expected.Posture.Current, actual.Posture.Current);
         Assert.Equal(expected.Posture.Maximum, actual.Posture.Maximum);
     }
