@@ -331,12 +331,9 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.True(firstStep.IsSuccess);
             Assert.True(runtime.IsCombatInProgress);
 
-            var persistedCheckpoint = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path).LoadRuntimeCheckpoint();
-            Assert.NotNull(persistedCheckpoint);
-            using (var document = JsonDocument.Parse(persistedCheckpoint!))
+            using (var document = JsonDocument.Parse(File.ReadAllText(path)))
             {
-                Assert.Empty(document.RootElement.GetProperty("Scheduler").GetProperty("ActiveActions").EnumerateArray());
-                Assert.Empty(document.RootElement.GetProperty("PlayerActionAdmission").GetProperty("Combatants").EnumerateArray());
+                Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("RuntimeCheckpointJson").ValueKind);
             }
 
             runtime.Dispose();
