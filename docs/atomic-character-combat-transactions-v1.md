@@ -1,6 +1,6 @@
 # Transacción atómica de progresión, wallet y combate — v1.0
 
-**Estado:** la transacción de progresión confirma personaje, wallet de Almas, estado de energías y estado de combate en una única escritura del documento compartido v8.
+**Estado:** la transacción de progresión confirma personaje, wallet de Almas, estado de energías y supervivencia player-owned en una única escritura atómica del snapshot modular `.sav`.
 
 ## 1. Propósito
 
@@ -23,11 +23,9 @@ La operación valida:
 
 1. una misma identidad para personaje, wallet y combatiente;
 2. que clase, baseline inicial y ciclo de vida del personaje no cambien;
-3. que el personaje aumente exactamente un nivel mediante un único punto de atributo;
+3. que el personaje aumente exactamente un nivel mediante un único punto en un único atributo;
 4. que la wallet pertenezca al mismo jugador, reduzca el saldo y avance su revisión exactamente una vez;
 5. que la revisión del estado de combate avance exactamente una vez;
-7. que la wallet avance su revisión exactamente una vez y represente un débito real, no un crédito;
-8. que la transición del personaje preserve clase, baseline y ciclo de vida y aumente exactamente un atributo en un punto;
 6. que, cuando existe estado de energía, ambos snapshots pertenezcan al mismo jugador y la revisión avance exactamente una vez; la capa de aplicación verifica además que los seis máximos coincidan con el contrato de recursos actualizado;
 7. que los snapshots esperados de todos los participantes sigan siendo los almacenados.
 
