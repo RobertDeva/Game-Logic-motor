@@ -177,3 +177,5 @@ This is the compatibility path for existing JSON/SQLite saves. New hosts can use
 This procedure is a migration tool, not a deployment-wide cutover: legacy constructors remain available, the caller must choose the source and target slot explicitly, and the world-owned enemy-position rollback remains outside SAVE-01 until the world persistence model exists.
 
 **Legacy-data limitation:** this importer can only transfer the last durable document that actually exists. It cannot reconstruct an earlier safe snapshot if a pre-SAVE-01 build had already overwritten it with mid-combat data. The importer therefore does not claim retroactive recovery; installations with uncertain legacy integrity require a separate recovery decision rather than an assumed-safe conversion.
+
+The importer starts `player.combat-survival` at its own revision baseline (`0`); it does not carry forward the legacy combatant revision, because that counter also tracked encounter-temporal changes and is not the revision history of the new player-owned projection.
