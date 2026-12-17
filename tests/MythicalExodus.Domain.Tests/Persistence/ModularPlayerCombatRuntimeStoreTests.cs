@@ -17,7 +17,7 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
     public void SafeSaveCapturesPlayerSurvivalButNeverEnemyTemporalState_AndRuntimeReattachesIt()
     {
         using var directory = new TemporaryDirectory();
-        var slot = new SaveSlotId("modular-combat");
+        const string slot = "modular-combat";
         var authority = new AllowSaveAuthority();
         var player = CreatePlayer();
         var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
@@ -45,7 +45,7 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         }
 
         var snapshot = new PlayerSaveSnapshotLoader(
-            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(slot).AsTask().GetAwaiter().GetResult()!;
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)).AsTask().GetAwaiter().GetResult()!;
         Assert.Single(snapshot.CombatSurvivalStates);
         Assert.Equal(player.Id, snapshot.CombatSurvivalStates[0].PlayerId);
         Assert.Equal(changed, snapshot.CombatSurvivalStates[0].Resources);
@@ -61,7 +61,7 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
     public void InterruptedEncounterDoesNotPublishVolatilePlayerSurvivalChanges()
     {
         using var directory = new TemporaryDirectory();
-        var slot = new SaveSlotId("modular-interrupted");
+        const string slot = "modular-interrupted";
         var authority = new AllowSaveAuthority();
         var player = CreatePlayer();
         var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
