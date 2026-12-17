@@ -161,3 +161,17 @@ This is the compatibility path for existing JSON/SQLite saves. New hosts can use
 - `CombatantRegistrationService` restores the saved survival projection when the player re-enters combat, validating the resource profile against the authoritative definition.
 - Attribute progression now has a modular `IGameSaveTransactionStore` implementation that commits character, Souls, energy and updated survival projection in one CAS snapshot; the runtime adapter serializes this with the in-memory combat-state transition.
 - Legacy JSON/SQLite constructors remain as compatibility paths. The modular path is integrated and tested, but a deployment-wide cutover/import of existing legacy saves and future world-owned enemy-position rollback remain separate tasks; SAVE-01 must not be marked globally complete until those are resolved.
+
+## Explicit legacy import procedure — 2026-12-17
+
+- `LegacyPlayerSaveImporter` provides an explicit one-way import into a new modular player `.sav` slot.
+- `ImportJsonFile` reads an existing legacy JSON document without writing to it.
+- `ImportSqliteSlot` reads an existing SQLite slot through a read-only SQLite connection. It does not create a missing source slot or migrate a JSON file into SQLite.
+- The existing legacy schema loader validates supported document versions (1–9). Its player-only policy removes enemy/NPC combatant records before projection.
+- Characters, Soul wallets and energy states are imported as player-owned domains. Combatant records are projected only to the owning player's Vitality bars and Posture pool; enemy state, impact receipts/fingerprints, outbox, simulation clock, active markers and runtime checkpoints are not copied.
+- A legacy document with pending undelivered impact-outbox entries is rejected before target creation. Orphan wallets or energy states are rejected.
+- The importer refuses to replace an existing `.sav` slot. A concurrent slot creation is still protected by the target store's revision/CAS commit.
+- All imported domains are committed once as the complete four-section player snapshot through the target store's authorized `SaveAtRest` boundary. A denied authorization or failed CAS cannot publish a partial snapshot.
+- The source file/database is preserved. Import is opt-in and is not silently performed by normal runtime startup.
+
+This procedure is a migration tool, not a deployment-wide cutover: legacy constructors remain available, the caller must choose the source and target slot explicitly, and the world-owned enemy-position rollback remains outside SAVE-01 until the world persistence model exists.
