@@ -26,6 +26,11 @@ La documentación de esta rama se ha reconciliado con la implementación modular
 | `docs/safe-combat-save-policy-v1.md` | Reescrito según la composición modular, las cuatro secciones, interrupción, autorización, progresión y límites. |
 | `docs/save-01-modular-runtime-migration-v1.md` | Fases A/B marcadas como implementadas en la rama; cutover separado de la integración técnica. |
 | `docs/phase-1-lifecycle-memory-campaign.md` | Estado histórico corregido: PR #81 está fusionada y su CI/benchmarks quedaron validados. |
+| `docs/phase-2-atomic-impact-transaction.md` | Estado corregido: PR #13 está fusionada y su workflow de validación pasó. |
+| `docs/combat-temporal-runtime-integration.md` | Alcance delimitado a los constructores legacy JSON/SQLite; referencia a la ruta modular actual. |
+| `docs/runtime-checkpoint-and-action-event-delivery-v1.md` | Separación entre limitación de checkpoints legacy y exclusión de checkpoints en el runtime modular. |
+| `docs/player-energy-runtime-state-v1.md` | Diferencia entre schema JSON v8 legacy y sección modular `player.energies` schema v1. |
+| `docs/player-combat-resource-integration-v1.md` | Aclaración de que la persistencia temporal descrita corresponde a la ruta legacy. |
 | `docs/player-combat-survival-save-contract-v1.md` | Estado de importación/cutover actualizado; eliminada la afirmación de que el runtime de esta rama sigue usando solo el agregado legacy. |
 | `src/MythicalExodus.Application/Persistence/IGameSaveTransactionStore.cs` | Comentario del contrato actualizado para reflejar supervivencia y energía como participantes de la transacción. |
 
