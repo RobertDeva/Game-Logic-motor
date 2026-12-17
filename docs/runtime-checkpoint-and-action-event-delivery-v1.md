@@ -1,6 +1,6 @@
 # Runtime checkpoint and action-event delivery contract v1
 
-**Status:** architectural decision recorded on `feature/runtime-checkpoint-delivery-contract-v1`.
+**Status update (17 December 2026):** this document records the operational checkpoint contract of the legacy JSON/SQLite runtime. Its statements that SAVE-01 is not enforced apply to those legacy constructors. The modular runtime introduced by PR #96 uses a player-owned `.sav` snapshot and an in-memory encounter store; it does not restore operational checkpoints or resume interrupted combat.
 
 ## Current ownership
 
@@ -25,7 +25,7 @@ Internal runtime checkpoints used for deterministic simulation, tests, or diagno
 
 ### Current implementation gap
 
-SAVE-01 is **not yet enforced by the current persistence architecture**. The current runtime checkpoint is not merely diagnostic: it is stored in the game-save document and restored at startup. It can therefore restore active combat state.
+For the legacy JSON/SQLite composition, SAVE-01 is **not enforced by that persistence architecture**: the checkpoint is stored in the shared game-save document and restored at startup, so it can restore active combat state. This legacy limitation does not describe the modular `.sav` runtime added in PR #96, which excludes the operational checkpoint and starts encounter execution in memory from a fresh session.
 
 A simple guard around `SaveRuntimeCheckpoint` is not a sufficient fix. The same durable document also contains combat temporal state, logical time, committed impact identities, pending impact outbox entries, player records, wallets, and energy state. Runtime combat operations write to this shared document as part of their consistency and idempotency contracts. Disabling those writes without introducing a separate safe-save boundary would risk breaking combat processing and durable impact recovery; it would also not provide a previous safe snapshot to restore.
 
@@ -47,7 +47,7 @@ A simple guard around `SaveRuntimeCheckpoint` is not a sufficient fix. The same 
 - Operational checkpoint/journal recovery cannot expose a player-facing resume-from-combat path.
 - Existing impact idempotency, outbox, revision-conflict, and runtime determinism tests continue to pass.
 
-**Do not claim SAVE-01 complete until the separate safe-save boundary and these tests exist.** This document records the required direction and the verified gap; it does not pretend that the current code already enforces the rule.
+**Historical acceptance rule for the legacy path:** do not claim that these legacy constructors enforce SAVE-01. The modular `.sav` implementation and its tests are documented in `save-01-host-lifecycle-contract-v1.md` and `save-01-modular-runtime-migration-v1.md`; world persistence and per-installation legacy cutover remain separate.
 
 ## Decision: do not add a generic checkpoint coordinator yet
 
