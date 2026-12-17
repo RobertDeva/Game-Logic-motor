@@ -154,8 +154,9 @@ public sealed class SqliteCombatTemporalStateStore : JsonCombatTemporalStateStor
     public SqliteCombatTemporalStateStore(
         string databasePath,
         string slotId = "default",
-        string? legacyJsonPath = null)
-        : base(new SqliteGameSaveDocumentStorage(databasePath, slotId, legacyJsonPath))
+        string? legacyJsonPath = null,
+        bool playerOnlyPersistence = false)
+        : base(new SqliteGameSaveDocumentStorage(databasePath, slotId, legacyJsonPath), playerOnlyPersistence)
     {
     }
 }

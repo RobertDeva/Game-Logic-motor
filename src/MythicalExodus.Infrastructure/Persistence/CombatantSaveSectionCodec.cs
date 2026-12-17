@@ -9,10 +9,9 @@ using MythicalExodus.SaveSystem.Contracts;
 namespace MythicalExodus.Infrastructure.Persistence;
 
 /// <summary>
-/// Exploratory codec for combatant temporal records. This is NOT a player-save section
-/// and must not be registered in the recoverable player .sav exporter registry.
-/// Combatant records currently mix player and enemy runtime state; their persistence
-/// ownership must be separated before any production export or restore is introduced.
+/// Versioned, domain-owned representation of authoritative combatant progression.
+/// This section intentionally excludes encounter execution, scheduler, action,
+/// spatial, journal, and other operational runtime state.
 /// </summary>
 public static class CombatantSaveSectionCodec
 {

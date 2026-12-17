@@ -64,7 +64,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
         string saveFilePath,
         decimal ticksPerSecond,
         IPlayerSaveSafetyAuthority? saveSafetyAuthority = null)
-        : this(new JsonCombatTemporalStateStore(saveFilePath), ticksPerSecond, saveSafetyAuthority)
+        : this(new JsonCombatTemporalStateStore(saveFilePath, playerOnlyPersistence: true), ticksPerSecond, saveSafetyAuthority)
     {
     }
 
@@ -78,7 +78,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
         decimal ticksPerSecond,
         string? legacyJsonPath = null,
         IPlayerSaveSafetyAuthority? saveSafetyAuthority = null)
-        : this(new SqliteCombatTemporalStateStore(databasePath, slotId, legacyJsonPath), ticksPerSecond, saveSafetyAuthority)
+        : this(new SqliteCombatTemporalStateStore(databasePath, slotId, legacyJsonPath, playerOnlyPersistence: true), ticksPerSecond, saveSafetyAuthority)
     {
     }
 
@@ -155,7 +155,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     {
         ArgumentNullException.ThrowIfNull(worldSafetyState);
         var runtime = new HeadlessCombatRuntime(
-            new JsonCombatTemporalStateStore(saveFilePath), ticksPerSecond, saveSafetyAuthority: null);
+            new JsonCombatTemporalStateStore(saveFilePath, playerOnlyPersistence: true), ticksPerSecond, saveSafetyAuthority: null);
         runtime.BindWorldSafetyAuthority(worldSafetyState);
         return runtime;
     }
@@ -376,6 +376,10 @@ public sealed class HeadlessCombatRuntime : IDisposable
     /// <summary>Commits the final encounter state after all combat work has resolved.</summary>
     public void CompleteCombat()
     {
+        if (_stateStore.GetPendingImpactOutbox().Count > 0)
+            throw new InvalidOperationException(
+                "A combat encounter cannot complete while impact events remain undelivered.");
+
         if (_pendingTickJournal is not null || _pendingImpactRetry is not null ||
             _stepCoordinator.HasPendingTemporalPhase)
             throw new InvalidOperationException("A combat encounter cannot be saved while an impact or temporal phase is pending.");

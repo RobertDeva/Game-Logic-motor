@@ -23,6 +23,8 @@ public sealed class HeadlessCombatRuntimeTests
         {
             var firstRuntime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             var state = CreateState(firstRuntime.Now, postureCurrent: 100m, impactDebt: 0.8m);
+            firstRuntime.PlayerCharacters.Save(new PlayerCharacter(
+                state.EntityId, PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
             firstRuntime.RegisterCombatant(state);
 
             var firstStep = firstRuntime.AdvanceAndProcess(
@@ -60,6 +62,8 @@ public sealed class HeadlessCombatRuntimeTests
             var runtime = new HeadlessCombatRuntime(
                 path, ticksPerSecond: 60m, saveSafetyAuthority: new AllowSafePlayerSaveAuthority());
             var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
+            runtime.PlayerCharacters.Save(new PlayerCharacter(
+                state.EntityId, PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
             runtime.RegisterCombatant(state);
 
             runtime.BeginCombat();
@@ -497,6 +501,8 @@ public sealed class HeadlessCombatRuntimeTests
         {
             var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
+            runtime.PlayerCharacters.Save(new PlayerCharacter(
+                state.EntityId, PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
             runtime.RegisterCombatant(state);
             runtime.SetCombatantActive(state.EntityId, isActive: false);
 
