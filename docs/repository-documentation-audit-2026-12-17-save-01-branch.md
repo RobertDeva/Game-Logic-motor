@@ -73,3 +73,10 @@ La transacción durable también refuerza las invariantes de `PurchaseAttributeP
 También se cerró la integridad referencial al eliminar personajes: la ruta modular elimina en conjunto wallet, energía y supervivencia; la fachada rechaza la operación si el personaje sigue registrado en el estado temporal del combate. Las pruebas verifican el snapshot posterior sin registros huérfanos y la protección de personajes aún registrados.
 
 La validación CI de este conjunto de cambios queda asociada al HEAD actual de PR #96 y se registrará cuando ambos workflows finalicen.
+## 9. Integridad de energía durante la progresión
+
+La revisión de la frontera transaccional detectó que el contrato modular validaba identidad y revisión del estado de energía, pero no impedía que un snapshot actualizado suministrado por el llamador cambiara las cantidades actuales o los indicadores de desbloqueo durante una compra de atributo. La capa de aplicación documentaba que esos valores debían conservarse, pero esa regla no estaba protegida en la frontera durable.
+
+`JsonPlayerSaveStateStore.TryCommitPlayerProgression` ahora exige que las seis cantidades actuales, los identificadores de pool y los tres indicadores de desbloqueo permanezcan iguales entre los snapshots esperado y actualizado. Los máximos pueden cambiar para reflejar los atributos nuevos; el caso de uso de aplicación sigue verificando que esos máximos coincidan con las estadísticas derivadas. Se añadieron pruebas que intentan introducir una restauración de energía y un desbloqueo de especialización dentro de una progresión, y comprueban que ambos intentos se rechazan sin alterar personaje, wallet, energía, combate ni snapshot durable.
+
+Este control cierra una discrepancia entre el comportamiento descrito y el contrato real. No sustituye las pruebas de progresión completa desde el host ni cambia la política independiente de restauración de energía mediante consumibles o descanso.
