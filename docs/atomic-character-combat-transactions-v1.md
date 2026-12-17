@@ -26,7 +26,7 @@ La operación valida:
 3. que el personaje aumente exactamente un nivel mediante un único punto en un único atributo;
 4. que la wallet pertenezca al mismo jugador, reduzca el saldo y avance su revisión exactamente una vez;
 5. que la revisión del estado de combate avance exactamente una vez;
-6. que, cuando existe estado de energía, ambos snapshots pertenezcan al mismo jugador y la revisión avance exactamente una vez; la capa de aplicación verifica además que los seis máximos coincidan con el contrato de recursos actualizado;
+6. que, cuando existe estado de energía, ambos snapshots pertenezcan al mismo jugador y la revisión avance exactamente una vez; la transacción durable impide que una subida de atributo altere las cantidades actuales o desbloquee especializaciones, mientras que la capa de aplicación verifica además que los seis máximos coincidan con el contrato de recursos actualizado;
 7. que los snapshots esperados de todos los participantes sigan siendo los almacenados.
 
 Si cualquiera de los snapshots participantes está obsoleto, devuelve `false` y no persiste ninguno de los cambios.
@@ -69,5 +69,6 @@ La implementación durable sigue siendo single-process/single-instance. La coord
 - Persistencia y restauración de los tres dominios.
 - Rechazo de reintento con snapshot obsoleto.
 - Rechazo de cambios de clase/baseline/ciclo de vida, aumentos distintos de un único punto y transiciones de wallet que no debitan Almas.
+- Rechazo, en la frontera durable, de progresiones que intenten restaurar energía actual o desbloquear especializaciones; solo pueden cambiar los máximos derivados, conservando cantidades y desbloqueos.
 - Prueba concurrente que bloquea el límite de guardado y verifica que una mutación de wallet espera hasta que el snapshot de descanso se haya confirmado.
 - Ausencia de commit parcial cuando el personaje ya cambió.
