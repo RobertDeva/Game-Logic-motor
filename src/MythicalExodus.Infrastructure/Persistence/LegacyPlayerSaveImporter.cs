@@ -60,6 +60,8 @@ public static class LegacyPlayerSaveImporter
             throw new InvalidOperationException("A legacy save cannot be imported while its source runtime is in combat.");
 
         var characters = legacy.LoadAll();
+        if (characters.Count == 0)
+            throw new InvalidDataException("The legacy save contains no player characters to import; an empty modular slot will not be created.");
         var characterIds = characters.Select(character => character.Id).ToHashSet();
         var wallets = legacy.LoadAllWallets();
         var energies = legacy.LoadAllEnergyStates();
