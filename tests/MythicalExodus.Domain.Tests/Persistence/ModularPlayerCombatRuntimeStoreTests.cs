@@ -307,7 +307,7 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() => PlayerSaveAuthorizationDecision.Authorized();
         public PlayerSaveAuthorizationDecision EvaluateRestSave() => AllowRestSave
             ? PlayerSaveAuthorizationDecision.Authorized()
-            : PlayerSaveAuthorizationDecision.Denied("The test host denied the rest save.");
+            : PlayerSaveAuthorizationDecision.Rejected("The test host denied the rest save.");
     }
 
     private sealed class AllowSaveAuthority : IPlayerSaveSafetyAuthority
