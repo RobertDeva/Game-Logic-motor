@@ -206,6 +206,51 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
     }
 
     [Fact]
+    public async Task PlayerRepositoryMutationCannotInterleaveWithRestSnapshot()
+    {
+        using var directory = new TemporaryDirectory();
+        const string slot = "modular-rest-serialization";
+        using var authority = new BlockingSaveAuthority();
+        var player = CreatePlayer();
+        var wallet = MythicalExodus.Domain.Economy.SoulWallet.Create(player.Id, 500);
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var resources = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+
+        using var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority);
+        store.Save(player);
+        store.SaveWallet(wallet);
+        store.Register(new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero));
+        store.SaveAtRest();
+
+        authority.BlockRestSave = true;
+        var restSave = Task.Run(store.SaveAtRest);
+        Assert.True(authority.RestSaveEntered.Wait(TimeSpan.FromSeconds(5)));
+
+        using var mutationStarted = new ManualResetEventSlim();
+        var updatedWallet = wallet.TryCredit(25).Value;
+        var walletMutation = Task.Run(() =>
+        {
+            mutationStarted.Set();
+            store.SaveWallet(updatedWallet);
+        });
+
+        Assert.True(mutationStarted.Wait(TimeSpan.FromSeconds(5)));
+        Assert.False(walletMutation.IsCompleted);
+
+        authority.ReleaseRestSave.Set();
+        await restSave.WaitAsync(TimeSpan.FromSeconds(5));
+        await walletMutation.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var snapshot = (await new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
+        Assert.Equal(wallet, Assert.Single(snapshot.SoulWallets));
+        Assert.Equal(updatedWallet, store.LoadWallet(player.Id));
+        Assert.Equal(2, snapshot.Revision);
+    }
+
+    [Fact]
     public async Task ProgressionRejectsStaleTemporalSnapshotWithoutChangingDurableOrTemporalState()
     {
         using var directory = new TemporaryDirectory();
@@ -392,6 +437,33 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         public PlayerSaveAuthorizationDecision EvaluateRestSave() => AllowRestSave
             ? PlayerSaveAuthorizationDecision.Authorized()
             : PlayerSaveAuthorizationDecision.Rejected("The test host denied the rest save.");
+    }
+
+    private sealed class BlockingSaveAuthority : IPlayerSaveSafetyAuthority, IDisposable
+    {
+        public bool BlockRestSave { get; set; }
+        public ManualResetEventSlim RestSaveEntered { get; } = new();
+        public ManualResetEventSlim ReleaseRestSave { get; } = new();
+
+        public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() =>
+            PlayerSaveAuthorizationDecision.Authorized();
+
+        public PlayerSaveAuthorizationDecision EvaluateRestSave()
+        {
+            if (BlockRestSave)
+            {
+                RestSaveEntered.Set();
+                if (!ReleaseRestSave.Wait(TimeSpan.FromSeconds(5)))
+                    throw new TimeoutException("The test did not release the blocked rest-save authorization.");
+            }
+            return PlayerSaveAuthorizationDecision.Authorized();
+        }
+
+        public void Dispose()
+        {
+            RestSaveEntered.Dispose();
+            ReleaseRestSave.Dispose();
+        }
     }
 
     private sealed class AllowSaveAuthority : IPlayerSaveSafetyAuthority
