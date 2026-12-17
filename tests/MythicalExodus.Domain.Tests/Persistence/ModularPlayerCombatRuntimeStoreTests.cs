@@ -98,6 +98,43 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         Assert.NotEqual(interrupted, restored.Resources);
     }
 
+    [Fact]
+    public void ResolvedCombatCommitsFinalPlayerSurvivalInTheSamePlayerSnapshot()
+    {
+        using var directory = new TemporaryDirectory();
+        const string slot = "modular-complete";
+        var authority = new AllowSaveAuthority();
+        var player = CreatePlayer();
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var initial = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var finalResources = new CombatantResourceState(
+            initial.Vitality.TrySetCurrentBarValue(initial.Vitality.CurrentBar!.Current / 3m).Value,
+            initial.TrySetPostureValue(82m).Value.Posture);
+
+        using (var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority))
+        {
+            store.Save(player);
+            store.Register(new CombatTemporalState(
+                player.Id, initial, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero));
+            store.SaveAtRest();
+            store.BeginCombat();
+            Assert.True(store.TryGet(player.Id, out var current));
+            var updated = new CombatTemporalState(
+                player.Id, finalResources, contracts.Resources, current!.ImpactDebt,
+                current.DebtCapacity, current.DebtDecayTimeSeconds,
+                current.LastProcessedAt, current.PressureReceivedSinceLastUpdate,
+                current.Revision + 1);
+            Assert.True(store.TryCommit(current, updated));
+            store.CompleteCombat();
+        }
+
+        var snapshot = new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)).AsTask().GetAwaiter().GetResult()!;
+        Assert.Equal(finalResources, Assert.Single(snapshot.CombatSurvivalStates).Resources);
+        Assert.Equal(2, snapshot.Revision);
+    }
+
     private static PlayerCharacter CreatePlayer() =>
         new(EntityId.New(), PlayerClass.Warrior,
             PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
