@@ -21,7 +21,7 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// atomic replacement. An OS-exclusive slot lease prevents concurrent writes during combat, and
 /// persisted revisions reject stale JSON writers after the lease is released.
 /// </summary>
-public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore, ICombatRuntimeCheckpointStore, IGameSaveLifecycle, IDisposable
+public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore, ICombatRuntimeCheckpointStore, IGameSaveLifecycle, ICombatImpactLedgerSnapshotSource, IDisposable
 {
     private const int CurrentSchemaVersion = 9;
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
@@ -838,6 +838,17 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
             _pendingImpactOutbox.Add(updatedOutbox[^1]);
             return true;
         }
+    }
+
+    public IReadOnlyList<CombatImpactReceipt> GetCommittedImpactReceipts()
+    {
+        lock (_gate)
+            return Array.AsReadOnly(_committedImpactIds
+                .OrderBy(id => id)
+                .Select(id => new CombatImpactReceipt(
+                    id,
+                    _committedImpactFingerprints.TryGetValue(id, out var fingerprint) ? fingerprint : null))
+                .ToArray());
     }
 
     public IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox()
