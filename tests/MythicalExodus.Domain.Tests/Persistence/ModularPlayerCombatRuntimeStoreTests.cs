@@ -1,0 +1,124 @@
+using MythicalExodus.Application.Combat;
+using MythicalExodus.Application.Persistence;
+using MythicalExodus.Application.Statistics;
+using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Combat;
+using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Resources;
+using MythicalExodus.Headless.Combat;
+using MythicalExodus.Infrastructure.Persistence;
+using MythicalExodus.SaveSystem.Contracts;
+
+namespace MythicalExodus.Domain.Tests.Persistence;
+
+public sealed class ModularPlayerCombatRuntimeStoreTests
+{
+    [Fact]
+    public void SafeSaveCapturesPlayerSurvivalButNeverEnemyTemporalState_AndRuntimeReattachesIt()
+    {
+        using var directory = new TemporaryDirectory();
+        var slot = new SaveSlotId("modular-combat");
+        var authority = new AllowSaveAuthority();
+        var player = CreatePlayer();
+        var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var initial = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var changed = new CombatantResourceState(
+            initial.Vitality.TrySetCurrentBarValue(initial.Vitality.CurrentBar!.Current / 2m).Value,
+            initial.TrySetPostureValue(37m).Value.Posture);
+        var playerState = new CombatTemporalState(
+            player.Id, changed, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero);
+        var enemyId = EntityId.New();
+        var enemyResources = new CombatantResourceState(
+            new VitalityTrack([new ResourcePool(new ResourceId("enemy-vitality"), 50m, 100m)]),
+            new ResourcePool(new ResourceId("enemy-posture"), 20m, 100m));
+        var enemyState = new CombatTemporalState(
+            enemyId, enemyResources, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero);
+
+        using (var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority))
+        {
+            store.Save(player);
+            store.Register(playerState);
+            store.Register(enemyState);
+            store.SaveAtRest();
+        }
+
+        var snapshot = new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(slot).AsTask().GetAwaiter().GetResult()!;
+        Assert.Single(snapshot.CombatSurvivalStates);
+        Assert.Equal(player.Id, snapshot.CombatSurvivalStates[0].PlayerId);
+        Assert.Equal(changed, snapshot.CombatSurvivalStates[0].Resources);
+
+        using var runtime = new HeadlessCombatRuntime(directory.Path, slot, 60m, authority);
+        runtime.RegisterCombatant(definition);
+        var restored = Assert.Single(runtime.ActiveCombatants);
+        Assert.Equal(changed, restored.Resources);
+        Assert.DoesNotContain(enemyId, runtime.AllCombatants.Select(state => state.EntityId));
+    }
+
+    [Fact]
+    public void InterruptedEncounterDoesNotPublishVolatilePlayerSurvivalChanges()
+    {
+        using var directory = new TemporaryDirectory();
+        var slot = new SaveSlotId("modular-interrupted");
+        var authority = new AllowSaveAuthority();
+        var player = CreatePlayer();
+        var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var resources = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var safe = new CombatantResourceState(
+            resources.Vitality.TrySetCurrentBarValue(resources.Vitality.CurrentBar!.Current / 2m).Value,
+            resources.Posture);
+        var interrupted = new CombatantResourceState(
+            safe.Vitality,
+            safe.TrySetPostureValue(safe.Posture.Maximum).Value.Posture);
+
+        using (var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority))
+        {
+            store.Save(player);
+            store.Register(new CombatTemporalState(
+                player.Id, safe, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero));
+            store.SaveAtRest();
+            store.BeginCombat();
+            Assert.True(store.TryGet(player.Id, out var current));
+            var updated = new CombatTemporalState(
+                player.Id, interrupted, contracts.Resources, current!.ImpactDebt,
+                current.DebtCapacity, current.DebtDecayTimeSeconds,
+                current.LastProcessedAt, current.PressureReceivedSinceLastUpdate,
+                current.Revision + 1);
+            Assert.True(store.TryCommit(current, updated));
+        }
+
+        using var restarted = new HeadlessCombatRuntime(directory.Path, slot, 60m, authority);
+        restarted.RegisterCombatant(definition);
+        var restored = Assert.Single(restarted.ActiveCombatants);
+        Assert.Equal(safe, restored.Resources);
+        Assert.NotEqual(interrupted, restored.Resources);
+    }
+
+    private static PlayerCharacter CreatePlayer() =>
+        new(EntityId.New(), PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+
+    private sealed class AllowSaveAuthority : IPlayerSaveSafetyAuthority
+    {
+        public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() => PlayerSaveAuthorizationDecision.Authorized();
+        public PlayerSaveAuthorizationDecision EvaluateRestSave() => PlayerSaveAuthorizationDecision.Authorized();
+    }
+
+    private sealed class TemporaryDirectory : IDisposable
+    {
+        public TemporaryDirectory()
+        {
+            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path);
+        }
+        public string Path { get; }
+        public void Dispose()
+        {
+            if (Directory.Exists(Path)) Directory.Delete(Path, recursive: true);
+        }
+    }
+}
