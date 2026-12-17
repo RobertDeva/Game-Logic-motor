@@ -93,6 +93,7 @@ La outbox entrega al menos una vez. La idempotencia durable del commit de impact
 ## Documentos normativos y de estado
 
 - [Auditoría arquitectónica](architecture-audit.md): matriz de capacidades y riesgos comprobados.
+- [Auditoría documental SAVE-01 (17 de diciembre de 2026)](repository-documentation-audit-2026-12-17-save-01-branch.md): páginas reconciliadas y límites vigentes de la rama PR #96.
 - [Matriz completa de validación](complete-mechanics-validation-matrix.md): cobertura unitaria, integración, estrés y escenarios pendientes.
 - [Auditoría documental actual 2026-12-13](repository-documentation-audit-2026-12-13-current-main.md): reconciliación con main posterior a PR #77.
 - [Persistencia SQLite](sqlite-game-save-storage-v1.md): slots, transacciones, CAS e importación JSON heredada.
