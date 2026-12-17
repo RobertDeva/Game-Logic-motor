@@ -291,6 +291,14 @@ public sealed class JsonPlayerSaveStateStore :
             updatedCombatant.EntityId != expectedCharacter.Id ||
             updatedCombatant.Revision != checked(expectedCombatant.Revision + 1))
             throw new ArgumentException("Progression snapshots must preserve one player identity and advance combat revision once.");
+        if (updatedCharacter.Class != expectedCharacter.Class ||
+            updatedCharacter.InitialAttributes != expectedCharacter.InitialAttributes ||
+            updatedCharacter.IsActive != expectedCharacter.IsActive ||
+            !IsSingleAttributeIncrease(expectedCharacter.Attributes, updatedCharacter.Attributes))
+            throw new ArgumentException("A progression transaction must preserve class, starting attributes and lifecycle, and increase exactly one permanent attribute by one point.");
+        if (updatedWallet.Revision != checked(expectedWallet.Revision + 1) ||
+            updatedWallet.Balance >= expectedWallet.Balance)
+            throw new ArgumentException("A level-up transaction must debit the player's Soul wallet and advance its revision exactly once.");
         if (expectedEnergyState is not null &&
             (expectedEnergyState.PlayerId != expectedCharacter.Id ||
              updatedEnergyState!.PlayerId != expectedCharacter.Id ||
@@ -367,6 +375,19 @@ public sealed class JsonPlayerSaveStateStore :
     private static PlayerCharacter Clone(PlayerCharacter character) =>
         PlayerCharacter.Restore(character.Id, character.Class, character.InitialAttributes,
             character.Attributes, character.IsActive);
+
+    private static bool IsSingleAttributeIncrease(CharacterAttributes expected, CharacterAttributes updated)
+    {
+        var totalIncrease = 0;
+        foreach (var attribute in Enum.GetValues<CharacterAttribute>())
+        {
+            var increase = updated[attribute] - expected[attribute];
+            if (increase is < 0 or > 1)
+                return false;
+            totalIncrease += increase;
+        }
+        return totalIncrease == 1;
+    }
 
     private static bool HasSameCharacterState(PlayerCharacter first, PlayerCharacter second) =>
         first.Id == second.Id &&
