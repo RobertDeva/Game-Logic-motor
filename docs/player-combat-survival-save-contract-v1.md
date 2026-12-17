@@ -1,6 +1,6 @@
 # Player combat-survival save contract v1
 
-**Status:** domain contract, codec, modular repository and atomic loader/restorer integration implemented in PR #96. Production runtime integration and SAVE-01 cutover remain pending.
+**Status:** domain contract, codec, modular repository, atomic loader/restorer and modular headless-runtime integration implemented in PR #96. Legacy JSON/SQLite constructors remain for compatibility; world persistence and deployment-wide legacy import/cutover are outside this integration.
 
 ## 1. Purpose and ownership
 
@@ -61,7 +61,7 @@ The survival repository must participate in the same player-save aggregate and t
 
 The loader must decode and validate the complete survival section, verify that every record belongs to a saved PlayerCharacter, and prepare all domains before any live repository is replaced. The restorer must replace characters, wallets, energies and survival state atomically.
 
-The runtime cutover must not dual-write the legacy aggregate and modular .sav. Until the modular aggregate can supply all four player-owned domains through one transaction, the legacy store remains the only production source of truth.
+The modular headless runtime composes `JsonPlayerSaveStateStore` with an in-memory combat temporal store. `SaveAtRest` and `CompleteCombat` project player-owned Vitality/Posture into this section before one complete `.sav` transaction. Enemy combat state and encounter execution metadata remain transient. The modular runtime path does not dual-write the legacy aggregate. Existing JSON/SQLite constructors remain compatibility paths and require an explicit future migration plan; no legacy document is automatically treated as a modular `.sav`.
 
 ## 6. Acceptance tests
 
@@ -72,7 +72,9 @@ The runtime cutover must not dual-write the legacy aggregate and modular .sav. U
 5. A denied safe-save decision or stale CAS leaves the previous complete snapshot unchanged.
 6. An interrupted encounter does not commit combat-mutated survival values; the next session restores the last safe snapshot.
 7. The player survival section never contains enemy records, encounter clocks, impact ledgers, outbox entries or runtime checkpoints.
-8. The runtime does not dual-write to the legacy aggregate and modular .sav.
+8. The modular runtime does not dual-write to the legacy aggregate and modular .sav.
+9. A resolved encounter captures the final player survival state in the same snapshot transaction.
+10. Reattaching a player definition restores the saved survival resources only after validating the resource profile.
 
 ## 7. Scope boundary
 
