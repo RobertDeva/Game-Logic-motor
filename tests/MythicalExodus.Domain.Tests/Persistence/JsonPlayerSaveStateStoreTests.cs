@@ -1,7 +1,9 @@
 using MythicalExodus.Application.Persistence;
 using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Resources;
 using MythicalExodus.Infrastructure.Persistence;
 using MythicalExodus.SaveSystem.Contracts;
 
@@ -23,6 +25,10 @@ public sealed class JsonPlayerSaveStateStoreTests
 
         store.Save(character);
         store.SaveWallet(wallet);
+        store.SaveCombatSurvivalState(new PlayerCombatSurvivalState(id,
+            new CombatantResourceState(
+                new VitalityTrack([new ResourcePool(new ResourceId("player-vitality"), 65m, 100m)]),
+                new ResourcePool(new ResourceId("player-posture"), 15m, 100m)), 3));
         store.BeginCombat();
         Assert.Null(durable.Snapshot);
 
@@ -33,10 +39,14 @@ public sealed class JsonPlayerSaveStateStoreTests
         store.CompleteCombat();
 
         Assert.NotNull(durable.Snapshot);
-        Assert.Equal(3, durable.Snapshot!.Sections.Count);
+        Assert.Equal(4, durable.Snapshot!.Sections.Count);
         var restored = new JsonPlayerSaveStateStore(durable, slot, authority);
         Assert.Equal(1250, restored.LoadWallet(id)!.Balance);
         Assert.NotNull(restored.Load(id));
+        var survival = restored.LoadCombatSurvivalState(id)!;
+        Assert.Equal(65m, survival.Resources.Vitality.CurrentBar!.Current);
+        Assert.Equal(15m, survival.Resources.Posture.Current);
+        Assert.Equal(3, survival.Revision);
     }
 
     [Fact]
@@ -60,6 +70,21 @@ public sealed class JsonPlayerSaveStateStoreTests
         Assert.Equal(1, durable.Snapshot!.Revision);
         Assert.Empty(PlayerSaveSectionCodec.ReadSoulWallets(
             durable.Snapshot.Sections.Single(x => x.SectionId == PlayerSaveSectionCodec.SoulWalletSectionId)));
+    }
+
+    [Fact]
+    public void SnapshotCommit_RejectsCombatSurvivalStateWithoutOwningCharacter()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var store = new JsonPlayerSaveStateStore(
+            durable, new SaveSlotId("slot-orphan-survival"), new AllowPlayerSaveAuthority());
+        var id = EntityId.New();
+        store.SaveCombatSurvivalState(new PlayerCombatSurvivalState(id,
+            new CombatantResourceState(new VitalityTrack([]),
+                new ResourcePool(new ResourceId("posture"), 0m, 100m))));
+
+        Assert.Throws<InvalidDataException>(() => store.SaveAtRest());
+        Assert.Null(durable.Snapshot);
     }
 
     [Fact]
