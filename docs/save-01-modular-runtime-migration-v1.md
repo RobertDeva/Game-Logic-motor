@@ -37,14 +37,15 @@ The player-owned sections currently defined and supported by codecs are:
 | player.characters | Character subsystem | Character identity, class, initial attribute baseline, current attributes and lifecycle state |
 | player.souls | Economy subsystem | Soul balance and wallet revision |
 | player.energies | Resource subsystem | Aura, Mana, Prana and unlocked higher-energy pools, with revisions |
+| player.combat-survival | Player combat-survival domain | Ordered Vitality bars and the Posture pool, with resource IDs, current/maximum values and a player-state revision |
 
-These three sections are the present migration scope, not a claim that every player-owned progression domain is already represented.
+The modular JsonPlayerSaveStateStore now exports and restores these four player-owned sections through one SaveSlotCommitCoordinator transaction and one CAS revision. The loader validates all four sections and verifies that survival records belong to saved PlayerCharacters.
 
-### Player combat-survival state remains an explicit design gap
+### Production runtime integration remains a cutover gap
 
-The current combatant temporal model includes vitality and posture, but it does not distinguish player-owned survival state from enemy encounter state at the persistence boundary. Before SAVE-01 cutover, the project must define which player survival values must persist between sessions and give them a player-owned contract/section. Do not solve this by copying every combatant into the player save.
+The player combat-survival domain contract, section codec, modular repository, atomic restorer and loader integration are implemented. The production HeadlessCombatRuntime still uses the legacy temporal store as its source of truth, however; the modular repository is not yet wired to the runtime's player combat resource mutations or runtime factory.
 
-No player-vitality section is approved or implemented by this document. Its domain semantics and relationship to rest points, death, and encounter completion must be defined before adding it.
+Do not switch production persistence or dual-write the legacy aggregate and .sav. The legacy store remains the only production source of truth until the runtime can restore and capture all four player-owned domains through this single modular transaction. Do not solve this by copying every combatant into the player save.
 
 ## 4. Data that must not be part of the recoverable player save
 
@@ -93,7 +94,7 @@ A new runtime session starts with empty scheduler, action, spatial, contact and 
 
 ### Phase A — establish player-owned contracts
 1. Keep the three existing player codecs as the current .sav section set.
-2. Define the player combat-survival persistence contract separately from enemy combatant temporal state.
+2. Define and implement the player combat-survival persistence contract separately from enemy combatant temporal state.
 3. Identify and route every player progression mutation through one authorized safe-save boundary.
 4. Keep enemy/world persistence outside the player-save migration until the world model exists.
 
@@ -116,7 +117,7 @@ A new runtime session starts with empty scheduler, action, spatial, contact and 
 
 ## 9. Required acceptance tests
 
-- The player .sav contains only approved player-owned sections; the current baseline is characters, Souls and energies.
+- The player .sav contains only approved player-owned sections: characters, Souls, energies and player combat-survival.
 - Any future player combat-survival section has explicit player ownership and does not include enemy combatant records.
 - An interruption leaves the last safe player snapshot unchanged.
 - No encounter execution state, enemy temporal state, impact ledger or runtime checkpoint is loaded from the player .sav.
@@ -144,3 +145,13 @@ The production headless runtime now opens the legacy temporal store with the exp
 - `CompleteCombat` is rejected while impact outbox deliveries remain pending, and a new encounter cannot begin with undelivered entries.
 
 This is an incremental isolation boundary, not the final modular `.sav` cutover. The player temporal values still reside in the legacy aggregate; a dedicated player-owned survival section and the modular store integration remain future migration work. The world and enemy spatial rollback are still not implemented.
+
+
+## Implementation update — player combat-survival section
+
+- Added the domain projection PlayerCombatSurvivalState, containing only the owning player ID, Vitality/Posture resources and a revision.
+- Added IPlayerCombatSurvivalStateRepository and PlayerCombatSurvivalSectionCodec for the versioned player.combat-survival section.
+- JsonPlayerSaveStateStore now exports and restores the survival section together with characters, Souls and energies in one complete snapshot transaction.
+- PlayerSaveSnapshotLoader requires the section, validates its schema/domain invariants and rejects records without a matching PlayerCharacter before any state is restored.
+- The atomic restorer replaces all four domains together. Tests cover exact Vitality/Posture round-trip, malformed Vitality tracks, duplicate player records, orphan ownership and one-transaction persistence.
+- This is modular-store capability, not yet production runtime cutover. HeadlessCombatRuntime still uses the legacy aggregate; no dual-write was introduced and SAVE-01 remains incomplete.
