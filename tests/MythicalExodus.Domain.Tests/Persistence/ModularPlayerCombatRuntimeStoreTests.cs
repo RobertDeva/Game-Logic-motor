@@ -1,5 +1,6 @@
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Application.Persistence;
+using MythicalExodus.Application.Resources;
 using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
