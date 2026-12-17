@@ -95,7 +95,17 @@ public sealed class ModularPlayerCombatRuntimeStore :
     public void Save(PlayerCharacter character) { lock (_gate) _player.Save(character); }
     public PlayerCharacter? Load(EntityId id) { lock (_gate) return _player.Load(id); }
     public IReadOnlyList<PlayerCharacter> LoadAll() { lock (_gate) return _player.LoadAll(); }
-    public bool Delete(EntityId id) { lock (_gate) return _player.Delete(id); }
+    public bool Delete(EntityId id)
+    {
+        lock (_gate)
+        {
+            // A registered combatant is part of the active runtime roster and cannot
+            // be removed while its temporal state still exists.
+            if (_combat.TryGet(id, out _))
+                return false;
+            return _player.Delete(id);
+        }
+    }
     public void SaveWallet(SoulWallet wallet) { lock (_gate) _player.SaveWallet(wallet); }
     public SoulWallet? LoadWallet(EntityId id) { lock (_gate) return _player.LoadWallet(id); }
     public IReadOnlyList<SoulWallet> LoadAllWallets() { lock (_gate) return _player.LoadAllWallets(); }
