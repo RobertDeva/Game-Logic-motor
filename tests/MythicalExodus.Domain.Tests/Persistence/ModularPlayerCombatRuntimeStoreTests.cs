@@ -157,6 +157,54 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         Assert.Equal(2, snapshot.Revision);
     }
 
+    [Fact]
+    public async Task RuntimeRestartRestoresAllFourPlayerDomainsFromOneResolvedSnapshot()
+    {
+        using var directory = new TemporaryDirectory();
+        const string slot = "modular-four-domains";
+        var authority = new AllowSaveAuthority();
+        var player = CreatePlayer();
+        var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var initial = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var finalResources = new CombatantResourceState(
+            initial.Vitality.TrySetCurrentBarValue(initial.Vitality.CurrentBar!.Current / 2m).Value,
+            initial.TrySetPostureValue(41m).Value.Posture);
+        var wallet = MythicalExodus.Domain.Economy.SoulWallet.Create(player.Id, 875);
+        var energy = PlayerEnergyState.Create(player.Id, contracts.Resources);
+
+        using (var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority))
+        {
+            store.Save(player);
+            store.SaveWallet(wallet);
+            store.SaveEnergyState(energy);
+            store.Register(new CombatTemporalState(
+                player.Id, initial, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero));
+            store.SaveAtRest();
+            store.BeginCombat();
+            Assert.True(store.TryGet(player.Id, out var current));
+            Assert.True(store.TryCommit(current!, new CombatTemporalState(
+                player.Id, finalResources, contracts.Resources, current!.ImpactDebt,
+                current.DebtCapacity, current.DebtDecayTimeSeconds, current.LastProcessedAt,
+                current.PressureReceivedSinceLastUpdate, current.Revision + 1)));
+            store.SaveWallet(wallet.TryCredit(125).Value);
+            store.CompleteCombat();
+        }
+
+        using var restarted = new HeadlessCombatRuntime(directory.Path, slot, 60m, authority);
+        var restoredCharacter = restarted.PlayerCharacters.Load(player.Id);
+        Assert.NotNull(restoredCharacter);
+        Assert.Equal(player.Attributes, restoredCharacter!.Attributes);
+        Assert.Equal(1000, restarted.SoulWallets.LoadWallet(player.Id)!.Balance);
+        var restoredEnergy = restarted.PlayerEnergies.LoadEnergyState(player.Id);
+        Assert.NotNull(restoredEnergy);
+        Assert.Equal(energy.Aura.Maximum, restoredEnergy!.Aura.Maximum);
+        Assert.Equal(energy.Mana.Maximum, restoredEnergy.Mana.Maximum);
+        restarted.RegisterCombatant(definition);
+        AssertResourcesEqual(finalResources, Assert.Single(restarted.ActiveCombatants).Resources);
+    }
+
     private static void AssertResourcesEqual(CombatantResourceState expected, CombatantResourceState actual)
     {
         Assert.Equal(
