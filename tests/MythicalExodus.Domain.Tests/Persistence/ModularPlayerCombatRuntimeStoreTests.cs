@@ -405,7 +405,7 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
             player.Id, player.Class, player.InitialAttributes,
             player.Attributes.Increase(CharacterAttribute.Strength));
         var classChangedCharacter = PlayerCharacter.Restore(
-            player.Id, PlayerClass.Mage, player.InitialAttributes,
+            player.Id, PlayerClass.Reaper, player.InitialAttributes,
             player.Attributes.Increase(CharacterAttribute.Strength));
         var debitedWallet = wallet.TryDebit(10).Value;
         var creditedWallet = wallet.TryCredit(10).Value;
@@ -453,15 +453,18 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
         using var stale = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority);
         first.Register(state);
         stale.Register(state);
+        var updatedPlayer = PlayerCharacter.Restore(
+            player.Id, player.Class, player.InitialAttributes,
+            player.Attributes.Increase(CharacterAttribute.Strength));
         var debited = wallet.TryDebit(10).Value;
         var proposed = new CombatTemporalState(
             player.Id, resources, contracts.Resources, 0m, 100m, 2m,
             SimulationInstant.Zero, revision: state.Revision + 1);
 
         Assert.True(first.TryCommitPlayerProgression(
-            player, player, wallet, debited, state, proposed));
+            player, updatedPlayer, wallet, debited, state, proposed));
         Assert.False(stale.TryCommitPlayerProgression(
-            player, player, wallet, debited, state, proposed));
+            player, updatedPlayer, wallet, debited, state, proposed));
 
         Assert.True(stale.TryGet(player.Id, out var staleCurrent));
         Assert.Equal(state, staleCurrent);
