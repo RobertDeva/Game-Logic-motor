@@ -213,3 +213,18 @@ The explicit legacy importer now acquires the same exclusive per-source combat/s
 The JSON source lease uses the legacy file's .combat.lock path. The SQLite source lease uses the database path plus the same stable SHA-256 slot-key suffix used by the runtime. The source payload/database remains unchanged; the lock is coordination metadata, not a migration write.
 
 Regression tests cover rejection while either source lease is held. The importer remains explicit and one-way; no startup conversion or cutover is enabled.
+
+
+## Legacy schema compatibility matrix — 2026-12-17
+
+The importer compatibility boundary is now covered against all nine legacy schema versions. Historical schema evolution confirms that player-character records first appear in v6; Soul wallets first appear in v7; player energy pools first appear in v8; v9 is the current legacy document schema. Therefore:
+
+| Legacy schema | Player data available to import | Import policy |
+|---|---|---|
+| v1–v5 | No persisted PlayerCharacter records | Reject before target creation; do not manufacture an empty player save |
+| v6 | Player characters and any associated player combat-survival state | Import available player-owned data; wallet/energy sections remain empty |
+| v7 | v6 domains plus Soul wallets | Import characters, wallets and available survival state |
+| v8 | v7 domains plus player energy states | Import characters, wallets, energies and available survival state |
+| v9 | Current legacy domain set, plus later encounter metadata | Import only the approved player-owned domains; discard encounter-only metadata |
+
+`LegacyPlayerSaveImporterTests.ImportHandlesEverySupportedLegacySchemaWithoutChangingSource` builds downgraded JSON fixtures by removing fields absent from each historical schema, then checks the expected import/rejection behavior and source-file SHA-256 equality. Build and Test passed for commit `89dfa70`; performance benchmarks were still running at the time this note was written. This is schema-shape compatibility coverage using generated fixtures, not a claim that production player saves from every historical release have been sampled. Real archived saves should still be included in the final cutover rehearsal.
