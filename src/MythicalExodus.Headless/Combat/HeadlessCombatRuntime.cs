@@ -18,7 +18,6 @@ using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Combat.WeaponArts;
 using MythicalExodus.Infrastructure.Content;
 using MythicalExodus.Infrastructure.Persistence;
-using MythicalExodus.SaveSystem.Contracts;
 
 namespace MythicalExodus.Headless.Combat;
 
@@ -86,7 +85,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     /// <summary>Opens the modular player-owned .sav runtime. Combat encounter state remains transient.</summary>
     public HeadlessCombatRuntime(
         string saveDirectoryPath,
-        SaveSlotId slotId,
+        string slotId,
         decimal ticksPerSecond,
         IPlayerSaveSafetyAuthority saveSafetyAuthority)
         : this(ModularPlayerSaveRuntimeFactory.Open(saveDirectoryPath, slotId, saveSafetyAuthority),
@@ -206,7 +205,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     /// <summary>Creates the modular .sav runtime with authoritative world-safety authorization.</summary>
     public static HeadlessCombatRuntime CreateModularWithWorldSafety(
         string saveDirectoryPath,
-        SaveSlotId slotId,
+        string slotId,
         decimal ticksPerSecond,
         MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState)
     {
