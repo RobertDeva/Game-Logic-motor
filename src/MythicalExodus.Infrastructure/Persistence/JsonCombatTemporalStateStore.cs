@@ -928,7 +928,7 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         Dictionary<EntityId, PlayerEnergyState> PlayerEnergyStates,
         SimulationInstant CurrentInstant,
         decimal? TicksPerSecond,
-        string? RuntimeCheckpointJson) Load(string? json)
+        string? RuntimeCheckpointJson) Load(string? json, bool playerOnlyPersistence)
     {
         if (json is null)
             return (new Dictionary<EntityId, CombatTemporalState>(), [], [], [], [], [], [], [], SimulationInstant.Zero, null, null);
