@@ -51,6 +51,7 @@ public sealed class LegacyPlayerSaveImporterTests
         Assert.Equal(player.Id, Assert.Single(snapshot.EnergyStates).PlayerId);
         var survival = Assert.Single(snapshot.CombatSurvivalStates);
         Assert.Equal(player.Id, survival.PlayerId);
+        Assert.Equal(0, survival.Revision);
         Assert.Equal(80m, survival.Resources.Vitality.CurrentBar!.Current);
         Assert.Equal(25m, survival.Resources.Posture.Current);
         Assert.DoesNotContain(enemyId, snapshot.CombatSurvivalStates.Select(state => state.PlayerId));
@@ -86,6 +87,31 @@ public sealed class LegacyPlayerSaveImporterTests
         Assert.Equal(900, Assert.Single(snapshot!.SoulWallets).Balance);
         Assert.Equal(65m, Assert.Single(snapshot.CombatSurvivalStates).Resources.Vitality.CurrentBar!.Current);
         Assert.Equal(sourceHash, SHA256.HashData(File.ReadAllBytes(databasePath)));
+    }
+
+    [Fact]
+    public void ImportRejectsLegacyResourceProfilesThatDoNotMatchCurrentCharacterAttributes()
+    {
+        using var directory = new TemporaryDirectory();
+        var legacyPath = Path.Combine(directory.Path, "legacy.json");
+        var saveDirectory = Path.Combine(directory.Path, "modular");
+        var initial = PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior);
+        var upgraded = new CharacterAttributes(7, initial.Strength, initial.Agility, initial.Endurance,
+            initial.Willpower, initial.Rupture, initial.Dexterity, initial.Harmony);
+        var player = new PlayerCharacter(EntityId.New(), PlayerClass.Warrior, upgraded);
+        var legacyBaseStats = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(initial));
+        using (var legacy = new JsonCombatTemporalStateStore(legacyPath))
+        {
+            legacy.Save(player);
+            legacy.SaveEnergyState(PlayerEnergyState.Create(player.Id, legacyBaseStats.Resources));
+            legacy.Register(CreateCombatant(player.Id, 80m, 25m));
+            legacy.SaveAtRest();
+        }
+
+        Assert.Throws<InvalidDataException>(() => LegacyPlayerSaveImporter.ImportJsonFile(
+            legacyPath, saveDirectory, "campaign", new AllowSaveAuthority()));
+        Assert.False(Directory.Exists(saveDirectory) && Directory.GetFiles(saveDirectory, "*.sav").Length > 0);
     }
 
     [Fact]
