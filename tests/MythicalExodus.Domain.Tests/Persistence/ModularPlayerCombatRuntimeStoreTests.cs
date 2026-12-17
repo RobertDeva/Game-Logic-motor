@@ -206,6 +206,66 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
     }
 
     [Fact]
+    public async Task DeletingPlayerCascadesWalletEnergyAndSurvivalInOneSnapshot()
+    {
+        using var directory = new TemporaryDirectory();
+        const string slot = "modular-player-delete-cascade";
+        var authority = new AllowSaveAuthority();
+        var player = CreatePlayer();
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var resources = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var wallet = MythicalExodus.Domain.Economy.SoulWallet.Create(player.Id, 250);
+        var energy = PlayerEnergyState.Create(player.Id, contracts.Resources);
+
+        using var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority);
+        store.Save(player);
+        store.SaveWallet(wallet);
+        store.SaveEnergyState(energy);
+        store.SaveCombatSurvivalState(new PlayerCombatSurvivalState(player.Id, resources));
+        store.SaveAtRest();
+
+        Assert.True(store.Delete(player.Id));
+        Assert.Null(store.Load(player.Id));
+        Assert.Null(store.LoadWallet(player.Id));
+        Assert.Null(store.LoadEnergyState(player.Id));
+        Assert.Null(store.LoadCombatSurvivalState(player.Id));
+        store.SaveAtRest();
+
+        var snapshot = (await new PlayerSaveSnapshotLoader(
+            new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
+        Assert.Equal(2, snapshot.Revision);
+        Assert.Empty(snapshot.Characters);
+        Assert.Empty(snapshot.SoulWallets);
+        Assert.Empty(snapshot.EnergyStates);
+        Assert.Empty(snapshot.CombatSurvivalStates);
+    }
+
+    [Fact]
+    public void DeletingRegisteredCombatantIsRejectedAndPreservesPlayerDomains()
+    {
+        using var directory = new TemporaryDirectory();
+        const string slot = "modular-player-delete-registered";
+        var authority = new AllowSaveAuthority();
+        var player = CreatePlayer();
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var resources = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var wallet = MythicalExodus.Domain.Economy.SoulWallet.Create(player.Id, 250);
+
+        using var store = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, authority);
+        store.Save(player);
+        store.SaveWallet(wallet);
+        store.Register(new CombatTemporalState(
+            player.Id, resources, contracts.Resources, 0m, 100m, 2m, SimulationInstant.Zero));
+        store.SaveAtRest();
+
+        Assert.False(store.Delete(player.Id));
+        Assert.NotNull(store.Load(player.Id));
+        Assert.Equal(wallet, store.LoadWallet(player.Id));
+    }
+
+    [Fact]
     public async Task PlayerRepositoryMutationCannotInterleaveWithRestSnapshot()
     {
         using var directory = new TemporaryDirectory();
