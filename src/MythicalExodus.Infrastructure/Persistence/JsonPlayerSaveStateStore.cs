@@ -315,6 +315,9 @@ public sealed class JsonPlayerSaveStateStore :
              updatedEnergyState!.PlayerId != expectedCharacter.Id ||
              updatedEnergyState.Revision != checked(expectedEnergyState.Revision + 1)))
             throw new ArgumentException("Energy progression snapshots must preserve player identity and advance revision once.");
+        if (expectedEnergyState is not null &&
+            !PreservesEnergyProgressionState(expectedEnergyState, updatedEnergyState!))
+            throw new ArgumentException("Attribute progression may change energy maxima, but must preserve current energy amounts and specialization unlocks.");
 
         lock (_gate)
         {
@@ -406,6 +409,20 @@ public sealed class JsonPlayerSaveStateStore :
         first.InitialAttributes == second.InitialAttributes &&
         first.Attributes == second.Attributes &&
         first.IsActive == second.IsActive;
+
+    private static bool PreservesEnergyProgressionState(PlayerEnergyState expected, PlayerEnergyState updated) =>
+        expected.Aura.Id == updated.Aura.Id && expected.Aura.Current == updated.Aura.Current &&
+        expected.Mana.Id == updated.Mana.Id && expected.Mana.Current == updated.Mana.Current &&
+        expected.Prana.Id == updated.Prana.Id && expected.Prana.Current == updated.Prana.Current &&
+        expected.NaturalEnergy.Id == updated.NaturalEnergy.Id &&
+        expected.NaturalEnergy.Current == updated.NaturalEnergy.Current &&
+        expected.NaturalEnergyUnlocked == updated.NaturalEnergyUnlocked &&
+        expected.AstralPower.Id == updated.AstralPower.Id &&
+        expected.AstralPower.Current == updated.AstralPower.Current &&
+        expected.AstralPowerUnlocked == updated.AstralPowerUnlocked &&
+        expected.AbyssalEnergy.Id == updated.AbyssalEnergy.Id &&
+        expected.AbyssalEnergy.Current == updated.AbyssalEnergy.Current &&
+        expected.AbyssalEnergyUnlocked == updated.AbyssalEnergyUnlocked;
 
     private static bool HasSameEnergyProfile(PlayerEnergyState expected, PlayerEnergyState updated) =>
         expected.Aura.Id == updated.Aura.Id && expected.Aura.Maximum == updated.Aura.Maximum &&
