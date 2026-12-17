@@ -4,6 +4,7 @@ using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Resources;
 using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Infrastructure.Persistence;
 using MythicalExodus.SaveSystem.Contracts;
@@ -25,6 +26,9 @@ public sealed class LegacyPlayerSaveImporterTests
         {
             legacy.Save(player);
             legacy.SaveWallet(SoulWallet.Create(player.Id, 420));
+            var playerStatistics = new DerivedStatisticsContractFactory().Create(
+                new DerivedStatisticsCalculator().Calculate(player.Attributes));
+            legacy.SaveEnergyState(PlayerEnergyState.Create(player.Id, playerStatistics.Resources));
             legacy.Register(CreateCombatant(player.Id, 80m, 25m));
             legacy.Register(CreateCombatant(enemyId, 30m, 70m));
             legacy.SaveAtRest();
@@ -39,11 +43,12 @@ public sealed class LegacyPlayerSaveImporterTests
 
         Assert.Equal(1, result.ImportedCharacters);
         Assert.Equal(1, result.ImportedSoulWallets);
-        Assert.Equal(0, result.ImportedEnergyStates);
+        Assert.Equal(1, result.ImportedEnergyStates);
         Assert.Equal(1, result.ImportedCombatSurvivalStates);
         Assert.Equal(1, result.TargetRevision);
         Assert.Equal(player.Id, Assert.Single(snapshot!.Characters).Id);
         Assert.Equal(420, Assert.Single(snapshot.SoulWallets).Balance);
+        Assert.Equal(player.Id, Assert.Single(snapshot.EnergyStates).PlayerId);
         var survival = Assert.Single(snapshot.CombatSurvivalStates);
         Assert.Equal(player.Id, survival.PlayerId);
         Assert.Equal(80m, survival.Resources.Vitality.CurrentBar!.Current);
@@ -104,6 +109,25 @@ public sealed class LegacyPlayerSaveImporterTests
     }
 
     [Fact]
+    public void DeniedSafeSaveAuthorizationDoesNotCreateAPartialTargetSlot()
+    {
+        using var directory = new TemporaryDirectory();
+        var legacyPath = Path.Combine(directory.Path, "legacy.json");
+        var saveDirectory = Path.Combine(directory.Path, "modular");
+        var player = CreatePlayer();
+        using (var legacy = new JsonCombatTemporalStateStore(legacyPath))
+        {
+            legacy.Save(player);
+            legacy.SaveWallet(SoulWallet.Create(player.Id, 100));
+            legacy.SaveAtRest();
+        }
+
+        Assert.Throws<InvalidOperationException>(() => LegacyPlayerSaveImporter.ImportJsonFile(
+            legacyPath, saveDirectory, "campaign", new DenySaveAuthority()));
+        Assert.False(Directory.Exists(saveDirectory) && Directory.GetFiles(saveDirectory, "*.sav").Length > 0);
+    }
+
+    [Fact]
     public void ImportRejectsLegacySnapshotsWithUndeliveredImpactEventsBeforeCreatingTarget()
     {
         using var directory = new TemporaryDirectory();
@@ -131,6 +155,12 @@ public sealed class LegacyPlayerSaveImporterTests
             resources.TrySetPostureValue(posture).Value.Posture);
         return new CombatTemporalState(
             id, changed, statistics.Resources, 0m, 100m, 2m, SimulationInstant.Zero);
+    }
+
+    private sealed class DenySaveAuthority : IPlayerSaveSafetyAuthority
+    {
+        public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() => PlayerSaveAuthorizationDecision.Rejected("not safe");
+        public PlayerSaveAuthorizationDecision EvaluateRestSave() => PlayerSaveAuthorizationDecision.Rejected("not safe");
     }
 
     private sealed class AllowSaveAuthority : IPlayerSaveSafetyAuthority
