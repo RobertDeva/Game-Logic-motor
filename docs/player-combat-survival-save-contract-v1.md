@@ -1,6 +1,6 @@
 # Player combat-survival save contract v1
 
-**Status:** proposed implementation contract for PR #96. This document narrows the unresolved player-survival persistence gap identified by the migration design. It does not claim implementation or SAVE-01 completion.
+**Status:** domain contract, codec, modular repository and atomic loader/restorer integration implemented in PR #96. Production runtime integration and SAVE-01 cutover remain pending.
 
 ## 1. Purpose and ownership
 
