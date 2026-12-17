@@ -1,4 +1,5 @@
 using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Resources;
 using MythicalExodus.SaveSystem.Contracts;
@@ -13,7 +14,8 @@ public sealed record PlayerSaveStateSnapshot(
     long Revision,
     IReadOnlyList<PlayerCharacter> Characters,
     IReadOnlyList<SoulWallet> SoulWallets,
-    IReadOnlyList<PlayerEnergyState> EnergyStates);
+    IReadOnlyList<PlayerEnergyState> EnergyStates,
+    IReadOnlyList<PlayerCombatSurvivalState> CombatSurvivalStates);
 
 /// <summary>
 /// Loads and validates every required player-owned section before exposing any
@@ -42,7 +44,8 @@ public sealed class PlayerSaveSnapshotLoader
         {
             PlayerSaveSectionCodec.CharacterSectionId,
             PlayerSaveSectionCodec.SoulWalletSectionId,
-            PlayerSaveSectionCodec.EnergySectionId
+            PlayerSaveSectionCodec.EnergySectionId,
+            PlayerCombatSurvivalSectionCodec.SectionId
         };
         foreach (var sectionId in required)
             if (!sections.ContainsKey(sectionId))
@@ -52,15 +55,18 @@ public sealed class PlayerSaveSnapshotLoader
         var characters = PlayerSaveSectionCodec.ReadCharacters(sections[PlayerSaveSectionCodec.CharacterSectionId]);
         var wallets = PlayerSaveSectionCodec.ReadSoulWallets(sections[PlayerSaveSectionCodec.SoulWalletSectionId]);
         var energies = PlayerSaveSectionCodec.ReadEnergyStates(sections[PlayerSaveSectionCodec.EnergySectionId]);
+        var combatSurvival = PlayerCombatSurvivalSectionCodec.Read(sections[PlayerCombatSurvivalSectionCodec.SectionId]);
 
         var characterIds = characters.Select(character => character.Id).ToHashSet();
         if (wallets.Any(wallet => !characterIds.Contains(wallet.PlayerId)))
             throw new InvalidDataException("The save contains a Soul wallet without a matching player character.");
         if (energies.Any(state => !characterIds.Contains(state.PlayerId)))
             throw new InvalidDataException("The save contains an energy state without a matching player character.");
+        if (combatSurvival.Any(state => !characterIds.Contains(state.PlayerId)))
+            throw new InvalidDataException("The save contains a combat-survival state without a matching player character.");
 
         return new PlayerSaveStateSnapshot(
             snapshot.SlotId, snapshot.GameId, snapshot.SaveId, snapshot.Revision,
-            characters, wallets, energies);
+            characters, wallets, energies, combatSurvival);
     }
 }
