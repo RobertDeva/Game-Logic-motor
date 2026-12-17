@@ -129,7 +129,18 @@ public sealed class JsonPlayerSaveStateStore :
     public bool Delete(EntityId entityId)
     {
         if (entityId.IsEmpty) throw new ArgumentException("A valid character identifier is required.", nameof(entityId));
-        lock (_gate) return _characters.Remove(entityId);
+        lock (_gate)
+        {
+            if (!_characters.Remove(entityId))
+                return false;
+
+            // Player-owned records are one aggregate for snapshot integrity. Removing
+            // the character must not leave orphaned wallet, energy, or survival sections.
+            _wallets.Remove(entityId);
+            _energies.Remove(entityId);
+            _combatSurvival.Remove(entityId);
+            return true;
+        }
     }
 
     public void SaveWallet(SoulWallet wallet)
