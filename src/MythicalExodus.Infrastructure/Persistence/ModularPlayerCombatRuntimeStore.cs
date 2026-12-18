@@ -25,6 +25,7 @@ public sealed class ModularPlayerCombatRuntimeStore :
     IGameSaveLifecycle,
     IGameSaveTransactionStore,
     IPlayerSoulRewardTransactionStore,
+    IPlayerCharacterCreationTransactionStore,
     ICombatRuntimeCheckpointStore,
     IDisposable
 {
@@ -93,6 +94,17 @@ public sealed class ModularPlayerCombatRuntimeStore :
     // Player-domain operations share the runtime gate with lifecycle snapshots and
     // progression commits. This prevents a repository write from interleaving between
     // combat-survival capture and the durable rest/completion transaction.
+    public bool TryCreatePlayerAggregate(PlayerCharacter character, SoulWallet soulWallet, PlayerEnergyState energyState)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+        lock (_gate)
+        {
+            if (_combat.TryGet(character.Id, out _))
+                return false;
+            return _player.TryCreatePlayerAggregate(character, soulWallet, energyState);
+        }
+    }
+
     public void Save(PlayerCharacter character) { lock (_gate) _player.Save(character); }
     public PlayerCharacter? Load(EntityId id) { lock (_gate) return _player.Load(id); }
     public IReadOnlyList<PlayerCharacter> LoadAll() { lock (_gate) return _player.LoadAll(); }

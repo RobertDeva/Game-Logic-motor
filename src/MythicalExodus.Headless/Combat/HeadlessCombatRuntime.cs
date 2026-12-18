@@ -53,6 +53,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     private readonly MythicalExodus.Application.Economy.ISoulWalletReader _soulWalletReader;
     private readonly IPlayerEnergyStateReader _playerEnergyReader;
     private readonly PlayerEnergyStateService _playerEnergyService;
+    private readonly PlayerCharacterCreationService? _playerCharacterCreationService;
     private readonly SoulRewardService? _soulRewardService;
     private readonly CombatantRegistrationService _combatantRegistration;
     private readonly CombatImpactResolutionCoordinator _impactResolver;
@@ -160,6 +161,9 @@ public sealed class HeadlessCombatRuntime : IDisposable
         _soulWalletReader = new SoulWalletReadOnlyView(soulWallets);
         _playerEnergyReader = new PlayerEnergyReadOnlyView(playerEnergies);
         _playerEnergyService = new PlayerEnergyStateService(playerEnergies, mutationAuthority: energyMutationAuthority);
+        _playerCharacterCreationService = saveTransactionStore is IPlayerCharacterCreationTransactionStore creationStore
+            ? new PlayerCharacterCreationService(creationStore)
+            : null;
         _soulRewardService = saveTransactionStore is IPlayerSoulRewardTransactionStore rewardTransactions && soulRewardAuthority is not null
             ? new SoulRewardService(_soulWalletReader, rewardTransactions, soulRewardAuthority)
             : null;
@@ -538,6 +542,31 @@ public sealed class HeadlessCombatRuntime : IDisposable
 
     /// <summary>Player-character repository sharing the same atomic save document as combat state.</summary>
     public IPlayerCharacterRepository PlayerCharacters => _playerCharacterRepository;
+
+    /// <summary>
+    /// Creates a new player and atomically persists its class baseline, initial Soul
+    /// wallet and derived basic/higher-energy pools. Legacy save backends do not support
+    /// this cross-domain creation transaction and fail closed.
+    /// </summary>
+    public Result<PlayerCharacterCreationResult> CreatePlayerCharacter(
+        EntityId playerId,
+        PlayerClass playerClass,
+        long initialSoulBalance)
+    {
+        if (_playerCharacterCreationService is null)
+            return Result<PlayerCharacterCreationResult>.Failure(new GameError(
+                "character.creation.transaction_unavailable",
+                "Atomic player creation requires the modular player-save transaction store."));
+
+        lock (_identityGate)
+        {
+            if (_stateStore.TryGet(playerId, out _))
+                return Result<PlayerCharacterCreationResult>.Failure(new GameError(
+                    "character.creation.identity_in_use",
+                    "The requested identity is already registered in the combat runtime."));
+            return _playerCharacterCreationService.Create(playerId, playerClass, initialSoulBalance);
+        }
+    }
 
     /// <summary>Read-only player Soul wallet access. Mutations are not exposed by the runtime facade.</summary>
     public MythicalExodus.Application.Economy.ISoulWalletReader SoulWallets => _soulWalletReader;

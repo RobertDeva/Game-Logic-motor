@@ -18,6 +18,61 @@ namespace MythicalExodus.Domain.Tests.Combat;
 public sealed class HeadlessCombatRuntimeTests
 {
     [Fact]
+    public void Modular_runtime_creates_and_reloads_player_aggregate_atomically()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        const string slot = "player-creation";
+        try
+        {
+            using (var runtime = new HeadlessCombatRuntime(
+                directory, slot, 60m, new AllowSafePlayerSaveAuthority()))
+            {
+                var playerId = EntityId.New();
+                var created = runtime.CreatePlayerCharacter(playerId, PlayerClass.MagicSwordsman, 275);
+
+                Assert.True(created.IsSuccess);
+                Assert.Equal(275L, runtime.SoulWallets.LoadWallet(playerId)!.Balance);
+                Assert.Equal(created.Value.EnergyState, runtime.PlayerEnergies.LoadEnergyState(playerId));
+                Assert.NotNull(runtime.PlayerCharacters.Load(playerId));
+            }
+
+            using var restarted = new HeadlessCombatRuntime(
+                directory, slot, 60m, new AllowSafePlayerSaveAuthority());
+            var restored = restarted.PlayerCharacters.LoadAll();
+            var character = Assert.Single(restored);
+            Assert.Equal(PlayerClass.MagicSwordsman, character.Class);
+            Assert.Equal(275L, restarted.SoulWallets.LoadWallet(character.Id)!.Balance);
+            Assert.Equal(
+                new DerivedStatisticsContractFactory().Create(
+                    new DerivedStatisticsCalculator().Calculate(character.Attributes)).Resources.MaximumMana.Value,
+                restarted.PlayerEnergies.LoadEnergyState(character.Id)!.Mana.Maximum);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Legacy_runtime_rejects_atomic_player_creation()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var result = runtime.CreatePlayerCharacter(EntityId.New(), PlayerClass.Warrior, 0);
+
+            Assert.True(result.IsFailure);
+            Assert.Equal("character.creation.transaction_unavailable", result.Error!.Code);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Public_player_wallet_and_energy_facades_cannot_be_cast_to_mutable_repositories()
     {
         var path = CreateTemporaryPath();

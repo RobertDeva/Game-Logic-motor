@@ -1,4 +1,5 @@
 using MythicalExodus.Application.Persistence;
+using MythicalExodus.Application.Characters;
 using MythicalExodus.Application.Economy;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
@@ -12,6 +13,58 @@ namespace MythicalExodus.Domain.Tests.Persistence;
 
 public sealed class JsonPlayerSaveStateStoreTests
 {
+    [Fact]
+    public void PlayerCreationPersistsCharacterWalletAndDerivedEnergyAsOneSnapshot()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var slot = new SaveSlotId("slot-player-creation");
+        var store = new JsonPlayerSaveStateStore(durable, slot, new AllowPlayerSaveAuthority());
+        var playerId = EntityId.New();
+        var service = new PlayerCharacterCreationService(store);
+
+        var created = service.Create(playerId, PlayerClass.Warrior, initialSoulBalance: 125);
+
+        Assert.True(created.IsSuccess);
+        Assert.Equal(playerId, created.Value.Character.Id);
+        Assert.Equal(1, created.Value.Character.Level);
+        Assert.Equal(125L, created.Value.SoulWallet.Balance);
+        Assert.Equal(0L, created.Value.EnergyState.Revision);
+        Assert.Equal(created.Value.EnergyState.Aura.Maximum, created.Value.EnergyState.Aura.Current);
+        Assert.Equal(created.Value.EnergyState.Mana.Maximum, created.Value.EnergyState.Mana.Current);
+        Assert.Equal(created.Value.EnergyState.Prana.Maximum, created.Value.EnergyState.Prana.Current);
+        Assert.False(created.Value.EnergyState.NaturalEnergyUnlocked);
+        Assert.False(created.Value.EnergyState.AstralPowerUnlocked);
+        Assert.False(created.Value.EnergyState.AbyssalEnergyUnlocked);
+        Assert.NotNull(durable.Snapshot);
+        Assert.Equal(1L, durable.Snapshot!.Revision);
+
+        var restored = new JsonPlayerSaveStateStore(durable, slot, new AllowPlayerSaveAuthority());
+        Assert.NotNull(restored.Load(playerId));
+        Assert.Equal(125L, restored.LoadWallet(playerId)!.Balance);
+        Assert.Equal(created.Value.EnergyState, restored.LoadEnergyState(playerId));
+    }
+
+    [Fact]
+    public void PlayerCreationRejectsDuplicateIdentityWithoutChangingTheExistingAggregate()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var slot = new SaveSlotId("slot-player-creation-duplicate");
+        var store = new JsonPlayerSaveStateStore(durable, slot, new AllowPlayerSaveAuthority());
+        var playerId = EntityId.New();
+        var service = new PlayerCharacterCreationService(store);
+
+        var first = service.Create(playerId, PlayerClass.Warrior, 0);
+        var duplicate = service.Create(playerId, PlayerClass.Reaper, 500);
+
+        Assert.True(first.IsSuccess);
+        Assert.True(duplicate.IsFailure);
+        Assert.Equal("character.creation.conflict", duplicate.Error!.Code);
+        Assert.Equal(1L, durable.Snapshot!.Revision);
+        Assert.Equal(PlayerClass.Warrior, store.Load(playerId)!.Class);
+        Assert.Equal(0L, store.LoadWallet(playerId)!.Balance);
+        Assert.Equal(first.Value.EnergyState, store.LoadEnergyState(playerId));
+    }
+
     [Fact]
     public void PlayerMutationsRemainVolatileDuringCombatAndCommitTogetherAfterResolution()
     {

@@ -24,7 +24,8 @@ public sealed class JsonPlayerSaveStateStore :
     IPlayerSaveStateRestorer,
     IGameSaveLifecycle,
     IGameSaveTransactionStore,
-    IPlayerSoulRewardTransactionStore
+    IPlayerSoulRewardTransactionStore,
+    IPlayerCharacterCreationTransactionStore
 {
     private readonly object _gate = new();
     private readonly SaveSlotId _slotId;
@@ -109,6 +110,56 @@ public sealed class JsonPlayerSaveStateStore :
             if (!decision.IsAuthorized)
                 throw new InvalidOperationException(decision.Reason ?? "The host denied the rest save.");
             CommitSnapshot();
+        }
+    }
+
+    public bool TryCreatePlayerAggregate(
+        PlayerCharacter character,
+        SoulWallet soulWallet,
+        PlayerEnergyState energyState)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+        ArgumentNullException.ThrowIfNull(soulWallet);
+        ArgumentNullException.ThrowIfNull(energyState);
+        if (soulWallet.PlayerId != character.Id || energyState.PlayerId != character.Id ||
+            character.Level != 1 || soulWallet.Revision != 0 || energyState.Revision != 0)
+            throw new ArgumentException("A new player aggregate must share one identity and contain initial revision-zero records.");
+
+        lock (_gate)
+        {
+            if (_combatInProgress ||
+                _characters.ContainsKey(character.Id) ||
+                _wallets.ContainsKey(character.Id) ||
+                _energies.ContainsKey(character.Id) ||
+                _combatSurvival.ContainsKey(character.Id))
+                return false;
+
+            var storedCharacter = Clone(character);
+            _characters.Add(character.Id, storedCharacter);
+            _wallets.Add(soulWallet.PlayerId, soulWallet);
+            _energies.Add(energyState.PlayerId, energyState);
+            try
+            {
+                // Character identity, initial wallet and all six energy pools become
+                // durable in one complete .sav snapshot or none of them do.
+                CommitSnapshot();
+                return true;
+            }
+            catch (InvalidOperationException exception) when (
+                exception.Message.Contains("changed concurrently", StringComparison.Ordinal))
+            {
+                _characters.Remove(character.Id);
+                _wallets.Remove(soulWallet.PlayerId);
+                _energies.Remove(energyState.PlayerId);
+                return false;
+            }
+            catch
+            {
+                _characters.Remove(character.Id);
+                _wallets.Remove(soulWallet.PlayerId);
+                _energies.Remove(energyState.PlayerId);
+                throw;
+            }
         }
     }
 
