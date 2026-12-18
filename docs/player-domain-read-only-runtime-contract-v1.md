@@ -46,4 +46,4 @@ The headless runtime is an integration boundary, not a general-purpose persisten
 3. Introduce host-owned character bootstrap that creates the player character, zero-balance wallet and energy state from the derived resource profile as one lifecycle operation.
 4. Coordinate consumable restoration with an authoritative inventory-consumption result.
 5. Ensure each host implementation of `IPlayerEnergyMutationAuthority` reads authoritative world/mission state and cannot be satisfied by UI flags or caller assertions.
-6. Add bypass tests for host event forgery, duplicate reward IDs, alternate IDs for the same event, stale sessions and failed durable commits before exposing commands to plugins, mods or other untrusted consumers.
+6. Keep bypass tests for host event forgery, duplicate reward IDs, alternate IDs for the same event, stale sessions and failed durable commits before exposing commands to plugins, mods or other untrusted consumers. Current coverage includes unauthorized claims, duplicate receipt replay after restart, stale-session rollback and rejection by the legacy JSON runtime.
