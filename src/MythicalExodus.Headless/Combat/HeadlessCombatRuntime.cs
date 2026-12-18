@@ -524,10 +524,6 @@ public sealed class HeadlessCombatRuntime : IDisposable
     public Result<PlayerEnergyState> SpendPlayerEnergy(EntityId playerId, PlayerEnergyType energy, decimal amount) =>
         _playerEnergyService.Spend(playerId, energy, amount);
 
-    /// <summary>Restores energy through a consumable command; inventory consumption remains host-coordinated.</summary>
-    public Result<PlayerEnergyState> RestorePlayerEnergyFromConsumable(EntityId playerId, PlayerEnergyType energy, decimal amount) =>
-        _playerEnergyService.RestoreFromConsumable(playerId, energy, amount);
-
     // Trusted test/host composition access only. These writers are intentionally not
     // part of the public runtime API and are not available to plugins or game scripts.
     internal ISoulWalletRepository SoulWalletRepository => _soulWallets;
