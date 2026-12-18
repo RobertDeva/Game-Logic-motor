@@ -83,3 +83,12 @@ Este control cierra una discrepancia entre el comportamiento descrito y el contr
 ## 10. Validación de la corrección de energía
 
 Los workflows push y pull_request de los commits de implementación `0bedc6562aeb771812a24470b2d94457e84bc261` y pruebas `ce4a47bb6a922d85d4b86eca44758b803176f8e2` completaron Restore, Build y Test correctamente. En la consulta posterior, BenchmarkDotNet seguía en ejecución y la carga de informes estaba pendiente. El HEAD de la rama incluye después actualizaciones documentales; sus workflows también estaban en curso al registrar este informe. No se declara la CI completa hasta que benchmarks y publicación de informes finalicen.
+
+
+## 11. Proyección derivada y publicación transaccional de caché
+
+La auditoría del recorrido PurchaseAttributePoint encontró que Compose(updatedDefinition) llamaba a DerivedStatisticsProjectionCache.GetOrUpdate antes del commit durable. Aunque el contrato transaccional protegía los datos persistidos, un rechazo por seguridad o CAS podía dejar la caché rebuildable adelantada respecto al personaje confirmado. Los consumidores actuales usan la composición adjunta, pero esa mutación anticipada debilitaba la invariante de que un intento fallido no publica estado derivado.
+
+Se añadió DerivedStatisticsProjectionCache.Preview, que calcula un snapshot candidato sin modificar la entrada registrada. La compra usa esa proyección para validar recursos y máximos de energía; solo después de que TryCommitPlayerProgression confirma el snapshot durable publica los atributos en la caché mediante GetOrUpdate y sustituye la composición adjunta. Se añadió una prueba de regresión que verifica que Preview no cambia revisión ni valores de la proyección existente.
+
+Esta corrección mantiene el cálculo de estadísticas separado de la publicación de su proyección: una operación rechazada no avanza la caché. La prueba unitaria se añadió en DerivedStatisticsProjectionCacheTests; la validación CI del nuevo HEAD queda pendiente hasta que termine el workflow disparado por el push.
