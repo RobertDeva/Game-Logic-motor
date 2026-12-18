@@ -174,7 +174,10 @@ public sealed class CombatantRegistrationService
                     "Impact Debt policy cannot change during an attached combatant definition update."));
             }
 
-            var composition = Compose(definition);
+            // Build the candidate profile without publishing it to the shared projection cache.
+            // Invalid resource transitions and failed temporal CAS must leave the registered
+            // derived-statistics projection aligned with the currently committed definition.
+            var composition = Compose(definition, previewStatistics: true);
             if (updatedResources.Posture.Id != composition.Resources.Posture.Id ||
                 updatedResources.Posture.Maximum != composition.Resources.Posture.Maximum ||
                 !MatchesRemainingVitalityProfile(updatedResources.Vitality, composition.Resources.Vitality))
@@ -202,6 +205,7 @@ public sealed class CombatantRegistrationService
                     "The combatant changed before the definition update could be committed. Refresh and retry."));
             }
 
+            _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes);
             _definitions[definition.EntityId] = composition with { Resources = updatedResources };
             return Result<long>.Success(updatedState.Revision);
         }
