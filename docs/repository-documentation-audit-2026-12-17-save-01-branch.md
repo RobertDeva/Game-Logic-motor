@@ -118,7 +118,7 @@ La corrección de exclusividad jugador/enemigo de la sección 13 cubría las API
 
 La API sin rol ahora rechaza cualquier identidad que ya tenga un personaje guardado y exige usar la sobrecarga explícita. La sobrecarga con rol valida la compatibilidad de identidad y delega en un núcleo privado común, evitando que la ruta Player válida vuelva a pasar por la restricción de la API sin rol. Las pruebas que registraban jugadores guardados mediante el método sin rol se actualizaron para declarar `CombatantRole.Player`; los usos sin rol para estados temporales sin personaje persistido conservan su comportamiento.
 
-Se añadió `Saved_player_identity_requires_explicit_role_for_low_level_temporal_registration`, que verifica rechazo sin inserción por la API sin rol y aceptación por la ruta explícita Player. La CI del nuevo HEAD debe completar Restore, Build, Test, benchmarks y publicación de informes antes de declarar validada esta ampliación.
+Se añadió `Saved_player_identity_requires_explicit_role_for_low_level_temporal_registration`, que verifica rechazo sin inserción por la API sin rol y aceptación por la ruta explícita Player. La corrección de la sección 14 quedó validada en los workflows push #50246934501 y pull_request #50246943406: ambos completaron Restore, Build, Test, benchmarks y publicación de informes con éxito. La validación de esta sección 15 permanece pendiente de los workflows del commit de pruebas `13274d4b04677015b61c0ff0111f5ca129eb9b50`.
 
 
 ## 15. Identidad del recurso Postura al restaurar supervivencia
