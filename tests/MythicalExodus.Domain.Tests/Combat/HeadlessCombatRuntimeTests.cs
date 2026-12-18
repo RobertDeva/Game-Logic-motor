@@ -1,5 +1,7 @@
 using System.Text.Json;
 using MythicalExodus.Application.Combat;
+using MythicalExodus.Application.Economy;
+using MythicalExodus.Application.Resources;
 using MythicalExodus.Application.Persistence;
 using MythicalExodus.Domain.Actions;
 using MythicalExodus.Domain.Characters;
@@ -15,6 +17,25 @@ namespace MythicalExodus.Domain.Tests.Combat;
 
 public sealed class HeadlessCombatRuntimeTests
 {
+    [Fact]
+    public void Public_player_wallet_and_energy_facades_cannot_be_cast_to_mutable_repositories()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+
+            Assert.IsAssignableFrom<ISoulWalletReader>(runtime.SoulWallets);
+            Assert.IsNotAssignableFrom<ISoulWalletRepository>(runtime.SoulWallets);
+            Assert.IsAssignableFrom<IPlayerEnergyStateReader>(runtime.PlayerEnergies);
+            Assert.IsNotAssignableFrom<IPlayerEnergyStateRepository>(runtime.PlayerEnergies);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     [Fact]
     public void Interrupted_combat_reloads_the_last_safe_snapshot()
     {
