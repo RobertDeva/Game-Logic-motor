@@ -73,3 +73,5 @@ La implementación durable sigue siendo single-process/single-instance. La coord
 - Prueba concurrente que bloquea el límite de guardado y verifica que una mutación de wallet espera hasta que el snapshot de descanso se haya confirmado.
 - Ausencia de commit parcial cuando el personaje ya cambió.
 - `DerivedStatisticsProjectionCache.Preview` calcula candidatos sin alterar la revisión ni los valores de la proyección registrada; la publicación de la nueva proyección ocurre después del commit durable de progresión.
+
+- `CombatantRegistrationService.UpdateDefinition` aplica la misma regla de publicación: calcula el perfil candidato con `Preview`, valida la transición de Vitalidad/Postura y confirma el estado temporal mediante revisión; solo después actualiza la caché derivada y la definición adjunta. Un perfil rechazado o un conflicto temporal no adelanta la proyección registrada.
