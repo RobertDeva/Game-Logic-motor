@@ -10,7 +10,7 @@ Construir en C# un núcleo de reglas de juego independiente de cualquier motor g
 
 El repositorio contiene un núcleo lógico en desarrollo con sistemas de dominio, aplicación, infraestructura de persistencia y un host headless. La base incluye identidad/ciclo de vida del jugador, clases y atributos, 54 estadísticas derivadas, grafo de dependencias y caché selectiva, recursos de combate, perfiles de combatientes, cálculo y resolución central de impactos, Resonancia del Impacto y Deuda, reloj y procesamiento temporal, wallet de Almas, seis pools de energía, progresión transaccional, contratos/validación de acciones y sistema Nemesis.
 
-La persistencia de partidas utiliza **SQLite con múltiples slots, transacciones, control de revisión e importación de JSON heredado**. Los catálogos y assets authored/static permanecen en JSON. Esto no equivale todavía a un guardado integral del personaje o del mundo; el estado espacial runtime no está incluido en el contrato persistente actual.
+La persistencia de partidas utiliza **SQLite con múltiples slots, transacciones, control de revisión e importación de JSON heredado**. Los guardados se confirman únicamente en descansos y al finalizar combates; durante el combate los cambios permanecen en memoria y una interrupción devuelve al último guardado seguro. Los catálogos y assets authored/static permanecen en JSON. Esto no equivale todavía a un guardado integral del personaje o del mundo; el estado espacial runtime no está incluido en el contrato persistente actual.
 
 ### Combate
 
@@ -76,6 +76,7 @@ dotnet test --no-build
 - [Persistencia del personaje jugador v1.0](docs/player-character-persistence-v1.md)
 - [Almacén compartido de guardado v1.0](docs/shared-game-save-store-v1.md)
 - [Persistencia SQLite con slots v1.0](docs/sqlite-game-save-storage-v1.md)
+- [Política de guardado en límites seguros v1.0](docs/safe-combat-save-policy-v1.md)
 - [Transacción atómica de progresión, wallet y combate v1.0](docs/atomic-character-combat-transactions-v1.md)
 - [Catálogo versionado de perfiles de combatientes v1.0](docs/versioned-combatant-content-catalog-v1.md)
 - [Límites de propiedad de datos v1.0](docs/data-ownership-enforcement-v1.md)

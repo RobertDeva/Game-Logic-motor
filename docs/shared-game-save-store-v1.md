@@ -2,7 +2,7 @@
 
 ## Decisión
 
-El documento versionado compartido conserva los dominios que deben participar en una misma transacción de partida. El backend durable activo es SQLite con múltiples slots; cada slot contiene el documento versionado completo como payload JSON. El serializer y las migraciones existentes se reutilizan, sin convertir JSON authored/static en datos de guardado.
+El documento versionado compartido conserva los dominios que deben participar en una misma transacción de partida. El backend durable activo es SQLite con múltiples slots; cada slot contiene el documento versionado completo como payload JSON. El serializer y las migraciones existentes se reutilizan, sin convertir JSON authored/static en datos de guardado. La política de escritura es por límites seguros: no se escribe ningún estado ni checkpoint durable durante un combate; se confirma el estado final al completar el encuentro o el estado del jugador en un descanso.
 
 El documento contiene estado de combate temporal, personajes, wallets de Almas, estados de energía, IDs de impactos comprometidos y outbox. No es todavía un guardado integral del mundo.
 

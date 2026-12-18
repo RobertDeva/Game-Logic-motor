@@ -114,6 +114,61 @@ public sealed class SqliteCombatTemporalStateStoreTests
             new SqliteCombatTemporalStateStore(databasePath, " slot "));
     }
 
+    [Fact]
+    public void KeepsTheLastSafeSnapshotDuringCombatAndCommitsOnlyAfterCompletion()
+    {
+        using var directory = new TemporaryDirectory();
+        var databasePath = Path.Combine(directory.Path, "saves.sqlite3");
+
+        var store = new SqliteCombatTemporalStateStore(databasePath, "campaign");
+        store.ConfigureTickRate(60m);
+        store.SetCurrentInstant(new SimulationInstant(10));
+        store.BeginCombat();
+        store.SetCurrentInstant(new SimulationInstant(99));
+        store.SaveRuntimeCheckpoint("""{"combat":"in-progress"}""");
+
+        var interrupted = new SqliteCombatTemporalStateStore(databasePath, "campaign");
+        Assert.Equal(new SimulationInstant(10), interrupted.CurrentInstant);
+        Assert.Null(interrupted.LoadRuntimeCheckpoint());
+
+        store.CompleteCombat();
+
+        var completed = new SqliteCombatTemporalStateStore(databasePath, "campaign");
+        Assert.Equal(new SimulationInstant(99), completed.CurrentInstant);
+        Assert.Equal("""{"combat":"in-progress"}""", completed.LoadRuntimeCheckpoint());
+        Assert.False(store.IsCombatInProgress);
+    }
+
+    [Fact]
+    public void RejectsRestSaveWhileCombatIsInProgress()
+    {
+        using var directory = new TemporaryDirectory();
+        var databasePath = Path.Combine(directory.Path, "saves.sqlite3");
+
+        var store = new SqliteCombatTemporalStateStore(databasePath, "campaign");
+        store.ConfigureTickRate(60m);
+        store.BeginCombat();
+
+        Assert.Throws<InvalidOperationException>(() => store.SaveAtRest());
+        Assert.Throws<InvalidOperationException>(() => store.BeginCombat());
+    }
+
+    [Fact]
+    public void AllowsRestSaveOutsideCombat()
+    {
+        using var directory = new TemporaryDirectory();
+        var databasePath = Path.Combine(directory.Path, "saves.sqlite3");
+
+        var store = new SqliteCombatTemporalStateStore(databasePath, "campaign");
+        store.ConfigureTickRate(60m);
+        store.SetCurrentInstant(new SimulationInstant(25));
+        store.SaveAtRest();
+
+        var reopened = new SqliteCombatTemporalStateStore(databasePath, "campaign");
+        Assert.Equal(new SimulationInstant(25), reopened.CurrentInstant);
+        Assert.False(reopened.IsCombatInProgress);
+    }
+
     private sealed class TemporaryDirectory : IDisposable
     {
         public TemporaryDirectory()

@@ -17,7 +17,7 @@ The infrastructure creates the `GameSaveSlots` table:
 | `Revision` | Monotonically increasing slot revision |
 | `UpdatedAtUtc` | UTC timestamp of the last committed write |
 
-Every mutation serializes the complete current document and commits it in one SQLite transaction. Writes use revision compare-and-swap. If another runtime instance has changed the slot since it was opened, the stale writer is rejected; callers must reopen the slot rather than overwrite newer state.
+Outside combat, every mutation serializes the complete current document and commits it in one SQLite transaction. During combat, mutations remain in memory and durable writes are suspended. `CompleteCombat()` commits the final resolved snapshot; `SaveAtRest()` commits at a rest point and is rejected during combat. Writes use revision compare-and-swap. If another runtime instance has changed the slot since it was opened, the stale writer is rejected; callers must reopen the slot rather than overwrite newer state.
 
 WAL mode, foreign-key enforcement, and a bounded busy timeout are enabled. The current storage adapter intentionally keeps the existing versioned document serializer and schema migration logic, rather than splitting the authoritative aggregate into independently committed tables.
 

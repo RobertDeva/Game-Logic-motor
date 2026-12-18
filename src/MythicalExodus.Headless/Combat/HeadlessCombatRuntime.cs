@@ -31,6 +31,7 @@ public sealed class HeadlessCombatRuntime
     private readonly decimal _ticksPerSecond;
     private readonly CombatEncounterActionScheduler _actionScheduler;
     private readonly ICombatRuntimeCheckpointStore _runtimeCheckpointStore;
+    private readonly IGameSaveLifecycle _saveLifecycle;
     private int _checkpointSuppressionDepth;
     private readonly CombatActionInputRouter _actionInputs;
     private readonly CombatSpatialSimulation _spatialSimulation;
@@ -80,6 +81,7 @@ public sealed class HeadlessCombatRuntime
         durableStore.ConfigureTickRate(settings.TicksPerSecond);
         _stateStore = durableStore;
         _runtimeCheckpointStore = durableStore;
+        _saveLifecycle = durableStore;
         _playerCharacters = durableStore;
         _soulWallets = durableStore;
         _playerEnergies = durableStore;
@@ -163,7 +165,7 @@ public sealed class HeadlessCombatRuntime
                 throw new InvalidDataException("The pending temporal tick journal does not match the persisted logical clock.");
             _stepCoordinator.RestorePendingTemporalPhase(_clock.Now);
         }
-        _actionScheduler.StateChanged += PersistRuntimeCheckpointIfAllowed;
+        _actionScheduler.StateChanged += OnActionSchedulerStateChanged;
         _spatialSimulation.StateChanged += PersistRuntimeCheckpointIfAllowed;
         _weaponImpactLedger.StateChanged += PersistRuntimeCheckpointIfAllowed;
         _contactRearmTracker.StateChanged += PersistRuntimeCheckpointIfAllowed;
@@ -309,6 +311,16 @@ public sealed class HeadlessCombatRuntime
         return new CheckpointSuppression(this);
     }
 
+    private void OnActionSchedulerStateChanged()
+    {
+        // The first scheduled action marks the start of an encounter. Begin the
+        // save boundary before writing its runtime checkpoint.
+        if (!_saveLifecycle.IsCombatInProgress && _actionScheduler.GetAllActiveActions().Count > 0)
+            _saveLifecycle.BeginCombat();
+
+        PersistRuntimeCheckpointIfAllowed();
+    }
+
     private void PersistRuntimeCheckpointIfAllowed()
     {
         if (_checkpointSuppressionDepth > 0) return;
@@ -346,6 +358,41 @@ public sealed class HeadlessCombatRuntime
             _owner._checkpointSuppressionDepth--;
             _owner = null;
         }
+    }
+
+    /// <summary>True while durable game-save writes are suspended for an encounter.</summary>
+    public bool IsCombatInProgress => _saveLifecycle.IsCombatInProgress;
+
+    /// <summary>
+    /// Explicitly begins an encounter before its first action is scheduled.
+    /// This prevents even the initial action checkpoint from reaching durable storage.
+    /// </summary>
+    public void BeginCombat() => _saveLifecycle.BeginCombat();
+
+    /// <summary>
+    /// Persists the final resolved encounter state. A pending tick or retry must be
+    /// completed first; otherwise the encounter cannot be committed as a safe state.
+    /// </summary>
+    public void CompleteCombat()
+    {
+        if (_pendingTickJournal is not null || _pendingImpactRetry is not null ||
+            _stepCoordinator.HasPendingTemporalPhase)
+            throw new InvalidOperationException("A combat encounter cannot be saved while an impact or temporal phase is pending.");
+        var schedulerState = _actionScheduler.CaptureState();
+        if (schedulerState.ActiveActions.Count > 0 || schedulerState.PendingActions.Count > 0)
+            throw new InvalidOperationException("A combat encounter cannot be saved while scheduled or queued combat actions remain.");
+
+        _saveLifecycle.CompleteCombat();
+    }
+
+    /// <summary>Persists the current state at a rest point, only outside combat.</summary>
+    public void SaveAtRest()
+    {
+        if (_pendingTickJournal is not null || _pendingImpactRetry is not null ||
+            _stepCoordinator.HasPendingTemporalPhase)
+            throw new InvalidOperationException("A rest save cannot be created while a combat tick is pending.");
+
+        _saveLifecycle.SaveAtRest();
     }
 
     public SimulationInstant Now => _clock.Now;
@@ -767,6 +814,9 @@ public sealed class HeadlessCombatRuntime
                     "combat.runtime.temporal_phase_pending",
                     "Retry the pending temporal phase before advancing the combat clock."));
         }
+
+        if (!_saveLifecycle.IsCombatInProgress)
+            _saveLifecycle.BeginCombat();
 
         ArgumentNullException.ThrowIfNull(impactRequests);
         var activeIds = _stateStore.GetActiveCombatants()
