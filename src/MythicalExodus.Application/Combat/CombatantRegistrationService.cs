@@ -320,7 +320,7 @@ public sealed class CombatantRegistrationService
                     "Impact Debt policy cannot change during a player progression update."));
             }
 
-            var composition = Compose(updatedDefinition);
+            var composition = Compose(updatedDefinition, previewStatistics: true);
             if (updatedResources.Posture.Id != composition.Resources.Posture.Id ||
                 updatedResources.Posture.Maximum != composition.Resources.Posture.Maximum ||
                 !MatchesRemainingVitalityProfile(updatedResources.Vitality, composition.Resources.Vitality))
@@ -388,6 +388,9 @@ public sealed class CombatantRegistrationService
                     "The player, Soul wallet, energy or combat state changed before progression could commit. Refresh all participant snapshots and retry."));
             }
 
+            // The durable transaction is now authoritative. Publish the rebuildable
+            // derived-statistics projection only after it succeeds.
+            _statisticsProjectionCache.GetOrUpdate(updatedDefinition.EntityId, updatedDefinition.Attributes);
             _definitions[updatedDefinition.EntityId] = composition with { Resources = updatedResources };
             return Result<long>.Success(updatedState.Revision);
         }
@@ -510,9 +513,11 @@ public sealed class CombatantRegistrationService
         _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("combat.logical-time"), owner);
     }
 
-    private CombatantComposition Compose(CombatantDefinition definition)
+    private CombatantComposition Compose(CombatantDefinition definition, bool previewStatistics = false)
     {
-        var snapshot = _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes).Snapshot;
+        var snapshot = previewStatistics
+            ? _statisticsProjectionCache.Preview(definition.Attributes)
+            : _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes).Snapshot;
         var contracts = _contractFactory.Create(snapshot);
         var resources = _resourceFactory.Create(
             definition.EntityId,
