@@ -91,3 +91,12 @@ Estas pruebas verifican la implementación modular y sus contratos. No sustituye
 - Mantener separadas las secciones player-owned, el estado temporal del encuentro y la futura persistencia del mundo.
 
 **Conclusión:** la ruta modular de guardado/restauración del jugador y el aislamiento del estado temporal del encuentro están implementados y cubiertos por pruebas. Lo que sigue pendiente no es volver a implementar esa separación, sino integrar el proveedor autoritativo del mundo, validar migraciones con datos legacy reales y realizar el cutover de cada instalación de forma controlada. No fusionar ni eliminar compatibilidad legacy como parte de esta fase sin autorización explícita.
+
+
+## Fronteras de confianza pendientes: Almas y energías
+
+El host debe tratar `HeadlessCombatRuntime.SoulWallets` y `PlayerEnergies` como interfaces mutables de confianza mientras no se complete su sustitución por lectores públicos y comandos de aplicación autorizados. No deben entregarse directamente a scripts, mods ni consumidores no confiables.
+
+En particular, los booleanos de `PlayerEnergyStateService.RestoreAtRest` y `UnlockAfterSpecialization` representan hechos que el host afirma; no son prueba autónoma de que el jugador esté en un punto de descanso válido o haya completado una misión de especialización. El host debe obtener esos hechos de su autoridad de mundo y no aceptar valores arbitrarios de clientes.
+
+La API de cartera aún no distingue créditos de recompensa, débitos de gasto y creación inicial mediante comandos con autoridad. No se debe considerar segura para escritores no confiables ni reemplazarla por un bloqueo indiscriminado que impida recompensas legítimas. Esta frontera queda explícitamente pendiente de diseño e implementación.
