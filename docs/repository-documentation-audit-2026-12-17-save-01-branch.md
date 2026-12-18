@@ -154,7 +154,7 @@ La fachada de `PlayerCharacters` ya protegía `Save`, pero su operación `Delete
 
 La fachada headless ahora serializa `Delete` con `_identityGate` y devuelve `false` si todavía existe estado temporal para ese ID. Solo delega el borrado cuando la identidad ya no forma parte del roster temporal. Esto aplica la misma regla en los runtimes legacy y modular, sin cambiar la política de cascada del store modular.
 
-Se añadió `Player_character_repository_cannot_delete_a_character_while_its_combat_state_is_registered`, que verifica que el borrado devuelve `false` y que el personaje continúa persistido. La prueba de eliminación completó Restore, Build y Test con éxito en push #50248059518 y pull_request #50248065877. Ambos workflows siguen ejecutando benchmarks y aún deben completar la publicación de informes; la validación integral queda pendiente hasta ese cierre.
+Se añadió `Player_character_repository_cannot_delete_a_character_while_its_combat_state_is_registered`, que verifica que el borrado devuelve `false` y que el personaje continúa persistido. La prueba de eliminación quedó completamente validada en push #50248059518 y pull_request #50248065877: ambos workflows completaron Restore, Build, Test, benchmarks y publicación de informes con éxito.
 
 
 ## 19. Fronteras públicas de escritura de Almas y energías
