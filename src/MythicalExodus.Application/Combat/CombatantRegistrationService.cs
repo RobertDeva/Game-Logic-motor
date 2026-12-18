@@ -477,6 +477,15 @@ public sealed class CombatantRegistrationService
                    composition.Definition.Role == CombatantRole.Player;
     }
 
+    public bool IsPlayerDefinitionCompatible(PlayerCharacter character)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+        lock (_gate)
+            return _definitions.TryGetValue(character.Id, out var composition) &&
+                   composition.Definition.Role == CombatantRole.Player &&
+                   composition.Definition.Attributes == character.Attributes;
+    }
+
     private static bool MatchesPostureProfile(ResourcePool actual, ResourcePool configured) =>
         actual.Id == configured.Id &&
         actual.Maximum == configured.Maximum;
