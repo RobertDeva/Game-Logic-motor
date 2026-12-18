@@ -119,3 +119,12 @@ La corrección de exclusividad jugador/enemigo de la sección 13 cubría las API
 La API sin rol ahora rechaza cualquier identidad que ya tenga un personaje guardado y exige usar la sobrecarga explícita. La sobrecarga con rol valida la compatibilidad de identidad y delega en un núcleo privado común, evitando que la ruta Player válida vuelva a pasar por la restricción de la API sin rol. Las pruebas que registraban jugadores guardados mediante el método sin rol se actualizaron para declarar `CombatantRole.Player`; los usos sin rol para estados temporales sin personaje persistido conservan su comportamiento.
 
 Se añadió `Saved_player_identity_requires_explicit_role_for_low_level_temporal_registration`, que verifica rechazo sin inserción por la API sin rol y aceptación por la ruta explícita Player. La CI del nuevo HEAD debe completar Restore, Build, Test, benchmarks y publicación de informes antes de declarar validada esta ampliación.
+
+
+## 15. Identidad del recurso Postura al restaurar supervivencia
+
+La revisión de la validación del perfil persistido encontró que `Register` y `AttachRestored` comparaban el máximo de Postura, pero no el identificador del pool. A diferencia de `UpdateDefinition`, esas rutas podían aceptar un `ResourcePool` con identidad distinta y máximo coincidente, dejando una referencia de recurso que no correspondía al perfil derivado autoritativo.
+
+Se unificó la validación mediante `MatchesPostureProfile`, que exige igualdad de identificador y máximo en registro, reanexión y actualización. Además, `Register` y `AttachRestored` ahora calculan el perfil candidato mediante `DerivedStatisticsProjectionCache.Preview` y publican la proyección compartida solo después de que la operación de registro/reanexión ha superado sus validaciones y se ha aplicado al estado temporal. Esto evita dejar una entrada de caché para una definición rechazada por un perfil de supervivencia incompatible o por ausencia de estado restaurado.
+
+Se añadieron pruebas para que `Register` rechace supervivencia guardada con ID de Postura ajeno y para que `AttachRestored` rechace estado temporal con ese mismo desajuste; ambas verifican que no se publique una proyección derivada en el fallo. La CI de este cambio debe completar Restore, Build, Test, benchmarks e informes antes de declararlo validado.
