@@ -86,6 +86,37 @@ public sealed class JsonPlayerSaveStateStoreTests
     }
 
     [Fact]
+    public void StaleSoulRewardSessionRollsBackWalletAndDoesNotConsumeReceipt()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var saveAuthority = new AllowPlayerSaveAuthority();
+        var slot = new SaveSlotId("slot-soul-reward-stale");
+        var first = new JsonPlayerSaveStateStore(durable, slot, saveAuthority);
+        var playerId = EntityId.New();
+        first.Save(new PlayerCharacter(playerId, PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
+        first.SaveWallet(SoulWallet.Create(playerId, 100));
+        first.SaveAtRest();
+
+        var stale = new JsonPlayerSaveStateStore(durable, slot, saveAuthority);
+        var rewardAuthority = new AllowSoulRewardAuthority();
+        var firstReceipt = new SoulRewardReceipt(Guid.NewGuid(), playerId, SoulRewardSource.Combat, 50);
+        var staleReceipt = new SoulRewardReceipt(Guid.NewGuid(), playerId, SoulRewardSource.Exploration, 75);
+        Assert.True(new SoulRewardService(first, first, rewardAuthority).Credit(firstReceipt).IsSuccess);
+
+        var staleResult = new SoulRewardService(stale, stale, rewardAuthority).Credit(staleReceipt);
+
+        Assert.True(staleResult.IsFailure);
+        Assert.Equal("souls.reward.conflict", staleResult.Error!.Code);
+        Assert.Equal(150L, stale.LoadWallet(playerId)!.Balance);
+        Assert.Empty(stale.LoadAllSoulRewardReceipts());
+        var restored = new JsonPlayerSaveStateStore(durable, slot, saveAuthority);
+        Assert.Equal(150L, restored.LoadWallet(playerId)!.Balance);
+        Assert.Contains(restored.LoadAllSoulRewardReceipts(), receipt => receipt == firstReceipt);
+        Assert.DoesNotContain(restored.LoadAllSoulRewardReceipts(), receipt => receipt == staleReceipt);
+    }
+
+    [Fact]
     public void UnauthorizedSoulRewardDoesNotChangeWalletOrConsumeReceipt()
     {
         var durable = new InMemorySaveTransactionStore();
