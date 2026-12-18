@@ -1,4 +1,5 @@
 using MythicalExodus.Application.Persistence;
+using MythicalExodus.Application.Economy;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
@@ -39,7 +40,7 @@ public sealed class JsonPlayerSaveStateStoreTests
         store.CompleteCombat();
 
         Assert.NotNull(durable.Snapshot);
-        Assert.Equal(4, durable.Snapshot!.Sections.Count);
+        Assert.Equal(5, durable.Snapshot!.Sections.Count);
         var restored = new JsonPlayerSaveStateStore(durable, slot, authority);
         Assert.Equal(1250, restored.LoadWallet(id)!.Balance);
         Assert.NotNull(restored.Load(id));
@@ -47,6 +48,65 @@ public sealed class JsonPlayerSaveStateStoreTests
         Assert.Equal(65m, survival.Resources.Vitality.CurrentBar!.Current);
         Assert.Equal(15m, survival.Resources.Posture.Current);
         Assert.Equal(3, survival.Revision);
+    }
+
+    [Fact]
+    public void SoulRewardCreditPersistsWalletAndReceiptAtomicallyAndRejectsReplayAfterRestart()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var authority = new AllowPlayerSaveAuthority();
+        var slot = new SaveSlotId("slot-soul-reward-replay");
+        var store = new JsonPlayerSaveStateStore(durable, slot, authority);
+        var playerId = EntityId.New();
+        store.Save(new PlayerCharacter(playerId, PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
+        store.SaveWallet(SoulWallet.Create(playerId, 100));
+        store.SaveAtRest();
+
+        var rewardAuthority = new AllowSoulRewardAuthority();
+        var service = new SoulRewardService(store, store, rewardAuthority);
+        var receipt = new SoulRewardReceipt(Guid.NewGuid(), playerId, SoulRewardSource.Boss, 250);
+
+        var credited = service.Credit(receipt);
+
+        Assert.True(credited.IsSuccess);
+        Assert.Equal(350L, credited.Value.Balance);
+        Assert.Contains(PlayerSaveSectionCodec.SoulRewardReceiptsSectionId,
+            durable.Snapshot!.Sections.Select(section => section.SectionId));
+
+        var restored = new JsonPlayerSaveStateStore(durable, slot, authority);
+        Assert.Equal(350L, restored.LoadWallet(playerId)!.Balance);
+        Assert.Contains(restored.LoadAllSoulRewardReceipts(), item => item == receipt);
+
+        var replay = new SoulRewardService(restored, restored, rewardAuthority).Credit(receipt);
+        Assert.True(replay.IsFailure);
+        Assert.Equal("souls.reward.conflict", replay.Error!.Code);
+        Assert.Equal(350L, restored.LoadWallet(playerId)!.Balance);
+        Assert.Single(restored.LoadAllSoulRewardReceipts());
+    }
+
+    [Fact]
+    public void UnauthorizedSoulRewardDoesNotChangeWalletOrConsumeReceipt()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var slot = new SaveSlotId("slot-soul-reward-denied");
+        var store = new JsonPlayerSaveStateStore(durable, slot, new AllowPlayerSaveAuthority());
+        var playerId = EntityId.New();
+        store.Save(new PlayerCharacter(playerId, PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
+        store.SaveWallet(SoulWallet.Create(playerId, 100));
+        store.SaveAtRest();
+
+        var receipt = new SoulRewardReceipt(Guid.NewGuid(), playerId, SoulRewardSource.Commerce, 75);
+        var service = new SoulRewardService(store, store, new DenySoulRewardAuthority());
+
+        var result = service.Credit(receipt);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal("souls.reward.not_authorized", result.Error!.Code);
+        Assert.Equal(100L, store.LoadWallet(playerId)!.Balance);
+        Assert.Empty(store.LoadAllSoulRewardReceipts());
+        Assert.Equal(1L, durable.Snapshot!.Revision);
     }
 
     [Fact]
@@ -128,6 +188,18 @@ public sealed class JsonPlayerSaveStateStoreTests
 
         Assert.Throws<InvalidDataException>(() => store.SaveAtRest());
         Assert.Null(durable.Snapshot);
+    }
+
+    private sealed class AllowSoulRewardAuthority : ISoulRewardAuthority
+    {
+        public SoulRewardAuthorizationDecision Evaluate(SoulRewardReceipt receipt) =>
+            SoulRewardAuthorizationDecision.Authorized();
+    }
+
+    private sealed class DenySoulRewardAuthority : ISoulRewardAuthority
+    {
+        public SoulRewardAuthorizationDecision Evaluate(SoulRewardReceipt receipt) =>
+            SoulRewardAuthorizationDecision.Rejected("The host has no matching reward event.");
     }
 
     private sealed class AllowPlayerSaveAuthority : IPlayerSaveSafetyAuthority
