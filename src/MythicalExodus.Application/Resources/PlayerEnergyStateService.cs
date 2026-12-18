@@ -12,13 +12,16 @@ public sealed class PlayerEnergyStateService
 {
     private readonly IPlayerEnergyStateRepository _repository;
     private readonly DataOwnershipGuard _ownershipGuard;
+    private readonly IPlayerEnergyMutationAuthority? _mutationAuthority;
 
     public PlayerEnergyStateService(
         IPlayerEnergyStateRepository repository,
-        DataOwnershipGuard? ownershipGuard = null)
+        DataOwnershipGuard? ownershipGuard = null,
+        IPlayerEnergyMutationAuthority? mutationAuthority = null)
     {
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _ownershipGuard = ownershipGuard ?? CurrentDataOwnershipCatalog.CreateGuard();
+        _mutationAuthority = mutationAuthority;
     }
 
     public Result<PlayerEnergyState> Spend(EntityId playerId, PlayerEnergyType energy, decimal amount) =>
@@ -31,21 +34,24 @@ public sealed class PlayerEnergyStateService
     public Result<PlayerEnergyState> RestoreFromConsumable(EntityId playerId, PlayerEnergyType energy, decimal amount) =>
         Apply(playerId, state => state.TryRestoreFromConsumable(energy, amount));
 
-    public Result<PlayerEnergyState> RestoreAtRest(EntityId playerId, bool isAtAuthorizedRestPoint)
+    public Result<PlayerEnergyState> RestoreAtRest(EntityId playerId)
     {
-        if (!isAtAuthorizedRestPoint)
-            return Failure("energy.rest.not_authorized", "Energy can only be restored through an authorized rest point.");
+        var decision = _mutationAuthority?.EvaluateRestRestore(playerId);
+        if (decision is null || !decision.IsAuthorized)
+            return Failure("energy.rest.not_authorized",
+                decision?.Reason ?? "The host has not provided an energy-rest authority.");
         return Apply(playerId, state => state.TryRestoreAtRest());
     }
 
     public Result<PlayerEnergyState> UnlockAfterSpecialization(
         EntityId playerId,
         PlayerEnergyType energy,
-        decimal initialCurrent,
-        bool specializationMissionCompleted)
+        decimal initialCurrent)
     {
-        if (!specializationMissionCompleted)
-            return Failure("energy.unlock.authorization_required", "The specialization mission must confirm this energy unlock.");
+        var decision = _mutationAuthority?.EvaluateSpecializationUnlock(playerId, energy);
+        if (decision is null || !decision.IsAuthorized)
+            return Failure("energy.unlock.authorization_required",
+                decision?.Reason ?? "The host has not provided a specialization authority.");
         return Apply(playerId, state => state.TryUnlock(energy, initialCurrent));
     }
 
