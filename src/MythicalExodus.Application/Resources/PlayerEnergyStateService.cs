@@ -31,7 +31,7 @@ public sealed class PlayerEnergyStateService
     /// Applies a consumable's explicit restoration. Inventory ownership/consumption
     /// must be coordinated by the caller until an inventory domain exists.
     /// </summary>
-    public Result<PlayerEnergyState> RestoreFromConsumable(EntityId playerId, PlayerEnergyType energy, decimal amount) =>
+    internal Result<PlayerEnergyState> RestoreFromConsumable(EntityId playerId, PlayerEnergyType energy, decimal amount) =>
         Apply(playerId, state => state.TryRestoreFromConsumable(energy, amount));
 
     public Result<PlayerEnergyState> RestoreAtRest(EntityId playerId)
