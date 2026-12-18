@@ -21,25 +21,29 @@ The headless runtime is an integration boundary, not a general-purpose persisten
 - When no energy authority is configured, both commands fail closed. The legacy constructors remain usable for combat/spending, but cannot authorize rest restoration or specialization unlock.
 - Maximum reconfiguration remains part of the atomic attribute-progression transaction, not an ordinary energy command.
 
-## Soul wallet commands and known gap
+## Soul wallet commands and reward receipts
 
-- The runtime exposes wallet reads only.
-- Attribute-purchase debits remain inside the existing atomic progression transaction.
-- A public credit command is intentionally not added until the reward boundary can authenticate a reward result (combat, exploration, services, commerce, achievement, or other authorized source).
-- Initial wallet creation is also not exposed as an arbitrary-balance public operation. The runtime must gain an explicit character-creation/bootstrap contract before that operation is made public.
+- The runtime exposes wallet reads and `CreditSoulReward`; it does not expose a raw wallet repository or a balance-replacement command.
+- `CreditSoulReward` is available only when the runtime is composed with both a receipt-capable modular save transaction store and an injected `ISoulRewardAuthority`. Legacy JSON/SQLite constructors fail closed with `souls.reward.authority_unavailable`.
+- `SoulRewardReceipt` carries a globally unique receipt ID within the save slot, player ID, typed source (`Combat`, `Boss`, `Exploration`, `Service`, `Commerce`, or `Achievement`) and positive amount.
+- The host authority must verify the receipt against an authoritative reward event. Caller-created receipt data is a claim, not proof. The receipt ID must be the canonical stable identity of that reward event; the authority must also prevent one underlying event from being represented by multiple receipt IDs.
+- `SoulRewardService` verifies host authorization, reads the current wallet, derives the credit through `SoulWallet.TryCredit`, and submits an expected/updated wallet pair.
+- `JsonPlayerSaveStateStore.TryCommitSoulReward` checks player ownership, exact expected wallet snapshot, next wallet revision, exact receipt amount, absence of an active encounter and receipt-ID uniqueness. It commits the wallet and receipt in the same complete `.sav` transaction; a stale session or replay leaves both unchanged.
+- Reward receipts are stored in the optional `player.soul-reward-receipts` save section. Older snapshots without that section load with an empty receipt ledger. Once present, the ledger is retained even if a character is deleted, so deleting/recreating a character cannot erase prior receipt IDs.
+- Attribute-purchase debits remain inside the existing atomic progression transaction. Arbitrary initial wallet creation remains a trusted bootstrap operation, not a public reward command.
 
 ## Compatibility and trust boundary
 
 - `ISoulWalletRepository` and `IPlayerEnergyStateRepository` remain mutable persistence contracts for the trusted application/infrastructure composition and legacy storage implementations.
 - Legacy JSON/SQLite store APIs are not made safe for untrusted plugins or scripts by this change. They remain host-owned compatibility surfaces.
 - The runtime's internal repository access used by tests is assembly-internal and is granted only to `MythicalExodus.Domain.Tests`.
-- This change closes direct mutation through the public `HeadlessCombatRuntime` wallet/energy properties. It does not claim that reward credits, character bootstrap, consumable restoration, rest authorization, or specialization authorization are complete.
+- This change closes direct mutation through the public `HeadlessCombatRuntime` wallet/energy properties. Reward credits now have an authorized, receipt-backed modular transaction path; this does not implement the actual host reward-event authority, character bootstrap, consumable restoration, or production world/mission authority.
 
 ## Required follow-up
 
 1. Introduce host-owned character bootstrap that creates the player character, initial zero-balance wallet, and energy state from the derived resource profile as one lifecycle operation.
-2. Introduce typed reward receipts and an authorized wallet-credit command; do not accept arbitrary caller-provided balance snapshots.
-3. Replace caller booleans in energy rest/unlock commands with host authority contracts that query current rest-point and completed-specialization facts.
+2. Implement the production `ISoulRewardAuthority` against the combat/exploration/service/commerce/achievement event systems. It must bind one canonical receipt ID to one event and reject altered amounts, source changes and alternate IDs for an already-consumed event.
+3. Introduce host-owned character bootstrap that creates the player character, zero-balance wallet and energy state from the derived resource profile as one lifecycle operation.
 4. Coordinate consumable restoration with an authoritative inventory-consumption result.
 5. Ensure each host implementation of `IPlayerEnergyMutationAuthority` reads authoritative world/mission state and cannot be satisfied by UI flags or caller assertions.
-6. Add bypass tests for each command before exposing it to plugins, mods, or other untrusted consumers.
+6. Add bypass tests for host event forgery, duplicate reward IDs, alternate IDs for the same event, stale sessions and failed durable commits before exposing commands to plugins, mods or other untrusted consumers.
