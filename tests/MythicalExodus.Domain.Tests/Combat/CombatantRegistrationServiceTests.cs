@@ -5,6 +5,8 @@ using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Resources;
 using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Headless.Combat;
+using MythicalExodus.Infrastructure.Persistence;
+using MythicalExodus.Application.Statistics;
 
 namespace MythicalExodus.Domain.Tests.Combat;
 
@@ -259,6 +261,106 @@ public sealed class CombatantRegistrationServiceTests
         finally
         {
             DeleteTemporaryDirectory(path);
+        }
+    }
+
+
+    [Fact]
+    public void Updating_definition_after_temporal_cas_conflict_does_not_publish_candidate_statistics()
+    {
+        var entityId = EntityId.New();
+        var player = new PlayerCharacter(
+            entityId,
+            PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+        var initialDefinition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+        var innerStore = new InMemoryCombatTemporalStateStore();
+        var conflictingStore = new ConflictOnNextCommitStore(innerStore);
+        var cache = new DerivedStatisticsProjectionCache();
+        var service = new CombatantRegistrationService(
+            conflictingStore,
+            () => SimulationInstant.Zero,
+            statisticsProjectionCache: cache);
+
+        service.Register(initialDefinition);
+        var registeredProjection = cache.Get(entityId);
+        var registeredVitality = registeredProjection.Snapshot[DerivedStatisticId.MaximumVitality].Value;
+        var registeredRevision = registeredProjection.Revision;
+
+        Assert.True(player.TryIncreaseAttribute(CharacterAttribute.Strength).IsSuccess);
+        var updatedDefinition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var newProfile = new CombatantResourceFactory().Create(entityId, contracts.Resources);
+        Assert.True(innerStore.TryGet(entityId, out var currentState));
+        var updatedResources = new CombatantResourceState(
+            new VitalityTrack(new[]
+            {
+                new ResourcePool(
+                    newProfile.Vitality.CurrentBar!.Id,
+                    currentState!.Resources.Vitality.CurrentBar!.Current,
+                    newProfile.Vitality.CurrentBar.Maximum)
+            }),
+            new ResourcePool(
+                newProfile.Posture.Id,
+                currentState.Resources.Posture.Current,
+                newProfile.Posture.Maximum));
+
+        conflictingStore.ConflictOnNextCommit = true;
+        var update = service.UpdateDefinition(updatedDefinition, updatedResources);
+
+        Assert.True(update.IsFailure);
+        Assert.Equal("combatant.revision_conflict", update.Error!.Code);
+
+        var projectionAfterConflict = cache.Get(entityId);
+        Assert.Equal(registeredRevision, projectionAfterConflict.Revision);
+        Assert.Equal(
+            registeredVitality,
+            projectionAfterConflict.Snapshot[DerivedStatisticId.MaximumVitality].Value);
+        Assert.True(innerStore.TryGet(entityId, out var stateAfterConflict));
+        Assert.Equal(currentState.Revision + 1, stateAfterConflict!.Revision);
+    }
+
+    private sealed class ConflictOnNextCommitStore : ICombatTemporalStateStore
+    {
+        private readonly InMemoryCombatTemporalStateStore _inner;
+
+        public ConflictOnNextCommitStore(InMemoryCombatTemporalStateStore inner) =>
+            _inner = inner;
+
+        public bool ConflictOnNextCommit { get; set; }
+        public SimulationInstant CurrentInstant => _inner.CurrentInstant;
+        public void SetCurrentInstant(SimulationInstant instant) => _inner.SetCurrentInstant(instant);
+        public IReadOnlyList<CombatTemporalState> GetAllCombatants() => _inner.GetAllCombatants();
+        public IReadOnlyList<CombatTemporalState> GetActiveCombatants() => _inner.GetActiveCombatants();
+        public bool TryGet(EntityId entityId, out CombatTemporalState? state) => _inner.TryGet(entityId, out state);
+        public void Register(CombatTemporalState state) => _inner.Register(state);
+        public void SetActive(EntityId entityId, bool isActive, SimulationInstant currentInstant) =>
+            _inner.SetActive(entityId, isActive, currentInstant);
+        public void Update(EntityId entityId, CombatantResourceState resources, decimal impactDebt) =>
+            _inner.Update(entityId, resources, impactDebt);
+        public void RecordImpact(EntityId entityId, CombatantResourceState resources, decimal impactDebt, decimal posturePressureApplied) =>
+            _inner.RecordImpact(entityId, resources, impactDebt, posturePressureApplied);
+        public bool CommitImpactBatch(Guid impactId, IReadOnlyList<CombatantImpactStateMutation> mutations, CombatImpactResolutionResult resolution) =>
+            _inner.CommitImpactBatch(impactId, mutations, resolution);
+        public bool CommitImpactBatch(Guid impactId, IReadOnlyList<CombatantImpactStateMutation> mutations, CombatImpactResolutionResult resolution, string requestFingerprint) =>
+            _inner.CommitImpactBatch(impactId, mutations, resolution, requestFingerprint);
+        public IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox() => _inner.GetPendingImpactOutbox();
+        public bool MarkImpactOutboxDelivered(Guid impactId) => _inner.MarkImpactOutboxDelivered(impactId);
+
+        public bool TryCommit(CombatTemporalState expectedState, CombatTemporalState updatedState)
+        {
+            if (ConflictOnNextCommit)
+            {
+                ConflictOnNextCommit = false;
+                _inner.RecordImpact(
+                    expectedState.EntityId,
+                    expectedState.Resources,
+                    expectedState.ImpactDebt,
+                    posturePressureApplied: 0m);
+            }
+
+            return _inner.TryCommit(expectedState, updatedState);
         }
     }
 
