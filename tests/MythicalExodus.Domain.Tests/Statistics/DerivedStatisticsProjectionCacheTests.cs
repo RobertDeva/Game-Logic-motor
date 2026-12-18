@@ -69,6 +69,27 @@ public sealed class DerivedStatisticsProjectionCacheTests
     }
 
     [Fact]
+    public void Preview_DoesNotMutateRegisteredProjection()
+    {
+        var entityId = EntityId.New();
+        var initial = new CharacterAttributes(20, 20, 20, 20, 20, 20, 20, 20);
+        var updated = initial.Increase(CharacterAttribute.Strength);
+        var cache = new DerivedStatisticsProjectionCache();
+        cache.Register(entityId, initial);
+
+        var preview = cache.Preview(updated);
+        var current = cache.Get(entityId);
+        var expected = new DerivedStatisticsCalculator().Calculate(updated);
+
+        Assert.Equal(0L, current.Revision);
+        Assert.Equal(initial, cache.GetOrUpdate(entityId, initial).Snapshot.Attributes);
+        foreach (var statistic in Enum.GetValues<DerivedStatisticId>())
+            Assert.Equal(expected[statistic].Value, preview[statistic].Value);
+        Assert.Equal(new DerivedStatisticsCalculator().Calculate(initial)[DerivedStatisticId.MaximumVitality].Value,
+            current.Snapshot[DerivedStatisticId.MaximumVitality].Value);
+    }
+
+    [Fact]
     public void Update_RejectsUnknownEntity()
     {
         var cache = new DerivedStatisticsProjectionCache();
