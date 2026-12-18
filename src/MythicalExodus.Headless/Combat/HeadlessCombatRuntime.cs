@@ -45,6 +45,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     private readonly Dictionary<string, WeaponMotionAssetIdentity> _weaponMotionAssets = new(StringComparer.Ordinal);
     private readonly Dictionary<EntityId, CombatBodyCollisionMap> _bodyCollisionMaps = [];
     private readonly ICombatTemporalStateStore _stateStore;
+    private readonly object _identityGate = new();
     private readonly IPlayerCharacterRepository _playerCharacters;
     private readonly IPlayerCharacterRepository _playerCharacterRepository;
     private readonly ISoulWalletRepository _soulWallets;
@@ -159,7 +160,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
         _actionInputs = new CombatActionInputRouter(_actionScheduler);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: saveTransactionStore, combatSurvivalRepository: combatSurvivalRepository);
         _playerCharacterRepository = new RoleAwarePlayerCharacterRepository(
-            _playerCharacters, _stateStore, _combatantRegistration);
+            _playerCharacters, _stateStore, _combatantRegistration, _identityGate);
 
         var calculationCoordinator = new CalculationCoordinator();
         _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
@@ -544,12 +545,15 @@ public sealed class HeadlessCombatRuntime : IDisposable
     /// </summary>
     public void RegisterCombatant(CombatTemporalState state)
     {
-        ArgumentNullException.ThrowIfNull(state);
-        if (_playerCharacters.Load(state.EntityId) is not null)
-            throw new InvalidOperationException(
-                $"Entity '{state.EntityId}' belongs to a saved player character; low-level registration requires an explicit combatant role.");
+        lock (_identityGate)
+        {
+            ArgumentNullException.ThrowIfNull(state);
+            if (_playerCharacters.Load(state.EntityId) is not null)
+                throw new InvalidOperationException(
+                    $"Entity '{state.EntityId}' belongs to a saved player character; low-level registration requires an explicit combatant role.");
 
-        RegisterCombatantTemporalState(state);
+            RegisterCombatantTemporalState(state);
+        }
     }
 
     /// <summary>
@@ -558,12 +562,15 @@ public sealed class HeadlessCombatRuntime : IDisposable
     /// </summary>
     public void RegisterCombatant(CombatTemporalState state, CombatantRole role)
     {
-        ArgumentNullException.ThrowIfNull(state);
-        EnsurePlayerIdentityRoleCompatibility(state.EntityId, role);
-        RegisterCombatantTemporalState(state);
-        if (!_actionScheduler.IsRegistered(state.EntityId))
-            _actionScheduler.RegisterCombatant(state.EntityId, role);
-        PersistRuntimeCheckpointIfAllowed();
+        lock (_identityGate)
+        {
+            ArgumentNullException.ThrowIfNull(state);
+            EnsurePlayerIdentityRoleCompatibility(state.EntityId, role);
+            RegisterCombatantTemporalState(state);
+            if (!_actionScheduler.IsRegistered(state.EntityId))
+                _actionScheduler.RegisterCombatant(state.EntityId, role);
+            PersistRuntimeCheckpointIfAllowed();
+        }
     }
 
     private void RegisterCombatantTemporalState(CombatTemporalState state)
@@ -592,23 +599,26 @@ public sealed class HeadlessCombatRuntime : IDisposable
     /// </summary>
     public void RegisterCombatant(CombatantDefinition definition)
     {
-        EnsureNoPendingTickRosterMutation();
-        ArgumentNullException.ThrowIfNull(definition);
-        EnsurePlayerIdentityRoleCompatibility(definition.EntityId, definition.Role);
-        _combatantRegistration.Register(definition);
-        if (definition.BodyCollisionMap is { } bodyCollisionMap)
-            _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
-        else
-            _bodyCollisionMaps.Remove(definition.EntityId);
-        using (SuppressRuntimeCheckpointPersistence())
+        lock (_identityGate)
         {
-            if (!_actionScheduler.IsRegistered(definition.EntityId))
-                _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
-            if (!_spatialSimulation.IsRegistered(definition.EntityId))
-                _spatialSimulation.Register(new CombatantSpatialState(
-                    definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+            EnsureNoPendingTickRosterMutation();
+            ArgumentNullException.ThrowIfNull(definition);
+            EnsurePlayerIdentityRoleCompatibility(definition.EntityId, definition.Role);
+            _combatantRegistration.Register(definition);
+            if (definition.BodyCollisionMap is { } bodyCollisionMap)
+                _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
+            else
+                _bodyCollisionMaps.Remove(definition.EntityId);
+            using (SuppressRuntimeCheckpointPersistence())
+            {
+                if (!_actionScheduler.IsRegistered(definition.EntityId))
+                    _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
+                if (!_spatialSimulation.IsRegistered(definition.EntityId))
+                    _spatialSimulation.Register(new CombatantSpatialState(
+                        definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+            }
+            PersistRuntimeCheckpointIfAllowed();
         }
-        PersistRuntimeCheckpointIfAllowed();
     }
 
     /// <summary>
@@ -617,30 +627,33 @@ public sealed class HeadlessCombatRuntime : IDisposable
     /// </summary>
     public void AttachRestoredCombatant(CombatantDefinition definition)
     {
-        ArgumentNullException.ThrowIfNull(definition);
-        EnsurePlayerIdentityRoleCompatibility(definition.EntityId, definition.Role);
-        if (_pendingTickJournal is not null &&
-            (!_actionScheduler.IsRegistered(definition.EntityId) || !_spatialSimulation.IsRegistered(definition.EntityId)))
-            throw new InvalidOperationException("A pending tick can only reattach combatants already present in its durable runtime snapshot.");
-        _combatantRegistration.AttachRestored(definition);
-        if (definition.BodyCollisionMap is { } bodyCollisionMap)
-            _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
-        else
-            _bodyCollisionMaps.Remove(definition.EntityId);
-        using (SuppressRuntimeCheckpointPersistence())
+        lock (_identityGate)
         {
-            if (!_actionScheduler.IsRegistered(definition.EntityId))
-                _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
-            if (!_spatialSimulation.IsRegistered(definition.EntityId))
-                _spatialSimulation.Register(new CombatantSpatialState(
-                    definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
-        }
-        PersistRuntimeCheckpointIfAllowed();
-        if (!_stateStore.GetActiveCombatants().Any(state => state.EntityId == definition.EntityId))
-        {
+            ArgumentNullException.ThrowIfNull(definition);
+            EnsurePlayerIdentityRoleCompatibility(definition.EntityId, definition.Role);
+            if (_pendingTickJournal is not null &&
+                (!_actionScheduler.IsRegistered(definition.EntityId) || !_spatialSimulation.IsRegistered(definition.EntityId)))
+                throw new InvalidOperationException("A pending tick can only reattach combatants already present in its durable runtime snapshot.");
+            _combatantRegistration.AttachRestored(definition);
+            if (definition.BodyCollisionMap is { } bodyCollisionMap)
+                _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
+            else
+                _bodyCollisionMaps.Remove(definition.EntityId);
             using (SuppressRuntimeCheckpointPersistence())
-                _actionScheduler.SetCombatantActive(definition.EntityId, isActive: false);
+            {
+                if (!_actionScheduler.IsRegistered(definition.EntityId))
+                    _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
+                if (!_spatialSimulation.IsRegistered(definition.EntityId))
+                    _spatialSimulation.Register(new CombatantSpatialState(
+                        definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+            }
             PersistRuntimeCheckpointIfAllowed();
+            if (!_stateStore.GetActiveCombatants().Any(state => state.EntityId == definition.EntityId))
+            {
+                using (SuppressRuntimeCheckpointPersistence())
+                    _actionScheduler.SetCombatantActive(definition.EntityId, isActive: false);
+                PersistRuntimeCheckpointIfAllowed();
+            }
         }
     }
 
@@ -1437,19 +1450,23 @@ public sealed class HeadlessCombatRuntime : IDisposable
     private sealed class RoleAwarePlayerCharacterRepository(
         IPlayerCharacterRepository inner,
         ICombatTemporalStateStore combatStateStore,
-        CombatantRegistrationService combatantRegistration) : IPlayerCharacterRepository
+        CombatantRegistrationService combatantRegistration,
+        object identityGate) : IPlayerCharacterRepository
     {
         public void Save(PlayerCharacter character)
         {
-            ArgumentNullException.ThrowIfNull(character);
-            if (combatStateStore.TryGet(character.Id, out _) &&
-                !combatantRegistration.IsPlayerDefinitionAttached(character.Id))
+            lock (identityGate)
             {
-                throw new InvalidOperationException(
-                    $"Player character '{character.Id}' cannot claim an identity already registered by a combatant without an attached Player definition.");
-            }
+                ArgumentNullException.ThrowIfNull(character);
+                if (combatStateStore.TryGet(character.Id, out _) &&
+                    !combatantRegistration.IsPlayerDefinitionAttached(character.Id))
+                {
+                    throw new InvalidOperationException(
+                        $"Player character '{character.Id}' cannot claim an identity already registered by a combatant without an attached Player definition.");
+                }
 
-            inner.Save(character);
+                inner.Save(character);
+            }
         }
 
         public PlayerCharacter? Load(EntityId entityId) => inner.Load(entityId);
