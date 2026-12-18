@@ -514,11 +514,24 @@ public sealed class HeadlessCombatRuntime : IDisposable
     /// <summary>Player-character repository sharing the same atomic save document as combat state.</summary>
     public IPlayerCharacterRepository PlayerCharacters => _playerCharacterRepository;
 
-    public ISoulWalletRepository SoulWallets => _soulWallets;
+    /// <summary>Read-only player Soul wallet access. Mutations are not exposed by the runtime facade.</summary>
+    public MythicalExodus.Application.Economy.ISoulWalletReader SoulWallets => _soulWallets;
 
-    public IPlayerEnergyStateRepository PlayerEnergies => _playerEnergies;
+    /// <summary>Read-only player energy access. Mutations must use the runtime's authorized commands.</summary>
+    public IPlayerEnergyStateReader PlayerEnergies => _playerEnergies;
 
-    public PlayerEnergyStateService PlayerEnergy => _playerEnergyService;
+    /// <summary>Spends energy through the runtime-owned revision-checked application service.</summary>
+    public Result<PlayerEnergyState> SpendPlayerEnergy(EntityId playerId, PlayerEnergyType energy, decimal amount) =>
+        _playerEnergyService.Spend(playerId, energy, amount);
+
+    /// <summary>Restores energy through a consumable command; inventory consumption remains host-coordinated.</summary>
+    public Result<PlayerEnergyState> RestorePlayerEnergyFromConsumable(EntityId playerId, PlayerEnergyType energy, decimal amount) =>
+        _playerEnergyService.RestoreFromConsumable(playerId, energy, amount);
+
+    // Trusted test/host composition access only. These writers are intentionally not
+    // part of the public runtime API and are not available to plugins or game scripts.
+    internal ISoulWalletRepository SoulWalletRepository => _soulWallets;
+    internal IPlayerEnergyStateRepository PlayerEnergyRepository => _playerEnergies;
 
     public ProgressionCostCalculator ProgressionCosts => _combatantRegistration.ProgressionCosts;
 
