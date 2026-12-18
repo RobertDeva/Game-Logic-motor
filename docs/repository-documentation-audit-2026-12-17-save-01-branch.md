@@ -180,3 +180,32 @@ La revisión de los repositorios expuestos por `HeadlessCombatRuntime` encontró
 Estos son hallazgos reales de frontera de aplicación, no fallos de serialización ni de CAS. No se aplicó una restricción improvisada porque el diseño necesita distinguir tres operaciones diferentes: inicialización de energía al crear personaje, transiciones ordinarias (gasto/consumibles/descanso/desbloqueos) y cambios de máximos por progresión; además necesita un canal autorizado de recompensas para las Almas. La corrección adecuada es exponer lectores en vez de repositorios mutables, mantener los escritores privados dentro del runtime y ofrecer comandos de aplicación que reciban hechos de host verificables o resultados de sistemas de recompensa autorizados. Hasta entonces, las propiedades mutables son una superficie de confianza del host y no deben exponerse a scripts, mods ni consumidores no confiables.
 
 No se declara SAVE-01 cerrado respecto a estas dos fronteras. La siguiente fase debe diseñar y probar esos comandos antes de retirar la compatibilidad de las APIs actuales.
+
+
+## 20. Revisión de cierre parcial de la frontera energética (18 de diciembre)
+
+Esta sección actualiza y sustituye los hallazgos energéticos de la sección 19 que ya fueron corregidos en código antes del HEAD `689ad420d790b1a2fd82a2c30dfe86e5bfdda8e6`. La auditoría anterior registraba correctamente el riesgo que existía entonces, pero sus afirmaciones sobre la API pública y la autoridad ya no describen el estado actual.
+
+### Correcciones presentes en el HEAD
+
+- `HeadlessCombatRuntime.PlayerEnergies` expone `IPlayerEnergyStateReader`, no `IPlayerEnergyStateRepository`. La fachada privada solo delega las lecturas y no puede convertirse mediante cast al repositorio mutable.
+- El repositorio mutable de energía se conserva como dependencia privada del runtime. El acceso de prueba es `internal`; no forma parte de la API pública.
+- El runtime ofrece comandos explícitos: `SpendPlayerEnergy`, `RestorePlayerEnergyAtRest` y `UnlockPlayerSpecialization`. El gasto usa el servicio de aplicación y CAS por revisión.
+- `RestoreAtRest` y `UnlockAfterSpecialization` ya no reciben booleanos de autorización suministrados por el llamador. Consultan `IPlayerEnergyMutationAuthority`; si no se inyecta una autoridad, el servicio rechaza la operación (fail-closed).
+- La autoridad recibe el ID del jugador y, para el desbloqueo, el tipo de energía. Su implementación host debe consultar hechos autoritativos del mundo/misiones; un adaptador que simplemente confíe en datos del cliente no satisface el contrato.
+- La transacción de progresión protege las seis cantidades actuales, los IDs de pool y los indicadores de desbloqueo. Solo los máximos pueden cambiar como consecuencia de las estadísticas derivadas; la capa de aplicación valida esos máximos antes del commit.
+- La prueba `Public_player_wallet_and_energy_facades_cannot_be_cast_to_mutable_repositories` comprueba que las fachadas públicas no exponen las interfaces mutables. `Energy_rest_and_specialization_commands_fail_closed_without_host_authority` comprueba el rechazo por defecto y la ausencia de mutación.
+
+### Límites que siguen abiertos
+
+1. **Adaptador autoritativo real:** el repositorio define `IPlayerEnergyMutationAuthority`, pero todavía no contiene la integración con el sistema real de puntos de descanso ni con las misiones de especialización. Las pruebas usan autoridades controladas; no prueban que esos sistemas de mundo ya existan.
+2. **Cantidad inicial al desbloquear:** `UnlockPlayerSpecialization` recibe `initialCurrent` desde el host y la autoridad actual solo permite/deniega la misión. El host debe derivar ese valor de una regla de juego confiable, nunca de una petición no confiable. Si el runtime llegara a recibir comandos de clientes/mods, el contrato deberá evolucionar para que la autoridad emita también el valor inicial canónico.
+3. **Bootstrap y eliminación de energía:** `SaveEnergyState` y `DeleteEnergyState` permanecen en el repositorio de infraestructura, no en la fachada pública del runtime. Todavía no existe un comando de aplicación público que inicialice el estado desde las estadísticas derivadas al crear personaje. La eliminación modular en cascada del personaje retira el registro asociado, pero el ciclo de vida completo de creación/eliminación debe seguir cubierto por su caso de uso de personaje.
+4. **Consumibles:** `RestoreFromConsumable` es interno. No se expone un comando público porque el repositorio aún no tiene un agregado/transacción de inventario que coordine consumo del objeto y restauración de energía de forma atómica. Exponerlo ahora permitiría restaurar energía sin demostrar que el consumible fue consumido.
+5. **Reconfiguración:** los cambios de máximos siguen perteneciendo a la transacción de progresión. No se debe usar un comando ordinario de energía para reconfigurar pools.
+
+### Resultado de esta fase
+
+La superficie pública de energía del runtime ya no expone escrituras arbitrarias y los dos cambios dependientes de hechos de mundo fallan de forma cerrada sin autoridad. Por tanto, los hallazgos de exposición directa del repositorio y autorización mediante booleanos de la sección 19 quedan corregidos. SAVE-01 no queda cerrado en materia energética: permanecen los cinco límites anteriores, especialmente la integración del host real, el bootstrap del estado y la transacción de inventario.
+
+La misma revisión confirma que los workflows asociados al HEAD `689ad420d790b1a2fd82a2c30dfe86e5bfdda8e6` finalizaron correctamente: push #50257278958 y pull_request #50257285981 completaron Restore, Build, Test, benchmarks y publicación de informes. Esta evidencia valida el código de ese HEAD; los cambios documentales de esta sección se registrarán en un commit posterior y requerirán su propia CI.

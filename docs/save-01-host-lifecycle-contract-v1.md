@@ -93,10 +93,26 @@ Estas pruebas verifican la implementación modular y sus contratos. No sustituye
 **Conclusión:** la ruta modular de guardado/restauración del jugador y el aislamiento del estado temporal del encuentro están implementados y cubiertos por pruebas. Lo que sigue pendiente no es volver a implementar esa separación, sino integrar el proveedor autoritativo del mundo, validar migraciones con datos legacy reales y realizar el cutover de cada instalación de forma controlada. No fusionar ni eliminar compatibilidad legacy como parte de esta fase sin autorización explícita.
 
 
-## Fronteras de confianza pendientes: Almas y energías
+## Estado actual de las fronteras de confianza de Almas y energías
 
-El host debe tratar `HeadlessCombatRuntime.SoulWallets` y `PlayerEnergies` como interfaces mutables de confianza mientras no se complete su sustitución por lectores públicos y comandos de aplicación autorizados. No deben entregarse directamente a scripts, mods ni consumidores no confiables.
+Esta sección sustituye la evaluación inicial de la frontera pública, que quedó parcialmente corregida en el código posterior.
 
-En particular, los booleanos de `PlayerEnergyStateService.RestoreAtRest` y `UnlockAfterSpecialization` representan hechos que el host afirma; no son prueba autónoma de que el jugador esté en un punto de descanso válido o haya completado una misión de especialización. El host debe obtener esos hechos de su autoridad de mundo y no aceptar valores arbitrarios de clientes.
+### Energías
 
-La API de cartera aún no distingue créditos de recompensa, débitos de gasto y creación inicial mediante comandos con autoridad. No se debe considerar segura para escritores no confiables ni reemplazarla por un bloqueo indiscriminado que impida recompensas legítimas. Esta frontera queda explícitamente pendiente de diseño e implementación.
+- `HeadlessCombatRuntime.PlayerEnergies` es ahora un lector (`IPlayerEnergyStateReader`) respaldado por una fachada privada. No expone el repositorio mutable.
+- El runtime publica comandos de gasto, restauración en descanso y desbloqueo de especialización. El servicio interno aplica CAS por revisión.
+- Descanso y desbloqueo consultan `IPlayerEnergyMutationAuthority`; no aceptan booleanos de autorización aportados por el consumidor. Sin autoridad inyectada, las operaciones fallan de forma cerrada.
+- La interfaz de autoridad existe, pero el adaptador debe consultar el punto de descanso real y la finalización real de la misión. Los tests actuales usan proveedores controlados y no demuestran que esas mecánicas del mundo ya estén integradas.
+- El valor inicial de energía que recibe `UnlockPlayerSpecialization` sigue siendo un dato suministrado por el host; el host debe calcularlo con reglas confiables. La interfaz de autoridad actual solo decide autorización, no emite ese valor.
+- El bootstrap público al crear personaje y la transacción de consumibles siguen pendientes. La restauración desde consumible permanece interna hasta que pueda coordinarse atómicamente con el inventario. Los máximos continúan siendo propiedad de la transacción de progresión.
+
+### Almas
+
+- `HeadlessCombatRuntime.SoulWallets` también expone una interfaz de solo lectura.
+- Los débitos de progresión se coordinan en la transacción atómica de atributos.
+- Los créditos se realizan mediante `CreditSoulReward`, que exige una autoridad de recompensas y un almacenamiento modular capaz de persistir el recibo junto a la wallet. Los runtimes legacy rechazan esta operación.
+- `ISoulRewardAuthority` es todavía un contrato para el host: debe autenticar el acontecimiento real y producir un ID canónico. No existe aún una implementación conectada a todos los subsistemas de recompensa del juego.
+
+### Regla operativa
+
+Las fachadas públicas no deben entregarse a scripts, mods ni consumidores no confiables. Las implementaciones de autoridad y los repositorios mutables pertenecen a la composición de confianza del host. No se debe declarar cerrada SAVE-01 respecto a estas fronteras hasta integrar los adaptadores reales, el bootstrap de energía y las operaciones de inventario/recompensas que faltan.

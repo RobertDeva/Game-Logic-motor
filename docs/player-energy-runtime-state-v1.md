@@ -29,6 +29,10 @@ TryUnlock solo permite desbloquear una energía superior. Exige que el sistema e
 
 Todas las operaciones crean snapshots nuevos y avanzan una revisión. `PlayerEnergyStateService` es el límite de aplicación para gasto, restauración explícita, descanso autorizado y desbloqueo confirmado por misión. El repositorio solo permite crear el estado inicial; las transiciones posteriores usan compare-and-swap por revisión. No existe operación de regeneración pasiva.
 
+En `HeadlessCombatRuntime`, `PlayerEnergies` expone únicamente `IPlayerEnergyStateReader`. Las mutaciones públicas disponibles son `SpendPlayerEnergy`, `RestorePlayerEnergyAtRest` y `UnlockPlayerSpecialization`; el servicio y el repositorio mutable permanecen internos. Descanso y desbloqueo requieren `IPlayerEnergyMutationAuthority` y fallan de forma cerrada si no hay autoridad. La interfaz no sustituye al adaptador del mundo: el host debe verificar el punto de descanso y la misión con sus fuentes autoritativas.
+
+El desbloqueo recibe `initialCurrent` desde el host y la autoridad actual solo autoriza/deniega. Ese valor debe proceder de una regla confiable del host. La API no ofrece todavía bootstrap público de energía al crear personaje ni restauración pública desde consumibles. Esta última permanece interna hasta que exista una transacción de inventario que coordine consumo del objeto y restauración de energía. Los cambios de máximos siguen reservados a la transacción atómica de progresión.
+
 ## 4. Identidad y determinismo
 
 Cada pool tiene un ResourceId determinista asociado al jugador y al tipo de energía. La restauración valida que los seis IDs pertenezcan al mismo jugador y que sean distintos. El estado es inmutable y no expone colecciones modificables.
@@ -36,9 +40,17 @@ Cada pool tiene un ResourceId determinista asociado al jugador y al tipo de ener
 ## 5. Límites pendientes
 
 La ruta legacy integra persistencia JSON v8, migración de guardados, mutaciones revisionadas y compare-and-swap con la transacción de progresión cuando existe estado. La ruta modular SAVE-01 exporta/restaura los seis pools mediante `player.energies` y los confirma con los demás dominios player-owned. Los límites funcionales de energía descritos a continuación siguen vigentes.
-- desbloqueo conectado al sistema de misiones de especialización;
-- reposición conectada al sistema de puntos de descanso;
+- adaptador de `IPlayerEnergyMutationAuthority` conectado al sistema real de misiones de especialización y a los puntos de descanso;
+- bootstrap del estado energético integrado en el caso de uso de creación de personaje;
+- transacción de inventario que permita restaurar energía mediante consumibles sin separar el consumo del objeto y la restauración;
 - acciones/Artes de Combate que consuman estos pools;
 - reglas específicas de consumibles más allá de la restauración explícita y acotada.
 
 La compra de atributo ya incluye PlayerEnergyState en el compare-and-swap cuando existe un estado persistido, de modo que el cambio de atributos, el coste de Almas, los máximos/cantidades de energía y el estado de combate se confirman juntos. Las partidas antiguas sin estado energético conservan compatibilidad y deben inicializarlo en un flujo explícito antes de depender de él.
+
+
+## 6. Frontera pública del runtime y validación
+
+La fachada pública de `HeadlessCombatRuntime` no expone `IPlayerEnergyStateRepository`; entrega un lector de solo lectura. El gasto pasa por el servicio revisionado. La restauración en descanso y el desbloqueo requieren la autoridad del host y se rechazan si esta no está disponible. La cobertura de integración comprueba que la fachada no puede convertirse al repositorio mutable y que las operaciones dependientes del mundo no mutan el estado cuando falta autoridad.
+
+La interfaz de autoridad y las pruebas controladas no equivalen a una integración con el mundo. Tampoco existe todavía una ruta pública para crear el primer estado energético desde estadísticas derivadas o para restaurar consumibles de manera atómica con el inventario. Estos puntos deben cerrarse antes de considerar completa la integración funcional de energías.
