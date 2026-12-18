@@ -110,3 +110,12 @@ La auditoría del filtro de supervivencia encontró que `ModularPlayerCombatRunt
 En ese caso límite, el estado temporal hostil podía ser proyectado como Vitalidad/Postura del jugador durante el siguiente guardado. Se añadió una validación en las rutas headless de registro por definición, registro de estado con rol y reanexión: un ID ya poseído por un personaje guardado no puede registrarse con rol Enemy/Boss. La prueba `Saved_player_identity_cannot_be_reused_by_an_enemy_combatant` comprueba que el registro se rechaza antes de insertar estado temporal.
 
 La validación se aplica en la frontera host, donde están disponibles tanto el rol como el repositorio de personajes; no altera el modelo temporal compartido ni añade metadatos de rol a la sección player-owned. La CI del nuevo HEAD debe completar Restore, Build, Test, benchmarks y publicación de informes antes de considerar cerrada la corrección.
+
+
+## 14. Registro temporal de bajo nivel y propiedad de identidad
+
+La corrección de exclusividad jugador/enemigo de la sección 13 cubría las APIs que reciben `CombatantRole`, pero la auditoría de las sobrecargas reveló otra entrada: `RegisterCombatant(CombatTemporalState)` no recibe rol. Al aceptar un ID ya perteneciente a un `PlayerCharacter` guardado, permitía insertar estado temporal bajo una identidad player-owned sin demostrar si era Player, Enemy o Boss. Eso dejaba abierta la misma ambigüedad que el filtro `CapturePlayerSurvival` debe evitar.
+
+La API sin rol ahora rechaza cualquier identidad que ya tenga un personaje guardado y exige usar la sobrecarga explícita. La sobrecarga con rol valida la compatibilidad de identidad y delega en un núcleo privado común, evitando que la ruta Player válida vuelva a pasar por la restricción de la API sin rol. Las pruebas que registraban jugadores guardados mediante el método sin rol se actualizaron para declarar `CombatantRole.Player`; los usos sin rol para estados temporales sin personaje persistido conservan su comportamiento.
+
+Se añadió `Saved_player_identity_requires_explicit_role_for_low_level_temporal_registration`, que verifica rechazo sin inserción por la API sin rol y aceptación por la ruta explícita Player. La CI del nuevo HEAD debe completar Restore, Build, Test, benchmarks y publicación de informes antes de declarar validada esta ampliación.
