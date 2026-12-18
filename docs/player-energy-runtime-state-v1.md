@@ -31,7 +31,7 @@ Todas las operaciones crean snapshots nuevos y avanzan una revisión. `PlayerEne
 
 En `HeadlessCombatRuntime`, `PlayerEnergies` expone únicamente `IPlayerEnergyStateReader`. Las mutaciones públicas disponibles son `SpendPlayerEnergy`, `RestorePlayerEnergyAtRest` y `UnlockPlayerSpecialization`; el servicio y el repositorio mutable permanecen internos. Descanso y desbloqueo requieren `IPlayerEnergyMutationAuthority` y fallan de forma cerrada si no hay autoridad. La interfaz no sustituye al adaptador del mundo: el host debe verificar el punto de descanso y la misión con sus fuentes autoritativas.
 
-El desbloqueo recibe `initialCurrent` desde el host y la autoridad actual solo autoriza/deniega. Ese valor debe proceder de una regla confiable del host. La API no ofrece todavía bootstrap público de energía al crear personaje ni restauración pública desde consumibles. Esta última permanece interna hasta que exista una transacción de inventario que coordine consumo del objeto y restauración de energía. Los cambios de máximos siguen reservados a la transacción atómica de progresión.
+El desbloqueo recibe `initialCurrent` desde el host y la autoridad actual solo autoriza/deniega. Ese valor debe proceder de una regla confiable del host. El runtime modular ya ofrece bootstrap público mediante `CreatePlayerCharacter`, que crea el personaje, wallet y estado energético desde estadísticas derivadas en una transacción única. La restauración desde consumibles permanece interna hasta que exista una transacción de inventario que coordine consumo del objeto y restauración de energía. Los cambios de máximos siguen reservados a la transacción atómica de progresión.
 
 ## 4. Identidad y determinismo
 
