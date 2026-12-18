@@ -470,6 +470,13 @@ public sealed class CombatantRegistrationService
             return _definitions.ContainsKey(entityId);
     }
 
+    public bool IsPlayerDefinitionAttached(EntityId entityId)
+    {
+        lock (_gate)
+            return _definitions.TryGetValue(entityId, out var composition) &&
+                   composition.Definition.Role == CombatantRole.Player;
+    }
+
     private static bool MatchesPostureProfile(ResourcePool actual, ResourcePool configured) =>
         actual.Id == configured.Id &&
         actual.Maximum == configured.Maximum;
