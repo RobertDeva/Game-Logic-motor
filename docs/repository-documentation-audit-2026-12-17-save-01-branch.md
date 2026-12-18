@@ -146,3 +146,12 @@ La revisión del nuevo límite `PlayerCharacters.Save` encontró que, aunque ya 
 `CombatantRegistrationService.IsPlayerDefinitionCompatible` ahora confirma que los atributos del personaje coinciden con la definición Player adjunta. La fachada `PlayerCharacters.Save` exige esa compatibilidad cuando existe estado temporal y, si ya había un personaje persistido, rechaza cualquier cambio de clase, baseline, atributos o ciclo de vida mientras la definición esté adjunta. Las subidas de atributos deben pasar por la transacción atómica de progresión. Se conserva la escritura inicial del personaje antes del registro y la escritura inicial posterior a un registro Player cuando el perfil coincide.
 
 Se añadió `Player_character_repository_cannot_bypass_atomic_progression_while_combat_definition_is_attached`, que intenta cambiar un atributo y guardarlo por el repositorio directo; la prueba comprueba el rechazo y que el snapshot del personaje persiste sin cambios. La CI de este nuevo cambio debe completar Restore, Build, Test, benchmarks y publicación de informes antes de declararlo validado.
+
+
+## 18. Eliminación de personaje durante un registro temporal activo
+
+La fachada de `PlayerCharacters` ya protegía `Save`, pero su operación `Delete` delegaba directamente en el repositorio subyacente. En las rutas modulares el store interno ya rechaza borrar un personaje que sigue registrado en el estado temporal; en las rutas legacy esa protección no estaba garantizada por la misma fachada. Eliminar el personaje mientras el combatiente seguía registrado podía hacer que la captura de supervivencia dejara de reconocer su estado como player-owned.
+
+La fachada headless ahora serializa `Delete` con `_identityGate` y devuelve `false` si todavía existe estado temporal para ese ID. Solo delega el borrado cuando la identidad ya no forma parte del roster temporal. Esto aplica la misma regla en los runtimes legacy y modular, sin cambiar la política de cascada del store modular.
+
+Se añadió `Player_character_repository_cannot_delete_a_character_while_its_combat_state_is_registered`, que verifica que el borrado devuelve `false` y que el personaje continúa persistido. La CI de esta nueva prueba y de la última corrección de progresión debe completar Restore, Build, Test, benchmarks e informes antes de declararse validada.
