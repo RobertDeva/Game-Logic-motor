@@ -55,6 +55,7 @@ Las pruebas actuales usan proveedores controlados de estado seguro/no seguro. Ve
 - La transacción de subida de atributo preserva clase, baseline y ciclo de vida; aumenta exactamente un atributo; exige un débito de Almas con revisión incrementada; y valida los snapshots esperados antes de publicar el `.sav`.
 - En la fachada modular, eliminar un personaje elimina también sus registros asociados de Almas, energía y supervivencia para no dejar referencias huérfanas. La eliminación se rechaza (`false`) si el personaje aún está registrado en el runtime temporal de combate.
 - El host headless rechaza registrar o reanexar un combatiente con rol Enemy/Boss si su EntityId ya pertenece a un PlayerCharacter guardado. Esto evita que la proyección de supervivencia identifique erróneamente el estado temporal de un enemigo como propiedad del jugador.
+- La sobrecarga headless de registro temporal de bajo nivel que no recibe rol también rechaza IDs de PlayerCharacter guardados. Para registrar el estado de ese jugador debe usarse la sobrecarga con `CombatantRole.Player`; así ninguna ruta pública sin rol puede eludir la exclusividad de identidad.
 
 La persistencia espacial de enemigos y la reversión de sus posiciones a la entrada del encuentro pertenecen al futuro sistema de mundo. Esa regla está especificada en `world-enemy-reset-after-interrupted-session-v1.md`, pero no está implementada porque todavía no existe el repositorio persistente de posiciones/estados del mundo.
 
