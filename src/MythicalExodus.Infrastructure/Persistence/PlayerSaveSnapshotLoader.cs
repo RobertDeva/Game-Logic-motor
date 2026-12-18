@@ -15,7 +15,8 @@ public sealed record PlayerSaveStateSnapshot(
     IReadOnlyList<PlayerCharacter> Characters,
     IReadOnlyList<SoulWallet> SoulWallets,
     IReadOnlyList<PlayerEnergyState> EnergyStates,
-    IReadOnlyList<PlayerCombatSurvivalState> CombatSurvivalStates);
+    IReadOnlyList<PlayerCombatSurvivalState> CombatSurvivalStates,
+    IReadOnlyList<SoulRewardReceipt> SoulRewardReceipts);
 
 /// <summary>
 /// Loads and validates every required player-owned section before exposing any
@@ -56,6 +57,9 @@ public sealed class PlayerSaveSnapshotLoader
         var wallets = PlayerSaveSectionCodec.ReadSoulWallets(sections[PlayerSaveSectionCodec.SoulWalletSectionId]);
         var energies = PlayerSaveSectionCodec.ReadEnergyStates(sections[PlayerSaveSectionCodec.EnergySectionId]);
         var combatSurvival = PlayerCombatSurvivalSectionCodec.Read(sections[PlayerCombatSurvivalSectionCodec.SectionId]);
+        var rewardReceipts = sections.TryGetValue(PlayerSaveSectionCodec.SoulRewardReceiptsSectionId, out var receiptsSection)
+            ? PlayerSaveSectionCodec.ReadSoulRewardReceipts(receiptsSection)
+            : Array.Empty<SoulRewardReceipt>();
 
         var characterIds = characters.Select(character => character.Id).ToHashSet();
         if (wallets.Any(wallet => !characterIds.Contains(wallet.PlayerId)))
@@ -67,6 +71,6 @@ public sealed class PlayerSaveSnapshotLoader
 
         return new PlayerSaveStateSnapshot(
             snapshot.SlotId, snapshot.GameId, snapshot.SaveId, snapshot.Revision,
-            characters, wallets, energies, combatSurvival);
+            characters, wallets, energies, combatSurvival, rewardReceipts);
     }
 }
