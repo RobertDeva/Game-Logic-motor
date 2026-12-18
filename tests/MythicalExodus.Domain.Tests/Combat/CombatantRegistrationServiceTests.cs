@@ -1,4 +1,6 @@
 using MythicalExodus.Application.Combat;
+using MythicalExodus.Application.Persistence;
+using MythicalExodus.Application.Resources;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
@@ -180,6 +182,77 @@ public sealed class CombatantRegistrationServiceTests
     }
 
     [Fact]
+    public void Register_rejects_saved_survival_with_mismatched_posture_resource_identity_without_publishing_projection()
+    {
+        var player = new PlayerCharacter(
+            EntityId.New(),
+            PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+        var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var configured = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var mismatched = new CombatantResourceState(
+            configured.Vitality,
+            new ResourcePool(
+                new ResourceId("foreign-posture"),
+                configured.Posture.Current,
+                configured.Posture.Maximum));
+        var survivalRepository = new InMemoryPlayerCombatSurvivalStateRepository();
+        survivalRepository.SaveCombatSurvivalState(
+            new PlayerCombatSurvivalState(player.Id, mismatched));
+        var temporalStore = new InMemoryCombatTemporalStateStore();
+        var cache = new DerivedStatisticsProjectionCache();
+        var service = new CombatantRegistrationService(
+            temporalStore,
+            () => SimulationInstant.Zero,
+            statisticsProjectionCache: cache,
+            combatSurvivalRepository: survivalRepository);
+
+        Assert.Throws<InvalidOperationException>(() => service.Register(definition));
+
+        Assert.False(temporalStore.TryGet(player.Id, out _));
+        Assert.Throws<KeyNotFoundException>(() => cache.Get(player.Id));
+    }
+
+    [Fact]
+    public void Attach_restored_rejects_temporal_state_with_mismatched_posture_resource_identity_without_publishing_projection()
+    {
+        var player = new PlayerCharacter(
+            EntityId.New(),
+            PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+        var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
+        var contracts = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(player.Attributes));
+        var configured = new CombatantResourceFactory().Create(player.Id, contracts.Resources);
+        var mismatched = new CombatantResourceState(
+            configured.Vitality,
+            new ResourcePool(
+                new ResourceId("foreign-posture"),
+                configured.Posture.Current,
+                configured.Posture.Maximum));
+        var temporalStore = new InMemoryCombatTemporalStateStore();
+        temporalStore.Register(new CombatTemporalState(
+            player.Id,
+            mismatched,
+            contracts.Resources,
+            impactDebt: 0m,
+            debtCapacity: 100m,
+            debtDecayTimeSeconds: 2m,
+            lastProcessedAt: SimulationInstant.Zero));
+        var cache = new DerivedStatisticsProjectionCache();
+        var service = new CombatantRegistrationService(
+            temporalStore,
+            () => SimulationInstant.Zero,
+            statisticsProjectionCache: cache);
+
+        Assert.Throws<InvalidOperationException>(() => service.AttachRestored(definition));
+
+        Assert.Throws<KeyNotFoundException>(() => cache.Get(player.Id));
+    }
+
+    [Fact]
     public void Updating_attached_player_definition_commits_explicit_resource_transition_atomically()
     {
         var path = CreateTemporaryPath();
@@ -319,6 +392,23 @@ public sealed class CombatantRegistrationServiceTests
             projectionAfterConflict.Snapshot[DerivedStatisticId.MaximumVitality].Value);
         Assert.True(innerStore.TryGet(entityId, out var stateAfterConflict));
         Assert.Equal(currentState.Revision + 1, stateAfterConflict!.Revision);
+    }
+
+    private sealed class InMemoryPlayerCombatSurvivalStateRepository : IPlayerCombatSurvivalStateRepository
+    {
+        private readonly Dictionary<EntityId, PlayerCombatSurvivalState> _states = [];
+
+        public void SaveCombatSurvivalState(PlayerCombatSurvivalState state) =>
+            _states[state.PlayerId] = state;
+
+        public PlayerCombatSurvivalState? LoadCombatSurvivalState(EntityId playerId) =>
+            _states.GetValueOrDefault(playerId);
+
+        public IReadOnlyList<PlayerCombatSurvivalState> LoadAllCombatSurvivalStates() =>
+            Array.AsReadOnly(_states.Values.OrderBy(state => state.PlayerId.Value).ToArray());
+
+        public bool DeleteCombatSurvivalState(EntityId playerId) =>
+            _states.Remove(playerId);
     }
 
     private sealed class ConflictOnNextCommitStore : ICombatTemporalStateStore
