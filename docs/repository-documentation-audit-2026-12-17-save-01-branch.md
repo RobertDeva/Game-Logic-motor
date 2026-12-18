@@ -91,7 +91,7 @@ La auditoría del recorrido PurchaseAttributePoint encontró que Compose(updated
 
 Se añadió DerivedStatisticsProjectionCache.Preview, que calcula un snapshot candidato sin modificar la entrada registrada. La compra usa esa proyección para validar recursos y máximos de energía; solo después de que TryCommitPlayerProgression confirma el snapshot durable publica los atributos en la caché mediante GetOrUpdate y sustituye la composición adjunta. Se añadió una prueba de regresión que verifica que Preview no cambia revisión ni valores de la proyección existente.
 
-Esta corrección mantiene el cálculo de estadísticas separado de la publicación de su proyección: una operación rechazada no avanza la caché. La prueba unitaria se añadió en DerivedStatisticsProjectionCacheTests; la validación CI del nuevo HEAD queda pendiente hasta que termine el workflow disparado por el push.
+Esta corrección mantiene el cálculo de estadísticas separado de la publicación de su proyección: una operación rechazada no avanza la caché. La prueba unitaria se añadió en DerivedStatisticsProjectionCacheTests; La validación CI quedó completada en los workflows push #50244234499 y pull_request #50244242118, con Restore, Build, Test, benchmarks y publicación de informes exitosos.
 
 
 ## 12. Coherencia de perfiles durante UpdateDefinition
@@ -100,7 +100,7 @@ La revisión de los contratos de Vitalidad/Postura encontró que UpdateDefinitio
 
 UpdateDefinition ahora calcula el candidato con DerivedStatisticsProjectionCache.Preview, valida identificadores y máximos de Vitalidad/Postura y ejecuta TryCommit. Solo después de una confirmación temporal exitosa publica la nueva proyección con GetOrUpdate y sustituye la definición adjunta. Por tanto, tanto PurchaseAttributePoint como UpdateDefinition siguen la misma regla de no publicar proyecciones candidatas antes del commit correspondiente.
 
-Se añadió `Updating_definition_after_temporal_cas_conflict_does_not_publish_candidate_statistics` en `CombatantRegistrationServiceTests`. Un decorador de `ICombatTemporalStateStore` simula una mutación concurrente justo antes de `TryCommit`, provoca el rechazo CAS y comprueba directamente que la revisión y el valor de Vitalidad de la proyección inyectada permanecen en el perfil confirmado anteriormente. La prueba complementa la cobertura existente de conservación de valores actuales, rechazo de transiciones implícitas y no mutación de `Preview`. La CI del nuevo HEAD está ejecutándose; el resultado de Build, Test y benchmarks debe comprobarse antes de declarar esta cobertura validada.
+Se añadió `Updating_definition_after_temporal_cas_conflict_does_not_publish_candidate_statistics` en `CombatantRegistrationServiceTests`. Un decorador de `ICombatTemporalStateStore` simula una mutación concurrente justo antes de `TryCommit`, provoca el rechazo CAS y comprueba directamente que la revisión y el valor de Vitalidad de la proyección inyectada permanecen en el perfil confirmado anteriormente. La prueba complementa la cobertura existente de conservación de valores actuales, rechazo de transiciones implícitas y no mutación de `Preview`. La cobertura quedó validada en los workflows push #50244234499 y pull_request #50244242118; ambos completaron Restore, Build, Test, benchmarks y publicación de informes con éxito.
 
 
 ## 13. Exclusividad de identidad entre jugador y combatientes hostiles
@@ -109,7 +109,7 @@ La auditoría del filtro de supervivencia encontró que `ModularPlayerCombatRunt
 
 En ese caso límite, el estado temporal hostil podía ser proyectado como Vitalidad/Postura del jugador durante el siguiente guardado. Se añadió una validación en las rutas headless de registro por definición, registro de estado con rol y reanexión: un ID ya poseído por un personaje guardado no puede registrarse con rol Enemy/Boss. La prueba `Saved_player_identity_cannot_be_reused_by_an_enemy_combatant` comprueba que el registro se rechaza antes de insertar estado temporal.
 
-La validación se aplica en la frontera host, donde están disponibles tanto el rol como el repositorio de personajes; no altera el modelo temporal compartido ni añade metadatos de rol a la sección player-owned. La CI del nuevo HEAD debe completar Restore, Build, Test, benchmarks y publicación de informes antes de considerar cerrada la corrección.
+La validación se aplica en la frontera host, donde están disponibles tanto el rol como el repositorio de personajes; no altera el modelo temporal compartido ni añade metadatos de rol a la sección player-owned. La corrección quedó validada en los workflows push #50244234499 y pull_request #50244242118: ambos completaron Restore, Build, Test, benchmarks y publicación de informes con éxito.
 
 
 ## 14. Registro temporal de bajo nivel y propiedad de identidad
@@ -118,7 +118,7 @@ La corrección de exclusividad jugador/enemigo de la sección 13 cubría las API
 
 La API sin rol ahora rechaza cualquier identidad que ya tenga un personaje guardado y exige usar la sobrecarga explícita. La sobrecarga con rol valida la compatibilidad de identidad y delega en un núcleo privado común, evitando que la ruta Player válida vuelva a pasar por la restricción de la API sin rol. Las pruebas que registraban jugadores guardados mediante el método sin rol se actualizaron para declarar `CombatantRole.Player`; los usos sin rol para estados temporales sin personaje persistido conservan su comportamiento.
 
-Se añadió `Saved_player_identity_requires_explicit_role_for_low_level_temporal_registration`, que verifica rechazo sin inserción por la API sin rol y aceptación por la ruta explícita Player. La corrección de la sección 14 quedó validada en los workflows push #50246934501 y pull_request #50246943406: ambos completaron Restore, Build, Test, benchmarks y publicación de informes con éxito. La validación de esta sección 15 permanece pendiente de los workflows del commit de pruebas `13274d4b04677015b61c0ff0111f5ca129eb9b50`.
+Se añadió `Saved_player_identity_requires_explicit_role_for_low_level_temporal_registration`, que verifica rechazo sin inserción por la API sin rol y aceptación por la ruta explícita Player. La corrección de la sección 14 quedó validada en los workflows push #50246934501 y pull_request #50246943406: ambos completaron Restore, Build, Test, benchmarks y publicación de informes con éxito. La sección 15 quedó validada en los workflows push #50247261006 y pull_request #50247270511: ambos completaron Restore, Build, Test, benchmarks y publicación de informes con éxito.
 
 
 ## 15. Identidad del recurso Postura al restaurar supervivencia
@@ -136,4 +136,4 @@ La validación de las secciones 13 y 14 impedía registrar un Enemy/Boss (o un e
 
 `HeadlessCombatRuntime.PlayerCharacters` ahora expone una fachada que valida la operación `Save`: si el ID ya está registrado en el estado temporal, solo permite guardar el personaje cuando `CombatantRegistrationService` confirma que existe una definición adjunta con rol Player. Así, los dos órdenes de operación quedan protegidos: primero guardar jugador y luego registrar combatiente, o primero registrar combatiente y luego guardar jugador. La comprobación y escritura comparten `_identityGate` con las rutas headless de registro/reanexión, para que dos llamadas concurrentes no puedan intercalar el chequeo y la mutación. Las lecturas y el borrado siguen delegándose al repositorio subyacente; la política de borrado existente sigue rechazando personajes aún registrados.
 
-Se añadió `Player_character_cannot_claim_an_existing_enemy_or_roleless_combatant_identity`, que cubre tanto el registro previo de Enemy como el registro temporal sin rol y comprueba que el personaje no se persiste en ninguno de los casos. La CI del nuevo HEAD debe completar Restore, Build, Test, benchmarks e informes antes de declarar validada esta corrección.
+Se añadió `Player_character_cannot_claim_an_existing_enemy_or_roleless_combatant_identity`, que cubre tanto el registro previo de Enemy como el registro temporal sin rol y comprueba que el personaje no se persiste en ninguno de los casos. La CI de la ampliación simétrica y su serialización se está ejecutando en los workflows push #50247617030 y pull_request #50247623426; ambos están pendientes de completar Restore, Build, Test, benchmarks y publicación de informes.
