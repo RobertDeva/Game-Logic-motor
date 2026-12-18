@@ -92,3 +92,12 @@ La auditoría del recorrido PurchaseAttributePoint encontró que Compose(updated
 Se añadió DerivedStatisticsProjectionCache.Preview, que calcula un snapshot candidato sin modificar la entrada registrada. La compra usa esa proyección para validar recursos y máximos de energía; solo después de que TryCommitPlayerProgression confirma el snapshot durable publica los atributos en la caché mediante GetOrUpdate y sustituye la composición adjunta. Se añadió una prueba de regresión que verifica que Preview no cambia revisión ni valores de la proyección existente.
 
 Esta corrección mantiene el cálculo de estadísticas separado de la publicación de su proyección: una operación rechazada no avanza la caché. La prueba unitaria se añadió en DerivedStatisticsProjectionCacheTests; la validación CI del nuevo HEAD queda pendiente hasta que termine el workflow disparado por el push.
+
+
+## 12. Coherencia de perfiles durante UpdateDefinition
+
+La revisión de los contratos de Vitalidad/Postura encontró que UpdateDefinition también componía el perfil candidato mediante GetOrUpdate antes de validar la transición explícita de recursos y antes de confirmar la revisión temporal. Aunque el estado de combate rechazado no se aplicaba, la caché derivada podía adelantarse al perfil realmente adjunto.
+
+UpdateDefinition ahora calcula el candidato con DerivedStatisticsProjectionCache.Preview, valida identificadores y máximos de Vitalidad/Postura y ejecuta TryCommit. Solo después de una confirmación temporal exitosa publica la nueva proyección con GetOrUpdate y sustituye la definición adjunta. Por tanto, tanto PurchaseAttributePoint como UpdateDefinition siguen la misma regla de no publicar proyecciones candidatas antes del commit correspondiente.
+
+La cobertura existente de UpdateDefinition verifica conservación de valores actuales al cambiar máximos y rechazo de transiciones implícitas; la prueba unitaria de Preview cubre la ausencia de mutación de caché. Sigue pendiente una prueba integrada que fuerce un conflicto temporal de UpdateDefinition y observe directamente la revisión de la caché inyectada.
