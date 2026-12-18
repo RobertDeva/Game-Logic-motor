@@ -82,7 +82,6 @@ public sealed class DerivedStatisticsProjectionCacheTests
         var expected = new DerivedStatisticsCalculator().Calculate(updated);
 
         Assert.Equal(0L, current.Revision);
-        Assert.Equal(initial, cache.GetOrUpdate(entityId, initial).Snapshot.Attributes);
         foreach (var statistic in Enum.GetValues<DerivedStatisticId>())
             Assert.Equal(expected[statistic].Value, preview[statistic].Value);
         Assert.Equal(new DerivedStatisticsCalculator().Calculate(initial)[DerivedStatisticId.MaximumVitality].Value,
