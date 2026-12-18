@@ -1,8 +1,10 @@
 using MythicalExodus.Application.Combat;
+using MythicalExodus.Application.Economy;
 using MythicalExodus.Application.Persistence;
 using MythicalExodus.Application.Resources;
 using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Resources;
@@ -134,6 +136,38 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
             new JsonFileSaveTransactionStore(directory.Path)).LoadAsync(new SaveSlotId(slot)))!;
         AssertResourcesEqual(finalResources, Assert.Single(snapshot.CombatSurvivalStates).Resources);
         Assert.Equal(2, snapshot.Revision);
+    }
+
+    [Fact]
+    public void RuntimeCreditsOnlyHostAuthorizedSoulRewardsAndRejectsReceiptReplay()
+    {
+        using var directory = new TemporaryDirectory();
+        const string slot = "modular-soul-reward-runtime";
+        var saveAuthority = new AllowSaveAuthority();
+        var player = CreatePlayer();
+        using (var bootstrap = ModularPlayerSaveRuntimeFactory.Open(directory.Path, slot, saveAuthority))
+        {
+            bootstrap.Save(player);
+            bootstrap.SaveWallet(SoulWallet.Create(player.Id, 400));
+            bootstrap.SaveAtRest();
+        }
+
+        var rewardAuthority = new AllowRewardAuthority();
+        var receipt = new SoulRewardReceipt(Guid.NewGuid(), player.Id, SoulRewardSource.Combat, 125);
+        using (var runtime = new HeadlessCombatRuntime(
+            directory.Path, slot, 60m, saveAuthority, soulRewardAuthority: rewardAuthority))
+        {
+            var result = runtime.CreditSoulReward(receipt);
+            Assert.True(result.IsSuccess);
+            Assert.Equal(525L, result.Value.Balance);
+        }
+
+        using var restarted = new HeadlessCombatRuntime(
+            directory.Path, slot, 60m, saveAuthority, soulRewardAuthority: rewardAuthority);
+        var replay = restarted.CreditSoulReward(receipt);
+        Assert.True(replay.IsFailure);
+        Assert.Equal("souls.reward.conflict", replay.Error!.Code);
+        Assert.Equal(525L, restarted.SoulWallets.LoadWallet(player.Id)!.Balance);
     }
 
     [Fact]
@@ -650,6 +684,12 @@ public sealed class ModularPlayerCombatRuntimeStoreTests
             RestSaveEntered.Dispose();
             ReleaseRestSave.Dispose();
         }
+    }
+
+    private sealed class AllowRewardAuthority : ISoulRewardAuthority
+    {
+        public SoulRewardAuthorizationDecision Evaluate(SoulRewardReceipt receipt) =>
+            SoulRewardAuthorizationDecision.Authorized();
     }
 
     private sealed class AllowSaveAuthority : IPlayerSaveSafetyAuthority
