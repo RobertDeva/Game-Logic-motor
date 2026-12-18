@@ -67,8 +67,9 @@ public sealed class HeadlessCombatRuntime : IDisposable
     public HeadlessCombatRuntime(
         string saveFilePath,
         decimal ticksPerSecond,
-        IPlayerSaveSafetyAuthority? saveSafetyAuthority = null)
-        : this(new JsonCombatTemporalStateStore(saveFilePath, playerOnlyPersistence: true), ticksPerSecond, saveSafetyAuthority)
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority = null,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null)
+        : this(new JsonCombatTemporalStateStore(saveFilePath, playerOnlyPersistence: true), ticksPerSecond, saveSafetyAuthority, energyMutationAuthority)
     {
     }
 
@@ -81,8 +82,9 @@ public sealed class HeadlessCombatRuntime : IDisposable
         string slotId,
         decimal ticksPerSecond,
         string? legacyJsonPath = null,
-        IPlayerSaveSafetyAuthority? saveSafetyAuthority = null)
-        : this(new SqliteCombatTemporalStateStore(databasePath, slotId, legacyJsonPath, playerOnlyPersistence: true), ticksPerSecond, saveSafetyAuthority)
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority = null,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null)
+        : this(new SqliteCombatTemporalStateStore(databasePath, slotId, legacyJsonPath, playerOnlyPersistence: true), ticksPerSecond, saveSafetyAuthority, energyMutationAuthority)
     {
     }
 
@@ -91,27 +93,30 @@ public sealed class HeadlessCombatRuntime : IDisposable
         string saveDirectoryPath,
         string slotId,
         decimal ticksPerSecond,
-        IPlayerSaveSafetyAuthority saveSafetyAuthority)
+        IPlayerSaveSafetyAuthority saveSafetyAuthority,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null)
         : this(ModularPlayerSaveRuntimeFactory.Open(saveDirectoryPath, slotId, saveSafetyAuthority),
-            ticksPerSecond, saveSafetyAuthority)
+            ticksPerSecond, saveSafetyAuthority, energyMutationAuthority)
     {
     }
 
     private HeadlessCombatRuntime(
         JsonCombatTemporalStateStore durableStore,
         decimal ticksPerSecond,
-        IPlayerSaveSafetyAuthority? saveSafetyAuthority)
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null)
         : this(durableStore, durableStore, durableStore, durableStore, durableStore, durableStore,
-            durableStore, null, ticksPerSecond, saveSafetyAuthority)
+            durableStore, null, ticksPerSecond, saveSafetyAuthority, energyMutationAuthority)
     {
     }
 
     private HeadlessCombatRuntime(
         ModularPlayerCombatRuntimeStore modularStore,
         decimal ticksPerSecond,
-        IPlayerSaveSafetyAuthority saveSafetyAuthority)
+        IPlayerSaveSafetyAuthority saveSafetyAuthority,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null)
         : this(modularStore, modularStore, modularStore, modularStore, modularStore, modularStore,
-            modularStore, modularStore, ticksPerSecond, saveSafetyAuthority)
+            modularStore, modularStore, ticksPerSecond, saveSafetyAuthority, energyMutationAuthority)
     {
     }
 
@@ -125,7 +130,8 @@ public sealed class HeadlessCombatRuntime : IDisposable
         IGameSaveTransactionStore? saveTransactionStore,
         IPlayerCombatSurvivalStateRepository? combatSurvivalRepository,
         decimal ticksPerSecond,
-        IPlayerSaveSafetyAuthority? saveSafetyAuthority)
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null)
     {
         ArgumentNullException.ThrowIfNull(stateStore);
         ArgumentNullException.ThrowIfNull(playerCharacters);
@@ -146,7 +152,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
         _playerEnergies = playerEnergies;
         _soulWalletReader = new SoulWalletReadOnlyView(soulWallets);
         _playerEnergyReader = new PlayerEnergyReadOnlyView(playerEnergies);
-        _playerEnergyService = new PlayerEnergyStateService(playerEnergies);
+        _playerEnergyService = new PlayerEnergyStateService(playerEnergies, mutationAuthority: energyMutationAuthority);
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
         // Operational combat checkpoints are diagnostic records only. A new player
@@ -201,11 +207,13 @@ public sealed class HeadlessCombatRuntime : IDisposable
     public static HeadlessCombatRuntime CreateWithWorldSafety(
         string saveFilePath,
         decimal ticksPerSecond,
-        MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState)
+        MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null)
     {
         ArgumentNullException.ThrowIfNull(worldSafetyState);
         var runtime = new HeadlessCombatRuntime(
-            new JsonCombatTemporalStateStore(saveFilePath, playerOnlyPersistence: true), ticksPerSecond, saveSafetyAuthority: null);
+            new JsonCombatTemporalStateStore(saveFilePath, playerOnlyPersistence: true), ticksPerSecond,
+            saveSafetyAuthority: null, energyMutationAuthority: energyMutationAuthority);
         runtime.BindWorldSafetyAuthority(worldSafetyState);
         return runtime;
     }
@@ -215,12 +223,13 @@ public sealed class HeadlessCombatRuntime : IDisposable
         string saveDirectoryPath,
         string slotId,
         decimal ticksPerSecond,
-        MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState)
+        MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null)
     {
         ArgumentNullException.ThrowIfNull(worldSafetyState);
         var authority = new DeferredPlayerSaveSafetyAuthority();
         var store = ModularPlayerSaveRuntimeFactory.Open(saveDirectoryPath, slotId, authority);
-        var runtime = new HeadlessCombatRuntime(store, ticksPerSecond, authority);
+        var runtime = new HeadlessCombatRuntime(store, ticksPerSecond, authority, energyMutationAuthority);
         authority.Bind(new MythicalExodus.Headless.Persistence.HeadlessPlayerSaveSafetyAuthority(
             () => runtime.IsCombatInProgress, worldSafetyState));
         return runtime;
@@ -527,6 +536,15 @@ public sealed class HeadlessCombatRuntime : IDisposable
     /// <summary>Spends energy through the runtime-owned revision-checked application service.</summary>
     public Result<PlayerEnergyState> SpendPlayerEnergy(EntityId playerId, PlayerEnergyType energy, decimal amount) =>
         _playerEnergyService.Spend(playerId, energy, amount);
+
+    /// <summary>Restores unlocked energy pools only when the injected host authority confirms a safe rest.</summary>
+    public Result<PlayerEnergyState> RestorePlayerEnergyAtRest(EntityId playerId) =>
+        _playerEnergyService.RestoreAtRest(playerId);
+
+    /// <summary>Unlocks a higher-energy specialization only when the injected host authority confirms its mission.</summary>
+    public Result<PlayerEnergyState> UnlockPlayerSpecialization(
+        EntityId playerId, PlayerEnergyType energy, decimal initialCurrent) =>
+        _playerEnergyService.UnlockAfterSpecialization(playerId, energy, initialCurrent);
 
     // Test-only access. These writers are intentionally not part of the public runtime API.
     internal ISoulWalletRepository SoulWalletRepository => _soulWallets;
