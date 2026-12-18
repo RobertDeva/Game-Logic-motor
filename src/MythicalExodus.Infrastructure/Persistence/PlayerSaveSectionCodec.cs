@@ -21,6 +21,7 @@ public static class PlayerSaveSectionCodec
     public const string CharacterSectionId = "player.characters";
     public const string SoulWalletSectionId = "player.souls";
     public const string EnergySectionId = "player.energies";
+    public const string SoulRewardReceiptsSectionId = "player.soul-reward-receipts";
     public const int CurrentSchemaVersion = 1;
 
     private static readonly JsonSerializerOptions JsonOptions = new();
@@ -57,6 +58,43 @@ public static class PlayerSaveSectionCodec
                 ToPool(state.AstralPower), state.AstralPowerUnlocked,
                 ToPool(state.AbyssalEnergy), state.AbyssalEnergyUnlocked)).ToArray();
         });
+
+    public static ISaveSectionExporter CreateSoulRewardReceiptExporter(
+        Func<IReadOnlyList<SoulRewardReceipt>> loadReceipts) =>
+        new Exporter<SoulRewardReceiptRecord>(SoulRewardReceiptsSectionId, () =>
+        {
+            ArgumentNullException.ThrowIfNull(loadReceipts);
+            return loadReceipts().OrderBy(receipt => receipt.ReceiptId)
+                .Select(receipt => new SoulRewardReceiptRecord(
+                    receipt.ReceiptId.ToString("D"), receipt.PlayerId.ToString(),
+                    receipt.Source, receipt.Amount)).ToArray();
+        });
+
+    public static IReadOnlyList<SoulRewardReceipt> ReadSoulRewardReceipts(SaveSectionData section)
+    {
+        ValidateSection(section, SoulRewardReceiptsSectionId);
+        var records = Deserialize<SoulRewardReceiptRecord[]>(section.Payload);
+        var receipts = new List<SoulRewardReceipt>(records.Length);
+        var ids = new HashSet<Guid>();
+        foreach (var record in records)
+        {
+            if (!Guid.TryParse(record.ReceiptId, out var receiptId) || receiptId == Guid.Empty)
+                throw new InvalidDataException($"Invalid Soul reward receipt identifier '{record.ReceiptId}'.");
+            if (!ids.Add(receiptId))
+                throw new InvalidDataException($"Duplicate Soul reward receipt '{receiptId}'.");
+            if (!Guid.TryParse(record.PlayerId, out var playerGuid) || playerGuid == Guid.Empty)
+                throw new InvalidDataException($"Invalid player identifier '{record.PlayerId}' in Soul reward receipt.");
+            try
+            {
+                receipts.Add(new SoulRewardReceipt(receiptId, new EntityId(playerGuid), record.Source, record.Amount));
+            }
+            catch (ArgumentException exception)
+            {
+                throw new InvalidDataException($"Soul reward receipt '{receiptId}' violates domain invariants.", exception);
+            }
+        }
+        return Array.AsReadOnly(receipts.ToArray());
+    }
 
     public static IReadOnlyList<PlayerCharacter> ReadCharacters(SaveSectionData section)
     {
@@ -177,4 +215,5 @@ public static class PlayerSaveSectionCodec
         PoolRecord NaturalEnergy, bool NaturalEnergyUnlocked,
         PoolRecord AstralPower, bool AstralPowerUnlocked,
         PoolRecord AbyssalEnergy, bool AbyssalEnergyUnlocked);
+    private sealed record SoulRewardReceiptRecord(string ReceiptId, string PlayerId, SoulRewardSource Source, long Amount);
 }
