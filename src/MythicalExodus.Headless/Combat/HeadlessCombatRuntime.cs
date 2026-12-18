@@ -541,8 +541,31 @@ public sealed class HeadlessCombatRuntime : IDisposable
     /// </summary>
     public void RegisterCombatant(CombatTemporalState state)
     {
-        EnsureNoPendingTickRosterMutation();
         ArgumentNullException.ThrowIfNull(state);
+        if (_playerCharacters.Load(state.EntityId) is not null)
+            throw new InvalidOperationException(
+                $"Entity '{state.EntityId}' belongs to a saved player character; low-level registration requires an explicit combatant role.");
+
+        RegisterCombatantTemporalState(state);
+    }
+
+    /// <summary>
+    /// Low-level registration with an explicit role so tests/adapters can also
+    /// participate in action scheduling when they supply a prebuilt temporal state.
+    /// </summary>
+    public void RegisterCombatant(CombatTemporalState state, CombatantRole role)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        EnsurePlayerIdentityRoleCompatibility(state.EntityId, role);
+        RegisterCombatantTemporalState(state);
+        if (!_actionScheduler.IsRegistered(state.EntityId))
+            _actionScheduler.RegisterCombatant(state.EntityId, role);
+        PersistRuntimeCheckpointIfAllowed();
+    }
+
+    private void RegisterCombatantTemporalState(CombatTemporalState state)
+    {
+        EnsureNoPendingTickRosterMutation();
         if (state.LastProcessedAt != Now)
         {
             throw new ArgumentException(
@@ -557,19 +580,6 @@ public sealed class HeadlessCombatRuntime : IDisposable
                 _spatialSimulation.Register(new CombatantSpatialState(
                     state.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
         }
-        PersistRuntimeCheckpointIfAllowed();
-    }
-
-    /// <summary>
-    /// Low-level registration with an explicit role so tests/adapters can also
-    /// participate in action scheduling when they supply a prebuilt temporal state.
-    /// </summary>
-    public void RegisterCombatant(CombatTemporalState state, CombatantRole role)
-    {
-        EnsurePlayerIdentityRoleCompatibility(state.EntityId, role);
-        RegisterCombatant(state);
-        if (!_actionScheduler.IsRegistered(state.EntityId))
-            _actionScheduler.RegisterCombatant(state.EntityId, role);
         PersistRuntimeCheckpointIfAllowed();
     }
 
