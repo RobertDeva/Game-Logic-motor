@@ -23,7 +23,8 @@ public sealed class JsonPlayerSaveStateStore :
     IPlayerCombatSurvivalStateRepository,
     IPlayerSaveStateRestorer,
     IGameSaveLifecycle,
-    IGameSaveTransactionStore
+    IGameSaveTransactionStore,
+    IPlayerSoulRewardTransactionStore
 {
     private readonly object _gate = new();
     private readonly SaveSlotId _slotId;
@@ -34,6 +35,7 @@ public sealed class JsonPlayerSaveStateStore :
     private readonly Dictionary<EntityId, SoulWallet> _wallets = [];
     private readonly Dictionary<EntityId, PlayerEnergyState> _energies = [];
     private readonly Dictionary<EntityId, PlayerCombatSurvivalState> _combatSurvival = [];
+    private readonly Dictionary<Guid, SoulRewardReceipt> _soulRewardReceipts = [];
     private long? _revision;
     private bool _combatInProgress;
 
@@ -53,7 +55,7 @@ public sealed class JsonPlayerSaveStateStore :
         if (snapshot is not null)
         {
             _revision = snapshot.Revision;
-            ReplaceAll(snapshot.Characters, snapshot.SoulWallets, snapshot.EnergyStates, snapshot.CombatSurvivalStates);
+            ReplaceAll(snapshot.Characters, snapshot.SoulWallets, snapshot.EnergyStates, snapshot.CombatSurvivalStates, snapshot.SoulRewardReceipts);
         }
 
         _commitCoordinator = new SaveSlotCommitCoordinator(
@@ -63,7 +65,8 @@ public sealed class JsonPlayerSaveStateStore :
                 PlayerSaveSectionCodec.CreateCharacterExporter(this),
                 PlayerSaveSectionCodec.CreateSoulWalletExporter(this),
                 PlayerSaveSectionCodec.CreateEnergyExporter(this),
-                PlayerCombatSurvivalSectionCodec.CreateExporter(this)
+                PlayerCombatSurvivalSectionCodec.CreateExporter(this),
+                PlayerSaveSectionCodec.CreateSoulRewardReceiptExporter(LoadAllSoulRewardReceipts)
             }));
     }
 
@@ -166,6 +169,58 @@ public sealed class JsonPlayerSaveStateStore :
         lock (_gate) return _wallets.Remove(playerId);
     }
 
+    public IReadOnlyList<SoulRewardReceipt> LoadAllSoulRewardReceipts()
+    {
+        lock (_gate) return Array.AsReadOnly(_soulRewardReceipts.Values
+            .OrderBy(receipt => receipt.ReceiptId).ToArray());
+    }
+
+    public bool TryCommitSoulReward(
+        SoulWallet expectedWallet,
+        SoulWallet updatedWallet,
+        SoulRewardReceipt receipt)
+    {
+        ArgumentNullException.ThrowIfNull(expectedWallet);
+        ArgumentNullException.ThrowIfNull(updatedWallet);
+        ArgumentNullException.ThrowIfNull(receipt);
+        if (receipt.PlayerId != expectedWallet.PlayerId ||
+            updatedWallet.PlayerId != expectedWallet.PlayerId ||
+            updatedWallet.Revision != checked(expectedWallet.Revision + 1) ||
+            updatedWallet.Balance != checked(expectedWallet.Balance + receipt.Amount))
+            throw new ArgumentException("A Soul reward transaction must credit its receipt amount to the same wallet and advance its revision exactly once.");
+
+        lock (_gate)
+        {
+            if (_combatInProgress ||
+                !_characters.ContainsKey(expectedWallet.PlayerId) ||
+                !_wallets.TryGetValue(expectedWallet.PlayerId, out var current) ||
+                current != expectedWallet ||
+                _soulRewardReceipts.ContainsKey(receipt.ReceiptId))
+                return false;
+
+            _wallets[updatedWallet.PlayerId] = updatedWallet;
+            _soulRewardReceipts.Add(receipt.ReceiptId, receipt);
+            try
+            {
+                CommitSnapshot();
+                return true;
+            }
+            catch (InvalidOperationException exception) when (
+                exception.Message.Contains("changed concurrently", StringComparison.Ordinal))
+            {
+                _wallets[expectedWallet.PlayerId] = expectedWallet;
+                _soulRewardReceipts.Remove(receipt.ReceiptId);
+                return false;
+            }
+            catch
+            {
+                _wallets[expectedWallet.PlayerId] = expectedWallet;
+                _soulRewardReceipts.Remove(receipt.ReceiptId);
+                throw;
+            }
+        }
+    }
+
     public void SaveEnergyState(PlayerEnergyState energyState)
     {
         ArgumentNullException.ThrowIfNull(energyState);
@@ -239,16 +294,19 @@ public sealed class JsonPlayerSaveStateStore :
         IReadOnlyList<PlayerCharacter> characters,
         IReadOnlyList<SoulWallet> soulWallets,
         IReadOnlyList<PlayerEnergyState> energyStates,
-        IReadOnlyList<PlayerCombatSurvivalState> combatSurvivalStates)
+        IReadOnlyList<PlayerCombatSurvivalState> combatSurvivalStates,
+        IReadOnlyList<SoulRewardReceipt>? soulRewardReceipts = null)
     {
         ArgumentNullException.ThrowIfNull(characters);
         ArgumentNullException.ThrowIfNull(soulWallets);
         ArgumentNullException.ThrowIfNull(energyStates);
         ArgumentNullException.ThrowIfNull(combatSurvivalStates);
+        soulRewardReceipts ??= Array.Empty<SoulRewardReceipt>();
         var newCharacters = characters.ToDictionary(x => x.Id, Clone);
         var newWallets = soulWallets.ToDictionary(x => x.PlayerId);
         var newEnergies = energyStates.ToDictionary(x => x.PlayerId);
         var newCombatSurvival = combatSurvivalStates.ToDictionary(x => x.PlayerId);
+        var newRewardReceipts = soulRewardReceipts.ToDictionary(x => x.ReceiptId);
         if (newWallets.Keys.Any(id => !newCharacters.ContainsKey(id)) ||
             newEnergies.Keys.Any(id => !newCharacters.ContainsKey(id)) ||
             newCombatSurvival.Keys.Any(id => !newCharacters.ContainsKey(id)))
@@ -264,6 +322,8 @@ public sealed class JsonPlayerSaveStateStore :
             foreach (var pair in newEnergies) _energies.Add(pair.Key, pair.Value);
             _combatSurvival.Clear();
             foreach (var pair in newCombatSurvival) _combatSurvival.Add(pair.Key, pair.Value);
+            _soulRewardReceipts.Clear();
+            foreach (var pair in newRewardReceipts) _soulRewardReceipts.Add(pair.Key, pair.Value);
         }
     }
 
