@@ -20,7 +20,7 @@ public sealed class CombatantRegistrationOwnershipTests
                 PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
-            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 100));
+            runtime.SoulWalletRepository.SaveWallet(SoulWallet.Create(player.Id, 100));
             runtime.RegisterCombatant(definition);
             var expectedWallet = runtime.SoulWallets.LoadWallet(player.Id)!;
             var resources = runtime.CreateImpactContext(player.Id).Value.Resources;
@@ -61,7 +61,7 @@ public sealed class CombatantRegistrationOwnershipTests
                 PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             var definition = CombatantDefinition.ForPlayer(player, 100m, 2m);
-            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 100));
+            runtime.SoulWalletRepository.SaveWallet(SoulWallet.Create(player.Id, 100));
             runtime.RegisterCombatant(definition);
             var expectedWallet = runtime.SoulWallets.LoadWallet(player.Id)!;
             var resources = runtime.CreateImpactContext(player.Id).Value.Resources;

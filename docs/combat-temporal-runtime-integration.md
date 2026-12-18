@@ -1,12 +1,12 @@
 # Integración temporal del combate — Mythical Exodus
 
-**Estado de referencia:** runtime headless, scheduler, procesamiento temporal, resolución de impactos, outbox y geometría de combate integrados parcialmente. La persistencia SQLite del estado de partida está disponible mediante slots; el constructor JSON anterior permanece por compatibilidad.
+**Alcance actualizado (17 de diciembre de 2026):** este documento describe el runtime temporal y los constructores legacy JSON/SQLite, que conservan su propio checkpoint y agregado operativo. La ruta modular SAVE-01 de PR #96 usa `.sav` para los cuatro dominios player-owned y un almacén temporal en memoria para el encuentro; no debe interpretarse este documento legacy como el contrato del nuevo `.sav`.
 
 ## 1. Composición del host
 
 HeadlessCombatRuntime compone el reloj lógico, cálculo, resolución central de impactos, coordinador temporal, paso de simulación, registro autoritativo de combatientes, scheduler y servicios espaciales. Todos los participantes de un runtime comparten el estado temporal y el reloj lógico del host.
 
-La persistencia puede abrirse mediante SQLite con database path y slot ID. El constructor JSON existente permanece disponible para compatibilidad y escenarios heredados. El llamador suministra una frecuencia positiva de ticks por segundo; las reglas no consultan el reloj de pared.
+En la ruta legacy descrita aquí, la persistencia puede abrirse mediante SQLite con database path y slot ID. El constructor JSON permanece disponible para compatibilidad y escenarios heredados. La ruta modular nueva se describe en `save-01-modular-runtime-migration-v1.md`. El llamador suministra una frecuencia positiva de ticks por segundo; las reglas no consultan el reloj de pared.
 
 ## 2. Checkpoint y restauración
 

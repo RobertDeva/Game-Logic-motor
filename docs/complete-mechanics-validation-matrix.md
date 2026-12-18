@@ -41,7 +41,7 @@
 | Energy pools and service | Energy state, resource pools and player energy service | PlayerEnergyStateTests, ResourcePoolTests, PlayerEnergyStateServiceTests | Full connection from skill execution through energy spending is not yet demonstrated. |
 | Progression cost and wallet | Progression cost, Soul wallet and transaction services | ProgressionCostCalculatorTests, SoulWalletTests | Full level-up/reward loop still requires integrated coverage. |
 | Combatant/weapon content catalogs | JSON profile, weapon-art and weapon-motion catalogs | JsonCombatantProfileCatalogTests, JsonWeaponArtCatalogTests, JsonWeaponMotionCatalogTests, LongswordMotionAssetTests | Authored data validation does not prove full skill-tree runtime. |
-| Save persistence | SQLite save stores, slots, transactions, revision checks and legacy JSON import | SqliteCombatTemporalStateStoreTests and persistence test suite | PR #72 integrates SQLite save slots. Not a complete world save; spatial state remains outside current save contract. |
+| Save persistence | Modular `.sav` snapshots with four player-owned domains, atomic commit, CAS, safe lifecycle, restart recovery and explicit JSON/SQLite legacy import | ModularPlayerCombatRuntimeStoreTests, JsonPlayerSaveStateStoreTests, PlayerSaveSnapshotLoaderTests, LegacyPlayerSaveImporterTests and related persistence suite | Implemented on PR #96 branch; PR remains open/draft. Legacy JSON/SQLite constructors remain compatibility paths. Not a complete world save; spatial/world state remains outside the player snapshot. |
 | Architecture/data ownership | Ownership registry/guards and project boundaries | DataOwnershipRegistryTests, CombatantRegistrationOwnershipTests, ArchitectureBoundaryTests | Guards protect declared routes, not every mutation in the process. |
 | Headless event memory retention | Sink headless uses a 256-result diagnostic queue and tracks only unacknowledged impact IDs | Sink/outbox acknowledgement and bounded-retention tests; PR #78 | Integrated in main. IDs are released after durable ACK; this is not a production Event Bus. Stress/soak coverage at larger impact volumes remains a separate validation task. |
 
@@ -85,7 +85,7 @@ These four scenarios do not complete the ten-scenario campaign proposed below.
 5. **Combat-to-Nemesis world loop:** defeat memory, promotion, world presence, return encounter, final execution and persistence.
 6. **Energy/statistics/skills:** attribute changes, derived projection, skill eligibility, energy spending and impact outcomes.
 7. **Progression/economy:** level-up costs, Soul wallet, rewards and atomic save boundaries.
-8. **Persistence recovery:** restart from SQLite slots and compare deterministic continuation with uninterrupted simulation.
+8. **Persistence recovery:** verify modular `.sav` restart from the last safe player snapshot, interruption discard, resolved-combat capture, stale CAS rejection and explicit legacy import. Do not treat interrupted encounters as deterministic continuations.
 9. **Lifecycle/memory:** complete large numbers of impacts, clashes and actions; verify transient data releases after its final consumer.
 10. **Long soak and determinism:** repeat identical seeded input streams over long tick runs and compare authoritative snapshots/event ordering.
 
@@ -95,7 +95,7 @@ These four scenarios do not complete the ten-scenario campaign proposed below.
 - Tick duration: short exchanges, 10,000 ticks and at least 1,000,000 ticks for bounded-cost temporal paths.
 - Contacts per tick: 1, 8, 32, 256 and 1,024; larger batches only for isolated geometry tests where meaningful.
 - Action queues: 1, 10, 100 and 1,000 subject to scheduler limits.
-- Persistence: repeated SQLite commits, slot switching, restart/recovery and legacy JSON import.
+- Persistence: repeated modular `.sav` commits, slot switching, restart/recovery, interruption behavior, CAS conflicts and explicit JSON/SQLite legacy import.
 - Determinism: same initial state and command sequence must produce identical authoritative state and event ordering.
 
 ## Pass/fail criteria
@@ -113,4 +113,4 @@ A scenario passes only when:
 
 ## Current interpretation
 
-The repository now has focused unit coverage, spatial/geometry integration, a real two-player short exchange, weapon-clash runtime integration, four cross-system campaign scenarios, SQLite persistence tests and performance benchmarks. This is meaningful integration progress, but it is not one complete end-to-end test of every mechanic in a full game encounter or world simulation.
+The repository has focused unit coverage, spatial/geometry integration, a real two-player short exchange, weapon-clash runtime integration, four cross-system campaign scenarios, legacy SQLite/JSON persistence tests, modular `.sav` persistence/recovery tests and performance benchmarks. PR #96 remains open/draft; these SAVE-01 additions are branch evidence, not yet part of `main`. This is meaningful integration progress, but it is not one complete end-to-end test of every mechanic in a full game encounter or world simulation.

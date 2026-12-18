@@ -1,12 +1,14 @@
-# Almacén compartido de guardado — v1.0
+# Almacén compartido de guardado — v1.0 (ruta legacy)
+
+> **Estado actualizado (17 de diciembre de 2026):** este documento describe el agregado histórico `JsonCombatTemporalStateStore` / `SqliteCombatTemporalStateStore`. No es el contrato del runtime modular SAVE-01 de PR #96. La ruta modular utiliza `.sav` JSON por slot y mantiene el estado temporal del encuentro en memoria.
 
 ## Decisión
 
-El documento versionado compartido conserva los dominios que deben participar en una misma transacción de partida. El backend durable activo es SQLite con múltiples slots; cada slot contiene el documento versionado completo como payload JSON. El serializer y las migraciones existentes se reutilizan, sin convertir JSON authored/static en datos de guardado.
+El documento versionado compartido conserva los dominios que históricamente participaron en la misma transacción legacy. En esa ruta, SQLite puede almacenar múltiples slots con el documento versionado completo como payload JSON. El runtime modular SAVE-01 no utiliza este agregado: escribe snapshots player-owned `.sav` por slot mediante `JsonFileSaveTransactionStore`.
 
 El documento contiene estado de combate temporal, personajes, wallets de Almas, estados de energía, IDs de impactos comprometidos y outbox. No es todavía un guardado integral del mundo.
 
-**Advertencia de alcance:** este documento describe el agregado durable actual de la implementación. No demuestra que exista una separación entre el último guardado seguro del jugador y el estado operativo de combate. Esa separación es obligatoria para cumplir SAVE-01 y sigue pendiente.
+**Advertencia de alcance:** las secciones siguientes describen el diseño legacy para mantener compatibilidad y facilitar importación. No deben interpretarse como el formato del snapshot modular. La separación SAVE-01 está implementada en la composición modular de PR #96, pero el mundo persistente y el cutover por instalación siguen pendientes.
 
 ## 1. Puertos y propiedad
 
@@ -62,7 +64,7 @@ No incluye todavía equipo, inventario, habilidades, heridas, efectos, compañer
 
 La primera versión no implementa listado, borrado, duplicación de slots, cloud sync, sincronización entre dispositivos ni resolución automática de conflictos. El compare-and-swap detecta escritores obsoletos; no hace merge.
 
-## 6. SAVE-01 — separación pendiente del guardado seguro
+## 6. SAVE-01 — transición histórica (superada por la ruta modular)
 
 SAVE-01 establece que no se puede guardar un estado recuperable por el jugador durante un combate. El guardado solo se habilita cuando el combate ha terminado y el jugador se encuentra en un estado seguro. Si el juego se interrumpe durante un combate, el siguiente inicio debe recuperar el último guardado seguro.
 
@@ -77,7 +79,7 @@ No basta con bloquear el método que escribe el checkpoint: también se deben se
 
 La implementación debe incorporar un guard de guardado en la capa de aplicación/persistencia, un snapshot seguro independiente, una ruta de restauración que cargue exclusivamente ese snapshot al iniciar una partida y pruebas que cubran intentos de guardado durante combate, guardado en estado seguro e interrupción/reinicio durante combate.
 
-**Estado:** decisión de diseño registrada; implementación SAVE-01 pendiente. No declarar el sistema de guardado terminado hasta que la separación y las pruebas anteriores estén implementadas.
+**Estado:** texto histórico conservado para explicar por qué se separó el agregado. La implementación modular posterior se describe en `save-01-modular-runtime-migration-v1.md` y `save-01-host-lifecycle-contract-v1.md`; no utilizar esta sección como estado vigente.
 
 ## 7. Validación
 
