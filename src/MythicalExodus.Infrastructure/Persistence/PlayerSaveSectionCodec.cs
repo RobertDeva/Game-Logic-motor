@@ -76,6 +76,7 @@ public static class PlayerSaveSectionCodec
         var records = Deserialize<SoulRewardReceiptRecord[]>(section.Payload);
         var receipts = new List<SoulRewardReceipt>(records.Length);
         var ids = new HashSet<Guid>();
+        var rewardEventIds = new HashSet<Guid>();
         foreach (var record in records)
         {
             if (!Guid.TryParse(record.ReceiptId, out var receiptId) || receiptId == Guid.Empty)
@@ -84,6 +85,8 @@ public static class PlayerSaveSectionCodec
                 throw new InvalidDataException($"Duplicate Soul reward receipt '{receiptId}'.");
             if (!Guid.TryParse(record.RewardEventId, out var rewardEventId) || rewardEventId == Guid.Empty)
                 throw new InvalidDataException($"Invalid canonical reward-event identifier '{record.RewardEventId}'.");
+            if (!rewardEventIds.Add(rewardEventId))
+                throw new InvalidDataException($"Duplicate canonical Soul reward event '{rewardEventId}'.");
             if (!Guid.TryParse(record.PlayerId, out var playerGuid) || playerGuid == Guid.Empty)
                 throw new InvalidDataException($"Invalid player identifier '{record.PlayerId}' in Soul reward receipt.");
             try
