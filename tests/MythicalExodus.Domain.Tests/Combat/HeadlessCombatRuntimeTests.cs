@@ -552,7 +552,7 @@ public sealed class HeadlessCombatRuntimeTests
             var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
             runtime.PlayerCharacters.Save(new PlayerCharacter(
                 state.EntityId, PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
-            runtime.RegisterCombatant(state);
+            runtime.RegisterCombatant(state, CombatantRole.Player);
             runtime.SetCombatantActive(state.EntityId, isActive: false);
 
             var step = runtime.AdvanceAndProcess(
