@@ -46,6 +46,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     private readonly Dictionary<EntityId, CombatBodyCollisionMap> _bodyCollisionMaps = [];
     private readonly ICombatTemporalStateStore _stateStore;
     private readonly IPlayerCharacterRepository _playerCharacters;
+    private readonly IPlayerCharacterRepository _playerCharacterRepository;
     private readonly ISoulWalletRepository _soulWallets;
     private readonly IPlayerEnergyStateRepository _playerEnergies;
     private readonly PlayerEnergyStateService _playerEnergyService;
@@ -157,6 +158,8 @@ public sealed class HeadlessCombatRuntime : IDisposable
 
         _actionInputs = new CombatActionInputRouter(_actionScheduler);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: saveTransactionStore, combatSurvivalRepository: combatSurvivalRepository);
+        _playerCharacterRepository = new RoleAwarePlayerCharacterRepository(
+            _playerCharacters, _stateStore, _combatantRegistration);
 
         var calculationCoordinator = new CalculationCoordinator();
         _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
@@ -508,7 +511,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     public CombatSpatialSimulation Spatial => _spatialSimulation;
 
     /// <summary>Player-character repository sharing the same atomic save document as combat state.</summary>
-    public IPlayerCharacterRepository PlayerCharacters => _playerCharacters;
+    public IPlayerCharacterRepository PlayerCharacters => _playerCharacterRepository;
 
     public ISoulWalletRepository SoulWallets => _soulWallets;
 
@@ -1429,6 +1432,31 @@ public sealed class HeadlessCombatRuntime : IDisposable
             state.DebtCapacity,
             state.DebtDecayTimeSeconds,
             state.Revision);
+    }
+
+    private sealed class RoleAwarePlayerCharacterRepository(
+        IPlayerCharacterRepository inner,
+        ICombatTemporalStateStore combatStateStore,
+        CombatantRegistrationService combatantRegistration) : IPlayerCharacterRepository
+    {
+        public void Save(PlayerCharacter character)
+        {
+            ArgumentNullException.ThrowIfNull(character);
+            if (combatStateStore.TryGet(character.Id, out _) &&
+                !combatantRegistration.IsPlayerDefinitionAttached(character.Id))
+            {
+                throw new InvalidOperationException(
+                    $"Player character '{character.Id}' cannot claim an identity already registered by a combatant without an attached Player definition.");
+            }
+
+            inner.Save(character);
+        }
+
+        public PlayerCharacter? Load(EntityId entityId) => inner.Load(entityId);
+
+        public IReadOnlyList<PlayerCharacter> LoadAll() => inner.LoadAll();
+
+        public bool Delete(EntityId entityId) => inner.Delete(entityId);
     }
 
     private sealed class HeadlessMuertebenditaEligibilitySink : IMuertebenditaEligibilitySink
