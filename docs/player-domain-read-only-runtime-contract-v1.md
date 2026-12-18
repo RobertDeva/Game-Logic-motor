@@ -15,7 +15,7 @@ The headless runtime is an integration boundary, not a general-purpose persisten
 ## Energy commands exposed by the runtime
 
 - `SpendPlayerEnergy` delegates to the runtime-owned `PlayerEnergyStateService`, which applies domain validation and a revision-checked repository transition.
-- The service itself and its persistence repository are not exposed as public runtime properties.
+- The service itself and its persistence repository are not exposed as public runtime properties. Its raw `CommitTransition` entry point is assembly-internal, so consumers must use the validated commands rather than submit arbitrary domain snapshots.
 - Consumable restoration is deliberately not surfaced yet: the inventory/consumable authority needed to prove that the item was consumed is not implemented.
 - Rest restoration and specialization unlock are exposed as runtime commands only when the host injects `IPlayerEnergyMutationAuthority`. That authority evaluates the player-specific safe-rest and completed-specialization facts; caller-supplied booleans are no longer accepted.
 - When no energy authority is configured, both commands fail closed. The legacy constructors remain usable for combat/spending, but cannot authorize rest restoration or specialization unlock.
