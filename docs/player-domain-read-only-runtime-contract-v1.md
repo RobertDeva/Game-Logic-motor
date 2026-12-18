@@ -8,6 +8,7 @@ The headless runtime is an integration boundary, not a general-purpose persisten
 
 - `HeadlessCombatRuntime.SoulWallets` exposes `ISoulWalletReader`.
 - `HeadlessCombatRuntime.PlayerEnergies` exposes `IPlayerEnergyStateReader`.
+- The runtime returns private read-only adapters, not the underlying repository instances; casting either public property back to a mutable repository is therefore not possible.
 - The read interfaces expose only single-record and collection queries.
 - The underlying repositories continue to implement the read interfaces, so storage and save-section exporters do not need duplicate query adapters.
 
