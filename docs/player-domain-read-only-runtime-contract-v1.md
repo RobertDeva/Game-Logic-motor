@@ -17,7 +17,8 @@ The headless runtime is an integration boundary, not a general-purpose persisten
 - `SpendPlayerEnergy` delegates to the runtime-owned `PlayerEnergyStateService`, which applies domain validation and a revision-checked repository transition.
 - The service itself and its persistence repository are not exposed as public runtime properties.
 - Consumable restoration is deliberately not surfaced yet: the inventory/consumable authority needed to prove that the item was consumed is not implemented.
-- Rest restoration and specialization unlock are deliberately not surfaced yet: the former requires an authoritative rest-world fact, and the latter requires an authoritative specialization-mission result. Caller-supplied booleans are not accepted as proof by the runtime facade.
+- Rest restoration and specialization unlock are exposed as runtime commands only when the host injects `IPlayerEnergyMutationAuthority`. That authority evaluates the player-specific safe-rest and completed-specialization facts; caller-supplied booleans are no longer accepted.
+- When no energy authority is configured, both commands fail closed. The legacy constructors remain usable for combat/spending, but cannot authorize rest restoration or specialization unlock.
 - Maximum reconfiguration remains part of the atomic attribute-progression transaction, not an ordinary energy command.
 
 ## Soul wallet commands and known gap
@@ -40,4 +41,5 @@ The headless runtime is an integration boundary, not a general-purpose persisten
 2. Introduce typed reward receipts and an authorized wallet-credit command; do not accept arbitrary caller-provided balance snapshots.
 3. Replace caller booleans in energy rest/unlock commands with host authority contracts that query current rest-point and completed-specialization facts.
 4. Coordinate consumable restoration with an authoritative inventory-consumption result.
-5. Add bypass tests for each command before exposing it to plugins, mods, or other untrusted consumers.
+5. Ensure each host implementation of `IPlayerEnergyMutationAuthority` reads authoritative world/mission state and cannot be satisfied by UI flags or caller assertions.
+6. Add bypass tests for each command before exposing it to plugins, mods, or other untrusted consumers.
