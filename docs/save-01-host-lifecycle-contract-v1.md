@@ -59,6 +59,7 @@ Las pruebas actuales usan proveedores controlados de estado seguro/no seguro. Ve
 - Al registrar o reanexar supervivencia player-owned, el perfil de Postura debe coincidir tanto en identificador de recurso como en máximo con la definición autoritativa. La proyección de estadísticas derivadas se calcula primero sin mutar la caché y solo se publica después de una operación aceptada.
 - La fachada pública `PlayerCharacters.Save` impide que una identidad ya registrada por un Enemy/Boss o por un registro temporal sin rol sea reclamada posteriormente por un PlayerCharacter. Solo permite esa escritura tardía cuando el runtime ya tiene una definición adjunta con rol Player para el mismo ID.
 - Mientras existe una definición Player adjunta, `PlayerCharacters.Save` también impide modificar directamente clase, baseline, atributos o ciclo de vida del personaje. Las subidas de atributos deben pasar por la transacción atómica de progresión, que sincroniza personaje, Almas, energías y estado temporal.
+- `PlayerCharacters.Delete` devuelve `false` mientras exista estado temporal registrado con ese ID, tanto en la ruta legacy como en la modular. La identidad no puede eliminarse mientras el combate aún depende de ella.
 
 La persistencia espacial de enemigos y la reversión de sus posiciones a la entrada del encuentro pertenecen al futuro sistema de mundo. Esa regla está especificada en `world-enemy-reset-after-interrupted-session-v1.md`, pero no está implementada porque todavía no existe el repositorio persistente de posiciones/estados del mundo.
 
