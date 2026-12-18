@@ -7,6 +7,7 @@ using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Economy;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Resources;
+using MythicalExodus.Domain.Statistics;
 using MythicalExodus.SaveSystem.Contracts;
 
 namespace MythicalExodus.Infrastructure.Persistence;
@@ -124,6 +125,17 @@ public sealed class JsonPlayerSaveStateStore :
         if (soulWallet.PlayerId != character.Id || energyState.PlayerId != character.Id ||
             character.Level != 1 || soulWallet.Revision != 0 || energyState.Revision != 0)
             throw new ArgumentException("A new player aggregate must share one identity and contain initial revision-zero records.");
+
+        var classBaseline = PlayerClassDefaults.GetInitialAttributes(character.Class);
+        if (character.InitialAttributes != classBaseline || character.Attributes != classBaseline)
+            throw new ArgumentException("A newly created player must use the approved class baseline without permanent attribute increases.");
+
+        var resourceStatistics = new DerivedStatisticsContractFactory()
+            .Create(new DerivedStatisticsCalculator().Calculate(classBaseline))
+            .Resources;
+        var expectedEnergy = PlayerEnergyState.Create(character.Id, resourceStatistics);
+        if (!HasSameInitialEnergyState(expectedEnergy, energyState))
+            throw new ArgumentException("The initial energy state must exactly match the derived resource profile and initial unlocked/current-value rules.");
 
         lock (_gate)
         {
@@ -504,6 +516,19 @@ public sealed class JsonPlayerSaveStateStore :
                 $"The player save slot changed concurrently (expected revision {_revision?.ToString() ?? "absent"}, current revision {result.NewRevision?.ToString() ?? "absent"}). Reload before saving again.");
         _revision = result.NewRevision;
     }
+
+    private static bool HasSameInitialEnergyState(PlayerEnergyState expected, PlayerEnergyState actual) =>
+        expected.PlayerId == actual.PlayerId &&
+        expected.Revision == actual.Revision &&
+        expected.Aura == actual.Aura &&
+        expected.Mana == actual.Mana &&
+        expected.Prana == actual.Prana &&
+        expected.NaturalEnergy == actual.NaturalEnergy &&
+        expected.NaturalEnergyUnlocked == actual.NaturalEnergyUnlocked &&
+        expected.AstralPower == actual.AstralPower &&
+        expected.AstralPowerUnlocked == actual.AstralPowerUnlocked &&
+        expected.AbyssalEnergy == actual.AbyssalEnergy &&
+        expected.AbyssalEnergyUnlocked == actual.AbyssalEnergyUnlocked;
 
     private static PlayerCharacter Clone(PlayerCharacter character) =>
         PlayerCharacter.Restore(character.Id, character.Class, character.InitialAttributes,
