@@ -66,8 +66,8 @@ public static class PlayerSaveSectionCodec
             ArgumentNullException.ThrowIfNull(loadReceipts);
             return loadReceipts().OrderBy(receipt => receipt.ReceiptId)
                 .Select(receipt => new SoulRewardReceiptRecord(
-                    receipt.ReceiptId.ToString("D"), receipt.PlayerId.ToString(),
-                    receipt.Source, receipt.Amount)).ToArray();
+                    receipt.ReceiptId.ToString("D"), receipt.RewardEventId.ToString("D"),
+                    receipt.PlayerId.ToString(), receipt.Source, receipt.Amount)).ToArray();
         });
 
     public static IReadOnlyList<SoulRewardReceipt> ReadSoulRewardReceipts(SaveSectionData section)
@@ -82,11 +82,14 @@ public static class PlayerSaveSectionCodec
                 throw new InvalidDataException($"Invalid Soul reward receipt identifier '{record.ReceiptId}'.");
             if (!ids.Add(receiptId))
                 throw new InvalidDataException($"Duplicate Soul reward receipt '{receiptId}'.");
+            if (!Guid.TryParse(record.RewardEventId, out var rewardEventId) || rewardEventId == Guid.Empty)
+                throw new InvalidDataException($"Invalid canonical reward-event identifier '{record.RewardEventId}'.");
             if (!Guid.TryParse(record.PlayerId, out var playerGuid) || playerGuid == Guid.Empty)
                 throw new InvalidDataException($"Invalid player identifier '{record.PlayerId}' in Soul reward receipt.");
             try
             {
-                receipts.Add(new SoulRewardReceipt(receiptId, new EntityId(playerGuid), record.Source, record.Amount));
+                receipts.Add(new SoulRewardReceipt(receiptId, rewardEventId,
+                    new EntityId(playerGuid), record.Source, record.Amount));
             }
             catch (ArgumentException exception)
             {
@@ -215,5 +218,5 @@ public static class PlayerSaveSectionCodec
         PoolRecord NaturalEnergy, bool NaturalEnergyUnlocked,
         PoolRecord AstralPower, bool AstralPowerUnlocked,
         PoolRecord AbyssalEnergy, bool AbyssalEnergyUnlocked);
-    private sealed record SoulRewardReceiptRecord(string ReceiptId, string PlayerId, SoulRewardSource Source, long Amount);
+    private sealed record SoulRewardReceiptRecord(string ReceiptId, string RewardEventId, string PlayerId, SoulRewardSource Source, long Amount);
 }
