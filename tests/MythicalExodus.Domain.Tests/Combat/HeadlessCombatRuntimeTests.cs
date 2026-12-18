@@ -1419,6 +1419,39 @@ public sealed class HeadlessCombatRuntimeTests
             activeWindows: [new CombatActionTickWindow(openTick, closeTick)],
             activePhaseStartsAtTick: 1);
 
+    [Fact]
+    public void Saved_player_identity_cannot_be_reused_by_an_enemy_combatant()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, new AllowSafePlayerSaveAuthority());
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+
+            var enemy = new CombatantDefinition(
+                player.Id,
+                CombatantRole.Enemy,
+                player.Attributes,
+                impactDebtCapacity: 100m,
+                impactDebtDecayTimeSeconds: 2m);
+
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => runtime.RegisterCombatant(enemy));
+
+            Assert.Contains("already owned by a saved player character", exception.Message);
+            Assert.Empty(runtime.AllCombatants);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static HeadlessCombatRuntime CreateRuntimeWithTwoPlayers(
         string path,
         out PlayerCharacter attacker,
