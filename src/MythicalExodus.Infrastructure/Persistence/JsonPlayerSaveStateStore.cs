@@ -195,7 +195,8 @@ public sealed class JsonPlayerSaveStateStore :
                 !_characters.ContainsKey(expectedWallet.PlayerId) ||
                 !_wallets.TryGetValue(expectedWallet.PlayerId, out var current) ||
                 current != expectedWallet ||
-                _soulRewardReceipts.ContainsKey(receipt.ReceiptId))
+                _soulRewardReceipts.ContainsKey(receipt.ReceiptId) ||
+                _soulRewardReceipts.Values.Any(existing => existing.RewardEventId == receipt.RewardEventId))
                 return false;
 
             _wallets[updatedWallet.PlayerId] = updatedWallet;
