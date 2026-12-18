@@ -37,6 +37,26 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
+    public void Legacy_json_runtime_does_not_accept_reward_credits_even_with_host_authority()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, soulRewardAuthority: new AllowSoulRewardAuthority());
+            var result = runtime.CreditSoulReward(new SoulRewardReceipt(
+                Guid.NewGuid(), EntityId.New(), SoulRewardSource.Combat, 10));
+
+            Assert.True(result.IsFailure);
+            Assert.Equal("souls.reward.authority_unavailable", result.Error!.Code);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Energy_rest_and_specialization_commands_fail_closed_without_host_authority()
     {
         var path = CreateTemporaryPath();
@@ -1752,6 +1772,12 @@ public sealed class HeadlessCombatRuntimeTests
         if (Directory.Exists(directory))
             Directory.Delete(directory, recursive: true);
     }
+    private sealed class AllowSoulRewardAuthority : ISoulRewardAuthority
+    {
+        public SoulRewardAuthorizationDecision Evaluate(SoulRewardReceipt receipt) =>
+            SoulRewardAuthorizationDecision.Authorized();
+    }
+
     private sealed class AllowSafePlayerSaveAuthority : IPlayerSaveSafetyAuthority
     {
         public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() =>
