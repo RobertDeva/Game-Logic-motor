@@ -24,6 +24,7 @@ public sealed class ModularPlayerCombatRuntimeStore :
     IPlayerCombatSurvivalStateRepository,
     IGameSaveLifecycle,
     IGameSaveTransactionStore,
+    IPlayerSoulRewardTransactionStore,
     ICombatRuntimeCheckpointStore,
     IDisposable
 {
@@ -110,6 +111,10 @@ public sealed class ModularPlayerCombatRuntimeStore :
     public SoulWallet? LoadWallet(EntityId id) { lock (_gate) return _player.LoadWallet(id); }
     public IReadOnlyList<SoulWallet> LoadAllWallets() { lock (_gate) return _player.LoadAllWallets(); }
     public bool DeleteWallet(EntityId id) { lock (_gate) return _player.DeleteWallet(id); }
+    public IReadOnlyList<SoulRewardReceipt> LoadAllSoulRewardReceipts()
+    { lock (_gate) return _player.LoadAllSoulRewardReceipts(); }
+    public bool TryCommitSoulReward(SoulWallet expected, SoulWallet updated, SoulRewardReceipt receipt)
+    { lock (_gate) return _player.TryCommitSoulReward(expected, updated, receipt); }
     public void SaveEnergyState(PlayerEnergyState state) { lock (_gate) _player.SaveEnergyState(state); }
     public bool TryUpdateEnergyState(PlayerEnergyState expected, PlayerEnergyState updated)
     { lock (_gate) return _player.TryUpdateEnergyState(expected, updated); }
