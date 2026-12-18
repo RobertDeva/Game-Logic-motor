@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MythicalExodus.Infrastructure.Persistence;
+using MythicalExodus.Infrastructure.Persistence;
 using MythicalExodus.SaveSystem.Contracts;
 
 namespace MythicalExodus.Domain.Tests.Persistence;
@@ -19,6 +20,28 @@ public sealed class PlayerSaveSnapshotLoaderTests
 
         await Assert.ThrowsAsync<InvalidDataException>(async () =>
             await loader.LoadAsync(new SaveSlotId("slot-01")));
+    }
+
+    [Fact]
+    public async Task Loader_AcceptsOlderSnapshotsWithoutOptionalSoulRewardReceiptSection()
+    {
+        using var payload = JsonDocument.Parse("[]");
+        var snapshot = new SaveSnapshot(
+            new SaveSlotId("slot-legacy-receipts"), PlayerSaveSnapshotLoader.GameId, "save-legacy", 1, 1,
+            DateTimeOffset.UtcNow,
+            new[]
+            {
+                new SaveSectionData(PlayerSaveSectionCodec.CharacterSectionId, 1, payload.RootElement),
+                new SaveSectionData(PlayerSaveSectionCodec.SoulWalletSectionId, 1, payload.RootElement),
+                new SaveSectionData(PlayerSaveSectionCodec.EnergySectionId, 1, payload.RootElement),
+                new SaveSectionData(PlayerCombatSurvivalSectionCodec.SectionId, 1, payload.RootElement)
+            });
+        var loader = new PlayerSaveSnapshotLoader(new TestStore(snapshot));
+
+        var restored = await loader.LoadAsync(new SaveSlotId("slot-legacy-receipts"));
+
+        Assert.NotNull(restored);
+        Assert.Empty(restored!.SoulRewardReceipts);
     }
 
     [Fact]
