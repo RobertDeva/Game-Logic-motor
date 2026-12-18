@@ -59,7 +59,7 @@ public sealed class PlayerEnergyStateService
     /// Commits a domain-produced transition against its exact expected snapshot.
     /// Reconfiguration of maxima is deliberately excluded; progression owns that transaction.
     /// </summary>
-    public Result<PlayerEnergyState> CommitTransition(
+    internal Result<PlayerEnergyState> CommitTransition(
         PlayerEnergyState expectedState,
         PlayerEnergyState updatedState)
     {
