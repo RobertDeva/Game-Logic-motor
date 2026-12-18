@@ -50,6 +50,8 @@ public sealed class HeadlessCombatRuntime : IDisposable
     private readonly IPlayerCharacterRepository _playerCharacterRepository;
     private readonly ISoulWalletRepository _soulWallets;
     private readonly IPlayerEnergyStateRepository _playerEnergies;
+    private readonly MythicalExodus.Application.Economy.ISoulWalletReader _soulWalletReader;
+    private readonly IPlayerEnergyStateReader _playerEnergyReader;
     private readonly PlayerEnergyStateService _playerEnergyService;
     private readonly CombatantRegistrationService _combatantRegistration;
     private readonly CombatImpactResolutionCoordinator _impactResolver;
@@ -142,6 +144,8 @@ public sealed class HeadlessCombatRuntime : IDisposable
         _playerCharacters = playerCharacters;
         _soulWallets = soulWallets;
         _playerEnergies = playerEnergies;
+        _soulWalletReader = new SoulWalletReadOnlyView(soulWallets);
+        _playerEnergyReader = new PlayerEnergyReadOnlyView(playerEnergies);
         _playerEnergyService = new PlayerEnergyStateService(playerEnergies);
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
@@ -515,17 +519,16 @@ public sealed class HeadlessCombatRuntime : IDisposable
     public IPlayerCharacterRepository PlayerCharacters => _playerCharacterRepository;
 
     /// <summary>Read-only player Soul wallet access. Mutations are not exposed by the runtime facade.</summary>
-    public MythicalExodus.Application.Economy.ISoulWalletReader SoulWallets => _soulWallets;
+    public MythicalExodus.Application.Economy.ISoulWalletReader SoulWallets => _soulWalletReader;
 
     /// <summary>Read-only player energy access. Mutations must use the runtime's authorized commands.</summary>
-    public IPlayerEnergyStateReader PlayerEnergies => _playerEnergies;
+    public IPlayerEnergyStateReader PlayerEnergies => _playerEnergyReader;
 
     /// <summary>Spends energy through the runtime-owned revision-checked application service.</summary>
     public Result<PlayerEnergyState> SpendPlayerEnergy(EntityId playerId, PlayerEnergyType energy, decimal amount) =>
         _playerEnergyService.Spend(playerId, energy, amount);
 
-    // Trusted test/host composition access only. These writers are intentionally not
-    // part of the public runtime API and are not available to plugins or game scripts.
+    // Test-only access. These writers are intentionally not part of the public runtime API.
     internal ISoulWalletRepository SoulWalletRepository => _soulWallets;
     internal IPlayerEnergyStateRepository PlayerEnergyRepository => _playerEnergies;
 
@@ -1454,6 +1457,18 @@ public sealed class HeadlessCombatRuntime : IDisposable
             state.DebtCapacity,
             state.DebtDecayTimeSeconds,
             state.Revision);
+    }
+
+    private sealed class SoulWalletReadOnlyView(ISoulWalletRepository inner) : MythicalExodus.Application.Economy.ISoulWalletReader
+    {
+        public SoulWallet? LoadWallet(EntityId playerId) => inner.LoadWallet(playerId);
+        public IReadOnlyList<SoulWallet> LoadAllWallets() => inner.LoadAllWallets();
+    }
+
+    private sealed class PlayerEnergyReadOnlyView(IPlayerEnergyStateRepository inner) : IPlayerEnergyStateReader
+    {
+        public PlayerEnergyState? LoadEnergyState(EntityId playerId) => inner.LoadEnergyState(playerId);
+        public IReadOnlyList<PlayerEnergyState> LoadAllEnergyStates() => inner.LoadAllEnergyStates();
     }
 
     private sealed class RoleAwarePlayerCharacterRepository(
