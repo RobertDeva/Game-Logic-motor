@@ -294,8 +294,15 @@ public sealed class JsonPlayerSaveStateStore :
         IReadOnlyList<PlayerCharacter> characters,
         IReadOnlyList<SoulWallet> soulWallets,
         IReadOnlyList<PlayerEnergyState> energyStates,
+        IReadOnlyList<PlayerCombatSurvivalState> combatSurvivalStates) =>
+        ReplaceAll(characters, soulWallets, energyStates, combatSurvivalStates, Array.Empty<SoulRewardReceipt>());
+
+    public void ReplaceAll(
+        IReadOnlyList<PlayerCharacter> characters,
+        IReadOnlyList<SoulWallet> soulWallets,
+        IReadOnlyList<PlayerEnergyState> energyStates,
         IReadOnlyList<PlayerCombatSurvivalState> combatSurvivalStates,
-        IReadOnlyList<SoulRewardReceipt>? soulRewardReceipts = null)
+        IReadOnlyList<SoulRewardReceipt>? soulRewardReceipts)
     {
         ArgumentNullException.ThrowIfNull(characters);
         ArgumentNullException.ThrowIfNull(soulWallets);
