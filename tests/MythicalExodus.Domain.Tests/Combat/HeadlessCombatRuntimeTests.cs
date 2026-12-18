@@ -1420,6 +1420,33 @@ public sealed class HeadlessCombatRuntimeTests
             activePhaseStartsAtTick: 1);
 
     [Fact]
+    public void Player_character_repository_cannot_bypass_atomic_progression_while_combat_definition_is_attached()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, new AllowSafePlayerSaveAuthority());
+            var initialAttributes = PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior);
+            var player = new PlayerCharacter(
+                EntityId.New(), PlayerClass.Warrior, initialAttributes);
+            runtime.PlayerCharacters.Save(player);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+
+            Assert.True(player.TryIncreaseAttribute(CharacterAttribute.Strength).IsSuccess);
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => runtime.PlayerCharacters.Save(player));
+
+            Assert.Contains("atomic progression transaction", exception.Message);
+            Assert.Equal(initialAttributes, runtime.PlayerCharacters.Load(player.Id)!.Attributes);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Player_character_cannot_claim_an_existing_enemy_or_roleless_combatant_identity()
     {
         var path = CreateTemporaryPath();
