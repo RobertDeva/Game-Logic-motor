@@ -43,10 +43,9 @@ The headless runtime is an integration boundary, not a general-purpose persisten
 
 1. Define and implement an explicit migration/bootstrap policy for legacy characters that have no persisted energy state.
 2. Implement the production `ISoulRewardAuthority` against the combat/exploration/service/commerce/achievement event systems. It must bind one canonical receipt ID to one event and reject altered amounts, source changes and alternate IDs for an already-consumed event.
-
-4. Coordinate consumable restoration with an authoritative inventory-consumption result.
-5. Ensure each host implementation of `IPlayerEnergyMutationAuthority` reads authoritative world/mission state and cannot be satisfied by UI flags or caller assertions.
-6. Keep bypass tests for host event forgery, duplicate reward IDs, alternate receipt IDs for the same canonical event, stale sessions and failed durable commits before exposing commands to plugins, mods or other untrusted consumers. Current coverage includes unauthorized claims, duplicate receipt replay after restart, alternate-ID replay rejection, stale-session rollback, backward compatibility for old snapshots and rejection by the legacy JSON runtime.
+3. Coordinate consumable restoration with an authoritative inventory-consumption result.
+4. Ensure each host implementation of `IPlayerEnergyMutationAuthority` reads authoritative world/mission state and cannot be satisfied by UI flags or caller assertions.
+5. Keep bypass tests for host event forgery, duplicate reward IDs, alternate receipt IDs for the same canonical event, stale sessions and failed durable commits before exposing commands to plugins, mods or other untrusted consumers. Current coverage includes unauthorized claims, duplicate receipt replay after restart, alternate-ID replay rejection, stale-session rollback, backward compatibility for old snapshots and rejection by the legacy JSON runtime.
 
 
 ## Atomic player bootstrap (18 December 2026)
