@@ -45,6 +45,68 @@ public sealed class JsonPlayerSaveStateStoreTests
     }
 
     [Fact]
+    public void PlayerCreationRejectsStaleSaveSessionAndRollsBackAllInitialRecords()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var slot = new SaveSlotId("slot-player-creation-stale");
+        var authority = new AllowPlayerSaveAuthority();
+        var current = new JsonPlayerSaveStateStore(durable, slot, authority);
+        var stale = new JsonPlayerSaveStateStore(durable, slot, authority);
+        var currentId = EntityId.New();
+        var staleId = EntityId.New();
+
+        var first = new PlayerCharacterCreationService(current)
+            .Create(currentId, PlayerClass.Warrior, 0);
+        var staleCreation = new PlayerCharacterCreationService(stale)
+            .Create(staleId, PlayerClass.Reaper, 450);
+
+        Assert.True(first.IsSuccess);
+        Assert.True(staleCreation.IsFailure);
+        Assert.Equal("character.creation.conflict", staleCreation.Error!.Code);
+        Assert.Null(stale.Load(staleId));
+        Assert.Null(stale.LoadWallet(staleId));
+        Assert.Null(stale.LoadEnergyState(staleId));
+        Assert.Equal(1L, durable.Snapshot!.Revision);
+        var restored = new JsonPlayerSaveStateStore(durable, slot, authority);
+        Assert.NotNull(restored.Load(currentId));
+        Assert.Null(restored.Load(staleId));
+    }
+
+    [Fact]
+    public void PlayerCreationStoreRejectsEnergyThatDoesNotMatchTheDerivedInitialProfile()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var store = new JsonPlayerSaveStateStore(
+            durable, new SaveSlotId("slot-player-creation-invalid-energy"), new AllowPlayerSaveAuthority());
+        var playerId = EntityId.New();
+        var attributes = PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior);
+        var character = new PlayerCharacter(playerId, PlayerClass.Warrior, attributes);
+        var resourceStatistics = new MythicalExodus.Domain.Statistics.DerivedStatisticsContractFactory()
+            .Create(new MythicalExodus.Domain.Statistics.DerivedStatisticsCalculator().Calculate(attributes))
+            .Resources;
+        var initial = PlayerEnergyState.Create(playerId, resourceStatistics);
+        var altered = PlayerEnergyState.Restore(
+            playerId,
+            0,
+            initial.Aura.WithCurrent(initial.Aura.Current - 1m),
+            initial.Mana,
+            initial.Prana,
+            initial.NaturalEnergy,
+            initial.NaturalEnergyUnlocked,
+            initial.AstralPower,
+            initial.AstralPowerUnlocked,
+            initial.AbyssalEnergy,
+            initial.AbyssalEnergyUnlocked);
+
+        Assert.Throws<ArgumentException>(() =>
+            store.TryCreatePlayerAggregate(character, SoulWallet.Create(playerId), altered));
+        Assert.Null(store.Load(playerId));
+        Assert.Null(store.LoadWallet(playerId));
+        Assert.Null(store.LoadEnergyState(playerId));
+        Assert.Null(durable.Snapshot);
+    }
+
+    [Fact]
     public void PlayerCreationRejectsDuplicateIdentityWithoutChangingTheExistingAggregate()
     {
         var durable = new InMemorySaveTransactionStore();
