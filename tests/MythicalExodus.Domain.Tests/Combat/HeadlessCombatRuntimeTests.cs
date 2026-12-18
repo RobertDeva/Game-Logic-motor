@@ -1427,15 +1427,12 @@ public sealed class HeadlessCombatRuntimeTests
         {
             using var runtime = new HeadlessCombatRuntime(
                 path, 60m, new AllowSafePlayerSaveAuthority());
+            var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
             var player = new PlayerCharacter(
-                EntityId.New(),
+                state.EntityId,
                 PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             runtime.PlayerCharacters.Save(player);
-            var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m) with
-            {
-                EntityId = player.Id
-            };
 
             var exception = Assert.Throws<InvalidOperationException>(
                 () => runtime.RegisterCombatant(state));
