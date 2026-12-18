@@ -25,7 +25,7 @@ public sealed class HeadlessCombatRuntimeTests
             var state = CreateState(firstRuntime.Now, postureCurrent: 100m, impactDebt: 0.8m);
             firstRuntime.PlayerCharacters.Save(new PlayerCharacter(
                 state.EntityId, PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
-            firstRuntime.RegisterCombatant(state);
+            firstRuntime.RegisterCombatant(state, CombatantRole.Player);
 
             var firstStep = firstRuntime.AdvanceAndProcess(
                 SimulationDuration.FromTicks(60),
@@ -116,7 +116,7 @@ public sealed class HeadlessCombatRuntimeTests
             var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
             runtime.PlayerCharacters.Save(new PlayerCharacter(
                 state.EntityId, PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
-            runtime.RegisterCombatant(state);
+            runtime.RegisterCombatant(state, CombatantRole.Player);
 
             runtime.BeginCombat();
             var step = runtime.AdvanceAndProcess(
@@ -1418,6 +1418,39 @@ public sealed class HeadlessCombatRuntimeTests
             recoveryTicks: 2,
             activeWindows: [new CombatActionTickWindow(openTick, closeTick)],
             activePhaseStartsAtTick: 1);
+
+    [Fact]
+    public void Saved_player_identity_requires_explicit_role_for_low_level_temporal_registration()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, new AllowSafePlayerSaveAuthority());
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+            var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m) with
+            {
+                EntityId = player.Id
+            };
+
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => runtime.RegisterCombatant(state));
+
+            Assert.Contains("low-level registration requires an explicit combatant role", exception.Message);
+            Assert.Empty(runtime.AllCombatants);
+
+            runtime.RegisterCombatant(state, CombatantRole.Player);
+            Assert.Equal(player.Id, Assert.Single(runtime.AllCombatants).EntityId);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
 
     [Fact]
     public void Saved_player_identity_cannot_be_reused_by_an_enemy_combatant()
