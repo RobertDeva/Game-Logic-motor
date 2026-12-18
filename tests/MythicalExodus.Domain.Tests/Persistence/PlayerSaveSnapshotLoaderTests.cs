@@ -44,6 +44,33 @@ public sealed class PlayerSaveSnapshotLoaderTests
     }
 
     [Fact]
+    public async Task Loader_RejectsTwoReceiptIdsForTheSameCanonicalRewardEvent()
+    {
+        using var empty = JsonDocument.Parse("[]");
+        using var receipts = JsonDocument.Parse("""
+        [
+          { "ReceiptId": "10000000-0000-0000-0000-000000000001", "RewardEventId": "20000000-0000-0000-0000-000000000001", "PlayerId": "30000000-0000-0000-0000-000000000001", "Source": 1, "Amount": 50 },
+          { "ReceiptId": "10000000-0000-0000-0000-000000000002", "RewardEventId": "20000000-0000-0000-0000-000000000001", "PlayerId": "30000000-0000-0000-0000-000000000001", "Source": 1, "Amount": 50 }
+        ]
+        """);
+        var snapshot = new SaveSnapshot(
+            new SaveSlotId("slot-duplicate-event"), PlayerSaveSnapshotLoader.GameId, "save-duplicate-event", 1, 1,
+            DateTimeOffset.UtcNow,
+            new[]
+            {
+                new SaveSectionData(PlayerSaveSectionCodec.CharacterSectionId, 1, empty.RootElement),
+                new SaveSectionData(PlayerSaveSectionCodec.SoulWalletSectionId, 1, empty.RootElement),
+                new SaveSectionData(PlayerSaveSectionCodec.EnergySectionId, 1, empty.RootElement),
+                new SaveSectionData(PlayerCombatSurvivalSectionCodec.SectionId, 1, empty.RootElement),
+                new SaveSectionData(PlayerSaveSectionCodec.SoulRewardReceiptsSectionId, 1, receipts.RootElement)
+            });
+        var loader = new PlayerSaveSnapshotLoader(new TestStore(snapshot));
+
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await loader.LoadAsync(new SaveSlotId("slot-duplicate-event")));
+    }
+
+    [Fact]
     public async Task Loader_RejectsSnapshotForDifferentGame()
     {
         var store = new TestStore(new SaveSnapshot(
