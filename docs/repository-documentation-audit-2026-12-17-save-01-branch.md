@@ -155,3 +155,28 @@ La fachada de `PlayerCharacters` ya protegía `Save`, pero su operación `Delete
 La fachada headless ahora serializa `Delete` con `_identityGate` y devuelve `false` si todavía existe estado temporal para ese ID. Solo delega el borrado cuando la identidad ya no forma parte del roster temporal. Esto aplica la misma regla en los runtimes legacy y modular, sin cambiar la política de cascada del store modular.
 
 Se añadió `Player_character_repository_cannot_delete_a_character_while_its_combat_state_is_registered`, que verifica que el borrado devuelve `false` y que el personaje continúa persistido. La prueba de eliminación completó Restore, Build y Test con éxito en push #50248059518 y pull_request #50248065877. Ambos workflows siguen ejecutando benchmarks y aún deben completar la publicación de informes; la validación integral queda pendiente hasta ese cierre.
+
+
+## 19. Fronteras públicas de escritura de Almas y energías
+
+La revisión de los repositorios expuestos por `HeadlessCombatRuntime` encontró que, a diferencia de `PlayerCharacters`, las propiedades `SoulWallets` y `PlayerEnergies` siguen exponiendo directamente repositorios mutables. En la composición modular, `ModularPlayerCombatRuntimeStore` serializa esas llamadas con su gate, pero serializar no equivale a autorizar ni validar la transición de dominio.
+
+### Cartera de Almas
+
+- `SoulWallets.SaveWallet` permite reemplazar el balance y la revisión por cualquier instancia `SoulWallet`; no exige que sea una transición desde el snapshot esperado, ni valida un débito/crédito concreto.
+- `DeleteWallet` permite retirar la cartera independientemente del ciclo de vida del personaje.
+- En el backend legacy, `JsonCombatTemporalStateStore.SaveWallet` persiste directamente esa sustitución. En el modular, la mutación queda en sesión hasta el siguiente snapshot autorizado, pero el contenido arbitrario puede entrar en ese snapshot.
+- Esto permite eludir el flujo de progresión atómica para modificar el saldo. El repositorio no contiene todavía una frontera de recompensas que autentique los créditos provenientes de combate, exploración, servicios, comercio o logros; por tanto, no se debe sustituir esta API por una prohibición general de créditos sin diseñar primero esa autoridad.
+
+### Energías
+
+- `HeadlessCombatRuntime.PlayerEnergies` expone `IPlayerEnergyStateRepository` mutable, por lo que el consumidor puede llamar directamente a `TryUpdateEnergyState` sin pasar por `PlayerEnergyStateService`.
+- El CAS del repositorio comprueba identidad, revisión, IDs y máximos de los pools, pero no comprueba la autorización narrativa para desbloquear una especialización. Un consumidor puede construir una transición desbloqueada con el dominio y enviarla directamente al repositorio, eludiendo `UnlockAfterSpecialization`.
+- `PlayerEnergyStateService.RestoreAtRest` y `UnlockAfterSpecialization` reciben booleanos (`isAtAuthorizedRestPoint` y `specializationMissionCompleted`) suministrados por el llamador. El servicio valida el booleano, pero no consulta una autoridad de mundo/host. La garantía real depende de que el host no permita que un consumidor no confiable invente esos valores.
+- `SaveEnergyState` permite crear el primer estado sin validar por sí solo que sus máximos procedan de los atributos actuales del personaje; `DeleteEnergyState` permite eliminar el registro de forma independiente. En el modular, las secciones huérfanas se rechazan al guardar snapshot, pero la ausencia de estado de energía sigue siendo válida y puede alterar qué datos exige la transacción de progresión.
+
+### Conclusión y decisión de arquitectura
+
+Estos son hallazgos reales de frontera de aplicación, no fallos de serialización ni de CAS. No se aplicó una restricción improvisada porque el diseño necesita distinguir tres operaciones diferentes: inicialización de energía al crear personaje, transiciones ordinarias (gasto/consumibles/descanso/desbloqueos) y cambios de máximos por progresión; además necesita un canal autorizado de recompensas para las Almas. La corrección adecuada es exponer lectores en vez de repositorios mutables, mantener los escritores privados dentro del runtime y ofrecer comandos de aplicación que reciban hechos de host verificables o resultados de sistemas de recompensa autorizados. Hasta entonces, las propiedades mutables son una superficie de confianza del host y no deben exponerse a scripts, mods ni consumidores no confiables.
+
+No se declara SAVE-01 cerrado respecto a estas dos fronteras. La siguiente fase debe diseñar y probar esos comandos antes de retirar la compatibilidad de las APIs actuales.
