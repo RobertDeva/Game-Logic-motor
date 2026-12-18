@@ -209,3 +209,35 @@ Esta sección actualiza y sustituye los hallazgos energéticos de la sección 19
 La superficie pública de energía del runtime ya no expone escrituras arbitrarias y los dos cambios dependientes de hechos de mundo fallan de forma cerrada sin autoridad. Por tanto, los hallazgos de exposición directa del repositorio y autorización mediante booleanos de la sección 19 quedan corregidos. SAVE-01 no queda cerrado en materia energética: permanecen los cinco límites anteriores, especialmente la integración del host real, el bootstrap del estado y la transacción de inventario.
 
 La misma revisión confirma que los workflows asociados al HEAD `689ad420d790b1a2fd82a2c30dfe86e5bfdda8e6` finalizaron correctamente: push #50257278958 y pull_request #50257285981 completaron Restore, Build, Test, benchmarks y publicación de informes. Esta evidencia valida el código de ese HEAD; los cambios documentales de esta sección se registrarán en un commit posterior y requerirán su propia CI.
+
+
+## 21. Bootstrap atómico del personaje y sus recursos iniciales (18 de diciembre)
+
+Se cerró la ausencia de un caso de uso que coordinara la creación del personaje con sus dominios iniciales.
+
+### Implementación
+
+- Se añadió IPlayerCharacterCreationTransactionStore como frontera específica para crear el agregado inicial.
+- PlayerCharacterCreationService crea el personaje a partir de PlayerClassDefaults, calcula las estadísticas derivadas mediante DerivedStatisticsCalculator y DerivedStatisticsContractFactory, y construye PlayerEnergyState desde el contrato de recursos.
+- La creación recibe initialSoulBalance como argumento obligatorio. No se introduce una cantidad inicial de Almas por defecto ni se fija una regla de diseño no aprobada.
+- JsonPlayerSaveStateStore.TryCreatePlayerAggregate valida identidad compartida y revisiones iniciales, rechaza registros preexistentes y combate activo, y confirma personaje, wallet y energía en un único snapshot modular .sav. Ante conflicto CAS o error, revierte los tres registros en memoria.
+- ModularPlayerCombatRuntimeStore serializa la creación con el mismo gate de las operaciones de runtime y rechaza IDs ya registrados como combatientes.
+- HeadlessCombatRuntime.CreatePlayerCharacter expone el caso de uso únicamente cuando el backend admite la transacción modular. Los backends legacy rechazan la operación de forma cerrada. La creación también rechaza una identidad ya presente en el estado temporal del runtime.
+
+### Estado inicial aplicado por el modelo existente
+
+- Aura, Maná y Prana se inicializan llenos hasta sus máximos derivados.
+- Energía natural, poder astral y energía abisal se inicializan bloqueados y con cantidad actual cero; sus máximos se calculan desde el contrato derivado.
+- El wallet se crea con el saldo explícito suministrado por el host.
+- El personaje parte de la línea base aprobada para su clase y nivel 1.
+
+La inicialización energética no introduce regeneración pasiva ni altera las reglas de progresión. El commit inicial es una transacción de creación nueva, no una restauración en descanso ni una finalización de combate.
+
+### Cobertura añadida
+
+- Creación y persistencia conjunta de personaje, wallet y los seis pools energéticos.
+- Rehidratación tras reiniciar el runtime modular.
+- Rechazo de identidad duplicada sin cambiar el agregado ni avanzar la revisión durable.
+- Rechazo de creación atómica en runtime legacy.
+
+La transacción de bootstrap ya está implementada. Siguen pendientes la integración de la autoridad de descanso/especialización con el mundo real, la fuente host confiable del valor inicial de un pool desbloqueado y la coordinación de consumibles con inventario. Las partidas antiguas sin sección/registro de energía aún requieren una política explícita de bootstrap o migración antes de depender de esos pools.

@@ -41,7 +41,7 @@ Cada pool tiene un ResourceId determinista asociado al jugador y al tipo de ener
 
 La ruta legacy integra persistencia JSON v8, migración de guardados, mutaciones revisionadas y compare-and-swap con la transacción de progresión cuando existe estado. La ruta modular SAVE-01 exporta/restaura los seis pools mediante `player.energies` y los confirma con los demás dominios player-owned. Los límites funcionales de energía descritos a continuación siguen vigentes.
 - adaptador de `IPlayerEnergyMutationAuthority` conectado al sistema real de misiones de especialización y a los puntos de descanso;
-- bootstrap del estado energético integrado en el caso de uso de creación de personaje;
+- política de inicialización/migración para partidas antiguas que ya contienen personajes pero carecen de estado energético;
 - transacción de inventario que permita restaurar energía mediante consumibles sin separar el consumo del objeto y la restauración;
 - acciones/Artes de Combate que consuman estos pools;
 - reglas específicas de consumibles más allá de la restauración explícita y acotada.
@@ -53,4 +53,4 @@ La compra de atributo ya incluye PlayerEnergyState en el compare-and-swap cuando
 
 La fachada pública de `HeadlessCombatRuntime` no expone `IPlayerEnergyStateRepository`; entrega un lector de solo lectura. El gasto pasa por el servicio revisionado. La restauración en descanso y el desbloqueo requieren la autoridad del host y se rechazan si esta no está disponible. La cobertura de integración comprueba que la fachada no puede convertirse al repositorio mutable y que las operaciones dependientes del mundo no mutan el estado cuando falta autoridad.
 
-La interfaz de autoridad y las pruebas controladas no equivalen a una integración con el mundo. Tampoco existe todavía una ruta pública para crear el primer estado energético desde estadísticas derivadas o para restaurar consumibles de manera atómica con el inventario. Estos puntos deben cerrarse antes de considerar completa la integración funcional de energías.
+La interfaz de autoridad y las pruebas controladas no equivalen a una integración con el mundo. El runtime modular ya ofrece CreatePlayerCharacter, que calcula los máximos desde las estadísticas derivadas y crea personaje, wallet con saldo explícito y estado energético en un único snapshot. Las rutas legacy rechazan el comando. Para partidas antiguas sin estado energético aún falta una política de bootstrap/migración. La restauración de consumibles sigue sin exponerse hasta disponer de una transacción coordinada con inventario.

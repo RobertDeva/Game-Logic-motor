@@ -37,13 +37,22 @@ The headless runtime is an integration boundary, not a general-purpose persisten
 - `ISoulWalletRepository` and `IPlayerEnergyStateRepository` remain mutable persistence contracts for the trusted application/infrastructure composition and legacy storage implementations.
 - Legacy JSON/SQLite store APIs are not made safe for untrusted plugins or scripts by this change. They remain host-owned compatibility surfaces.
 - The runtime's internal repository access used by tests is assembly-internal and is granted only to `MythicalExodus.Domain.Tests`.
-- This change closes direct mutation through the public `HeadlessCombatRuntime` wallet/energy properties. Reward credits now have an authorized, receipt-backed modular transaction path; this does not implement the actual host reward-event authority, character bootstrap, consumable restoration, or production world/mission authority.
+- This change closes direct mutation through the public `HeadlessCombatRuntime` wallet/energy properties. Reward credits now have an authorized, receipt-backed modular transaction path. Modular player creation also atomically creates the character, an explicitly initialized Soul wallet, and energy pools from derived resource statistics. This does not implement the actual host reward-event authority, consumable restoration, or production world/mission authority.
 
 ## Required follow-up
 
-1. Introduce host-owned character bootstrap that creates the player character, initial zero-balance wallet, and energy state from the derived resource profile as one lifecycle operation.
+1. Define and implement an explicit migration/bootstrap policy for legacy characters that have no persisted energy state.
 2. Implement the production `ISoulRewardAuthority` against the combat/exploration/service/commerce/achievement event systems. It must bind one canonical receipt ID to one event and reject altered amounts, source changes and alternate IDs for an already-consumed event.
-3. Introduce host-owned character bootstrap that creates the player character, zero-balance wallet and energy state from the derived resource profile as one lifecycle operation.
+
 4. Coordinate consumable restoration with an authoritative inventory-consumption result.
 5. Ensure each host implementation of `IPlayerEnergyMutationAuthority` reads authoritative world/mission state and cannot be satisfied by UI flags or caller assertions.
 6. Keep bypass tests for host event forgery, duplicate reward IDs, alternate receipt IDs for the same canonical event, stale sessions and failed durable commits before exposing commands to plugins, mods or other untrusted consumers. Current coverage includes unauthorized claims, duplicate receipt replay after restart, alternate-ID replay rejection, stale-session rollback, backward compatibility for old snapshots and rejection by the legacy JSON runtime.
+
+
+## Atomic player bootstrap (18 December 2026)
+
+HeadlessCombatRuntime.CreatePlayerCharacter is now the modular runtime entry point for creating a player-owned aggregate. The application service uses the approved class baseline and derives the six energy maxima from the current derived-statistics calculator. It commits the character, Soul wallet and energy state in one .sav transaction.
+
+The initial Soul balance is a required host argument; no unapproved starting amount is embedded in the service. Existing PlayerEnergyState.Create semantics apply: Aura, Mana and Prana start full; Natural Energy, Astral Power and Abyssal Energy remain locked at zero current value. Legacy JSON/SQLite runtimes reject this command.
+
+Remaining work: production world/mission authority, host-derived initial values for specialization unlocks, atomic inventory-backed consumable restoration, and a migration/bootstrap policy for older characters without energy records.

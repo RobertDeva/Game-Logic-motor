@@ -104,7 +104,9 @@ Esta sección sustituye la evaluación inicial de la frontera pública, que qued
 - Descanso y desbloqueo consultan `IPlayerEnergyMutationAuthority`; no aceptan booleanos de autorización aportados por el consumidor. Sin autoridad inyectada, las operaciones fallan de forma cerrada.
 - La interfaz de autoridad existe, pero el adaptador debe consultar el punto de descanso real y la finalización real de la misión. Los tests actuales usan proveedores controlados y no demuestran que esas mecánicas del mundo ya estén integradas.
 - El valor inicial de energía que recibe `UnlockPlayerSpecialization` sigue siendo un dato suministrado por el host; el host debe calcularlo con reglas confiables. La interfaz de autoridad actual solo decide autorización, no emite ese valor.
-- El bootstrap público al crear personaje y la transacción de consumibles siguen pendientes. La restauración desde consumible permanece interna hasta que pueda coordinarse atómicamente con el inventario. Los máximos continúan siendo propiedad de la transacción de progresión.
+- El bootstrap del personaje ya existe mediante HeadlessCombatRuntime.CreatePlayerCharacter: personaje, wallet inicial y seis pools energéticos se crean y persisten en un único snapshot modular. El saldo inicial de Almas es obligatorio y lo proporciona el host; no se fija una cifra por defecto. Aura/Maná/Prana parten llenos y los tres pools superiores bloqueados y vacíos, conforme a PlayerEnergyState.Create.
+- La restauración desde consumible permanece interna hasta que pueda coordinarse atómicamente con el inventario. Los máximos continúan siendo propiedad de la transacción de progresión.
+- La creación atómica solo está disponible en el backend modular; las rutas legacy rechazan el comando. Las partidas antiguas sin estado energético todavía necesitan una política explícita de bootstrap/migración.
 
 ### Almas
 
@@ -115,4 +117,4 @@ Esta sección sustituye la evaluación inicial de la frontera pública, que qued
 
 ### Regla operativa
 
-Las fachadas públicas no deben entregarse a scripts, mods ni consumidores no confiables. Las implementaciones de autoridad y los repositorios mutables pertenecen a la composición de confianza del host. No se debe declarar cerrada SAVE-01 respecto a estas fronteras hasta integrar los adaptadores reales, el bootstrap de energía y las operaciones de inventario/recompensas que faltan.
+Las fachadas públicas no deben entregarse a scripts, mods ni consumidores no confiables. Las implementaciones de autoridad y los repositorios mutables pertenecen a la composición de confianza del host. No se debe declarar cerrada SAVE-01 respecto a estas fronteras hasta integrar los adaptadores reales de mundo/misiones y las operaciones de inventario/recompensas que faltan, además de definir la política para partidas antiguas sin estado energético.
