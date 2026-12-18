@@ -118,3 +118,14 @@ Esta sección sustituye la evaluación inicial de la frontera pública, que qued
 ### Regla operativa
 
 Las fachadas públicas no deben entregarse a scripts, mods ni consumidores no confiables. Las implementaciones de autoridad y los repositorios mutables pertenecen a la composición de confianza del host. No se debe declarar cerrada SAVE-01 respecto a estas fronteras hasta integrar los adaptadores reales de mundo/misiones y las operaciones de inventario/recompensas que faltan, además de definir la política para partidas antiguas sin estado energético.
+
+
+## Criterio de cierre del alcance implementado SAVE-01
+
+El alcance de guardado modular descrito en este contrato se considera implementado en la rama PR #96: snapshot player-owned, aislamiento del estado temporal de encuentros, límites de guardado seguro, transacciones de progresión/recompensa/bootstrap, importador legacy explícito y sus pruebas. Las limitaciones de integración que siguen no invalidan ese cierre de alcance.
+
+Los adaptadores reales de mundo y misiones, la autoridad de recompensas conectada a los productores reales, los consumibles coordinados con inventario, la persistencia espacial del mundo y la política para partidas legacy sin energía se incorporarán cuando existan esos sistemas y se definan sus contratos. No se deben simular ahora con autoridades permisivas, cantidades arbitrarias ni interfaces de inventario inexistentes.
+
+La importación/cutover de instalaciones con archivos reales continúa siendo una operación de despliegue separada: requiere backup, ensayo y aceptación por instalación. El cierre de implementación no retira los constructores legacy ni autoriza borrar o sobrescribir las fuentes.
+
+Por tanto, cualquier referencia anterior a que SAVE-01 no podía cerrarse hasta integrar esos sistemas debe leerse como una lista de dependencias futuras, no como un bloqueo del alcance de guardado ya implementado. La autoridad concreta del host debe seguir siendo fail-closed hasta que se conecte a hechos reales.
