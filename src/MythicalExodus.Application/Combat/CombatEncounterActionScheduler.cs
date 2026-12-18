@@ -32,7 +32,8 @@ public enum CombatActionScheduleStatus
     StartedConcurrently = 1,
     Replaced = 2,
     Queued = 3,
-    Rejected = 4
+    Rejected = 4,
+    Deferred = 5
 }
 
 /// <summary>Receipt for one submitted action, including deferred starts.</summary>
@@ -302,6 +303,72 @@ public sealed class CombatEncounterActionScheduler
             queue.Enqueue(pending);
         StateChanged?.Invoke();
         return receipt;
+    }
+
+    /// <summary>
+    /// Attempts to start a player-policy action without placing it in the
+    /// scheduler's internal FIFO queue. A Deferred receipt leaves ownership of
+    /// the request with the caller, which may retain or replace it according to
+    /// the player's input policy. Internal/NPC callers should continue using Schedule.
+    /// </summary>
+    public CombatActionScheduleReceipt TryScheduleImmediately(
+        EntityId combatantId,
+        CombatScheduledActionKind kind,
+        CombatActionTimelineDefinition definition,
+        CombatActionConcurrencyProfile? concurrency = null)
+    {
+        if (!_combatants.TryGetValue(combatantId, out var role))
+            throw new KeyNotFoundException($"Combatant '{combatantId}' is not registered in this encounter.");
+        if (!Enum.IsDefined(kind))
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        ArgumentNullException.ThrowIfNull(definition);
+
+        EnsureExternalMutationAllowed();
+        var pending = new PendingAction(
+            _nextActionInstanceId++,
+            kind,
+            definition,
+            concurrency ?? new CombatActionConcurrencyProfile());
+
+        if (_inactiveCombatants.Contains(combatantId))
+        {
+            StateChanged?.Invoke();
+            return new CombatActionScheduleReceipt(
+                pending.ActionInstanceId,
+                CombatActionScheduleStatus.Rejected,
+                null,
+                "The combatant is not active in this encounter.");
+        }
+
+        if (_pendingActions[combatantId].Count > 0)
+        {
+            StateChanged?.Invoke();
+            return new CombatActionScheduleReceipt(
+                pending.ActionInstanceId,
+                CombatActionScheduleStatus.Deferred,
+                null,
+                "An internal action request is already waiting in the encounter FIFO queue.");
+        }
+
+        var conflicts = _activeActions[combatantId]
+            .Where(existing => !CanCoexist(existing, pending))
+            .ToArray();
+        if (conflicts.Any(existing => existing.Kind != CombatScheduledActionKind.Offensive))
+        {
+            StateChanged?.Invoke();
+            return new CombatActionScheduleReceipt(
+                pending.ActionInstanceId,
+                CombatActionScheduleStatus.Deferred,
+                null,
+                "A committed non-attack action cannot be cancelled or replaced by player input.");
+        }
+
+        var result = TryStart(combatantId, role, pending);
+        if (result.Status == CombatActionScheduleStatus.Queued)
+            result = result with { Status = CombatActionScheduleStatus.Deferred };
+
+        StateChanged?.Invoke();
+        return result;
     }
 
     /// <summary>
