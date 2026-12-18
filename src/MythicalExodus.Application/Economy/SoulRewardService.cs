@@ -31,15 +31,20 @@ public sealed class SoulRewardService
             return Failure("souls.reward.not_authorized",
                 authorization.Reason ?? "The host did not authorize this Soul reward.");
 
-        var current = _wallets.LoadWallet(receipt.PlayerId);
+        if (authorization.CanonicalRewardEventId is not { } canonicalEventId || canonicalEventId == Guid.Empty)
+            return Failure("souls.reward.event_identity_missing",
+                "The host did not provide a canonical identity for the authorized reward event.");
+
+        var authorizedReceipt = receipt.WithCanonicalRewardEventId(canonicalEventId);
+        var current = _wallets.LoadWallet(authorizedReceipt.PlayerId);
         if (current is null)
             return Failure("souls.wallet.not_found", "No Soul wallet exists for this player.");
 
-        var credited = current.TryCredit(receipt.Amount);
+        var credited = current.TryCredit(authorizedReceipt.Amount);
         if (credited.IsFailure)
             return Result<SoulWallet>.Failure(credited.Error!);
 
-        if (!_transactions.TryCommitSoulReward(current, credited.Value, receipt))
+        if (!_transactions.TryCommitSoulReward(current, credited.Value, authorizedReceipt))
             return Failure("souls.reward.conflict",
                 "The wallet changed or this reward receipt was already consumed. Reload and verify the reward result.");
 
