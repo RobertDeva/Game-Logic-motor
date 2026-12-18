@@ -257,16 +257,16 @@ public sealed class HeadlessCombatRuntimeTests
             var initialEnergy = PlayerEnergyState.Create(playerId, resourceStatistics);
 
             var setup = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-            setup.SoulWallets.SaveWallet(initialWallet);
-            setup.PlayerEnergies.SaveEnergyState(initialEnergy);
+            setup.SoulWalletRepository.SaveWallet(initialWallet);
+            setup.PlayerEnergyRepository.SaveEnergyState(initialEnergy);
             setup.Dispose();
 
             var encounter = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             encounter.BeginCombat();
 
             var creditedWallet = initialWallet.TryCredit(250).Value;
-            encounter.SoulWallets.SaveWallet(creditedWallet);
-            var spentEnergy = encounter.PlayerEnergy.Spend(playerId, PlayerEnergyType.Aura, 10m);
+            encounter.SoulWalletRepository.SaveWallet(creditedWallet);
+            var spentEnergy = encounter.SpendPlayerEnergy(playerId, PlayerEnergyType.Aura, 10m);
 
             Assert.True(spentEnergy.IsSuccess);
             Assert.Equal(1_250L, encounter.SoulWallets.LoadWallet(playerId)!.Balance);
@@ -752,7 +752,7 @@ public sealed class HeadlessCombatRuntimeTests
                 PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             runtime.PlayerCharacters.Save(player);
-            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 1_000));
+            runtime.SoulWalletRepository.SaveWallet(SoulWallet.Create(player.Id, 1_000));
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
 
             var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
@@ -837,12 +837,12 @@ public sealed class HeadlessCombatRuntimeTests
             var player = new PlayerCharacter(EntityId.New(), PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             runtime.PlayerCharacters.Save(player);
-            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 5_000));
+            runtime.SoulWalletRepository.SaveWallet(SoulWallet.Create(player.Id, 5_000));
             var initialContracts = new DerivedStatisticsContractFactory().Create(
                 new DerivedStatisticsCalculator().Calculate(player.Attributes));
             var initialEnergy = PlayerEnergyState.Create(player.Id, initialContracts.Resources)
                 .TrySpend(PlayerEnergyType.Aura, 1m).Value;
-            runtime.PlayerEnergies.SaveEnergyState(initialEnergy);
+            runtime.PlayerEnergyRepository.SaveEnergyState(initialEnergy);
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
 
             var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
@@ -919,13 +919,13 @@ public sealed class HeadlessCombatRuntimeTests
             var player = new PlayerCharacter(EntityId.New(), PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             runtime.PlayerCharacters.Save(player);
-            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 5_000));
+            runtime.SoulWalletRepository.SaveWallet(SoulWallet.Create(player.Id, 5_000));
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
 
             var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
             var expectedWallet = runtime.SoulWallets.LoadWallet(player.Id)!;
             var before = runtime.CreateImpactContext(player.Id).Value;
-            runtime.SoulWallets.SaveWallet(expectedWallet.TryCredit(25).Value);
+            runtime.SoulWalletRepository.SaveWallet(expectedWallet.TryCredit(25).Value);
 
             var updatedPlayer = PlayerCharacter.Restore(expectedPlayer.Id, expectedPlayer.Class,
                 expectedPlayer.InitialAttributes, expectedPlayer.Attributes, expectedPlayer.IsActive);
@@ -968,7 +968,7 @@ public sealed class HeadlessCombatRuntimeTests
                 PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             runtime.PlayerCharacters.Save(player);
-            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 5));
+            runtime.SoulWalletRepository.SaveWallet(SoulWallet.Create(player.Id, 5));
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
 
             var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
