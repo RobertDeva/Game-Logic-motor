@@ -1775,7 +1775,7 @@ public sealed class HeadlessCombatRuntimeTests
     private sealed class AllowSoulRewardAuthority : ISoulRewardAuthority
     {
         public SoulRewardAuthorizationDecision Evaluate(SoulRewardReceipt receipt) =>
-            SoulRewardAuthorizationDecision.Authorized();
+            SoulRewardAuthorizationDecision.Authorized(receipt.RewardEventId);
     }
 
     private sealed class AllowSafePlayerSaveAuthority : IPlayerSaveSafetyAuthority
