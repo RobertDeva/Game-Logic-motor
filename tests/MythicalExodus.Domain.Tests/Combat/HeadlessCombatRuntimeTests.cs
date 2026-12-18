@@ -1420,6 +1420,30 @@ public sealed class HeadlessCombatRuntimeTests
             activePhaseStartsAtTick: 1);
 
     [Fact]
+    public void Player_character_repository_cannot_delete_a_character_while_its_combat_state_is_registered()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, new AllowSafePlayerSaveAuthority());
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+
+            Assert.False(runtime.PlayerCharacters.Delete(player.Id));
+            Assert.NotNull(runtime.PlayerCharacters.Load(player.Id));
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Player_character_repository_cannot_bypass_atomic_progression_while_combat_definition_is_attached()
     {
         var path = CreateTemporaryPath();
