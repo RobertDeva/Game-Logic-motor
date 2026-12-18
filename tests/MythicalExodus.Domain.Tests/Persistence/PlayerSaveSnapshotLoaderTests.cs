@@ -1,6 +1,5 @@
 using System.Text.Json;
 using MythicalExodus.Infrastructure.Persistence;
-using MythicalExodus.Infrastructure.Persistence;
 using MythicalExodus.SaveSystem.Contracts;
 
 namespace MythicalExodus.Domain.Tests.Persistence;
