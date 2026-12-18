@@ -38,7 +38,7 @@ Si cualquiera de los snapshots participantes está obsoleto, devuelve `false` y 
 - valida que la definición corresponda al jugador actualizado;
 - valida que la wallet pertenezca al jugador y calcula el débito inmutable mediante ProgressionCostCalculator a partir del nivel objetivo;
 - rechaza saldo insuficiente antes de intentar el commit;
-- recalcula solo las estadísticas afectadas mediante la caché selectiva;
+- calcula primero una proyección candidata sin mutar la caché de estadísticas; la caché selectiva se actualiza únicamente después del commit durable exitoso;
 - exige que el llamador suministre el nuevo `CombatantResourceState` con identificadores y máximos compatibles;
 - conserva Deuda de Impacto y tiempo lógico;
 - crea la siguiente revisión;
@@ -72,3 +72,4 @@ La implementación durable sigue siendo single-process/single-instance. La coord
 - Rechazo, en la frontera durable, de progresiones que intenten restaurar energía actual o desbloquear especializaciones; solo pueden cambiar los máximos derivados, conservando cantidades y desbloqueos.
 - Prueba concurrente que bloquea el límite de guardado y verifica que una mutación de wallet espera hasta que el snapshot de descanso se haya confirmado.
 - Ausencia de commit parcial cuando el personaje ya cambió.
+- `DerivedStatisticsProjectionCache.Preview` calcula candidatos sin alterar la revisión ni los valores de la proyección registrada; la publicación de la nueva proyección ocurre después del commit durable de progresión.
