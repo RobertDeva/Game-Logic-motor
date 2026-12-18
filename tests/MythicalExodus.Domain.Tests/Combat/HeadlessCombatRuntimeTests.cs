@@ -1420,6 +1420,45 @@ public sealed class HeadlessCombatRuntimeTests
             activePhaseStartsAtTick: 1);
 
     [Fact]
+    public void Player_character_cannot_claim_an_existing_enemy_or_roleless_combatant_identity()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, new AllowSafePlayerSaveAuthority());
+            var attributes = PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior);
+            var enemy = new CombatantDefinition(
+                EntityId.New(),
+                CombatantRole.Enemy,
+                attributes,
+                impactDebtCapacity: 100m,
+                impactDebtDecayTimeSeconds: 2m);
+            runtime.RegisterCombatant(enemy);
+
+            var enemyIdentityPlayer = new PlayerCharacter(
+                enemy.EntityId, PlayerClass.Warrior, attributes);
+            var enemyIdentityException = Assert.Throws<InvalidOperationException>(
+                () => runtime.PlayerCharacters.Save(enemyIdentityPlayer));
+            Assert.Contains("cannot claim an identity already registered", enemyIdentityException.Message);
+            Assert.Null(runtime.PlayerCharacters.Load(enemy.EntityId));
+
+            var rolelessState = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
+            runtime.RegisterCombatant(rolelessState);
+            var rolelessIdentityPlayer = new PlayerCharacter(
+                rolelessState.EntityId, PlayerClass.Warrior, attributes);
+            var rolelessIdentityException = Assert.Throws<InvalidOperationException>(
+                () => runtime.PlayerCharacters.Save(rolelessIdentityPlayer));
+            Assert.Contains("cannot claim an identity already registered", rolelessIdentityException.Message);
+            Assert.Null(runtime.PlayerCharacters.Load(rolelessState.EntityId));
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Saved_player_identity_requires_explicit_role_for_low_level_temporal_registration()
     {
         var path = CreateTemporaryPath();
