@@ -108,7 +108,7 @@ public sealed class JsonPlayerSaveStateStoreTests
 
         Assert.True(staleResult.IsFailure);
         Assert.Equal("souls.reward.conflict", staleResult.Error!.Code);
-        Assert.Equal(150L, stale.LoadWallet(playerId)!.Balance);
+        Assert.Equal(100L, stale.LoadWallet(playerId)!.Balance);
         Assert.Empty(stale.LoadAllSoulRewardReceipts());
         var restored = new JsonPlayerSaveStateStore(durable, slot, saveAuthority);
         Assert.Equal(150L, restored.LoadWallet(playerId)!.Balance);
