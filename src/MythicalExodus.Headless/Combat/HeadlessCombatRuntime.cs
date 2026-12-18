@@ -1492,7 +1492,15 @@ public sealed class HeadlessCombatRuntime : IDisposable
 
         public IReadOnlyList<PlayerCharacter> LoadAll() => inner.LoadAll();
 
-        public bool Delete(EntityId entityId) => inner.Delete(entityId);
+        public bool Delete(EntityId entityId)
+        {
+            lock (identityGate)
+            {
+                if (combatStateStore.TryGet(entityId, out _))
+                    return false;
+                return inner.Delete(entityId);
+            }
+        }
     }
 
     private sealed class HeadlessMuertebenditaEligibilitySink : IMuertebenditaEligibilitySink
