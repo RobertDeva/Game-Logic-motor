@@ -86,6 +86,35 @@ public sealed class JsonPlayerSaveStateStoreTests
     }
 
     [Fact]
+    public void DifferentReceiptIdsCannotCreditTheSameCanonicalRewardEventTwice()
+    {
+        var durable = new InMemorySaveTransactionStore();
+        var slot = new SaveSlotId("slot-soul-reward-event-id");
+        var store = new JsonPlayerSaveStateStore(durable, slot, new AllowPlayerSaveAuthority());
+        var playerId = EntityId.New();
+        store.Save(new PlayerCharacter(playerId, PlayerClass.Warrior,
+            PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
+        store.SaveWallet(SoulWallet.Create(playerId, 200));
+        store.SaveAtRest();
+
+        var canonicalEventId = Guid.NewGuid();
+        var authority = new CanonicalRewardAuthority(canonicalEventId);
+        var first = new SoulRewardReceipt(Guid.NewGuid(), playerId, SoulRewardSource.Boss, 80);
+        var alternate = new SoulRewardReceipt(Guid.NewGuid(), playerId, SoulRewardSource.Boss, 80);
+        var service = new SoulRewardService(store, store, authority);
+
+        Assert.True(service.Credit(first).IsSuccess);
+        var replayWithDifferentReceiptId = service.Credit(alternate);
+
+        Assert.True(replayWithDifferentReceiptId.IsFailure);
+        Assert.Equal("souls.reward.conflict", replayWithDifferentReceiptId.Error!.Code);
+        Assert.Equal(280L, store.LoadWallet(playerId)!.Balance);
+        var consumed = Assert.Single(store.LoadAllSoulRewardReceipts());
+        Assert.Equal(first.ReceiptId, consumed.ReceiptId);
+        Assert.Equal(canonicalEventId, consumed.RewardEventId);
+    }
+
+    [Fact]
     public void StaleSoulRewardSessionRollsBackWalletAndDoesNotConsumeReceipt()
     {
         var durable = new InMemorySaveTransactionStore();
@@ -219,6 +248,12 @@ public sealed class JsonPlayerSaveStateStoreTests
 
         Assert.Throws<InvalidDataException>(() => store.SaveAtRest());
         Assert.Null(durable.Snapshot);
+    }
+
+    private sealed class CanonicalRewardAuthority(Guid canonicalEventId) : ISoulRewardAuthority
+    {
+        public SoulRewardAuthorizationDecision Evaluate(SoulRewardReceipt receipt) =>
+            SoulRewardAuthorizationDecision.Authorized(canonicalEventId);
     }
 
     private sealed class AllowSoulRewardAuthority : ISoulRewardAuthority
