@@ -1458,11 +1458,24 @@ public sealed class HeadlessCombatRuntime : IDisposable
             lock (identityGate)
             {
                 ArgumentNullException.ThrowIfNull(character);
-                if (combatStateStore.TryGet(character.Id, out _) &&
-                    !combatantRegistration.IsPlayerDefinitionAttached(character.Id))
+                if (combatStateStore.TryGet(character.Id, out _))
                 {
-                    throw new InvalidOperationException(
-                        $"Player character '{character.Id}' cannot claim an identity already registered by a combatant without an attached Player definition.");
+                    if (!combatantRegistration.IsPlayerDefinitionCompatible(character))
+                    {
+                        throw new InvalidOperationException(
+                            $"Player character '{character.Id}' cannot claim an identity already registered by a combatant with a different or missing Player definition.");
+                    }
+
+                    var persisted = inner.Load(character.Id);
+                    if (persisted is not null &&
+                        (persisted.Class != character.Class ||
+                         persisted.InitialAttributes != character.InitialAttributes ||
+                         persisted.Attributes != character.Attributes ||
+                         persisted.IsActive != character.IsActive))
+                    {
+                        throw new InvalidOperationException(
+                            $"Player character '{character.Id}' cannot change its persisted profile while its combat definition is attached; use the atomic progression transaction for attribute changes.");
+                    }
                 }
 
                 inner.Save(character);
