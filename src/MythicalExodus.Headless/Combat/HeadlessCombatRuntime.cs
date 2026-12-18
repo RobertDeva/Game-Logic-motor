@@ -370,6 +370,13 @@ public sealed class HeadlessCombatRuntime : IDisposable
         PlayerCombatActionAdmissionPolicyState? PlayerActionAdmission = null,
         MythicalExodus.Application.Actions.ActionExecutionRuntimeState? ActionRuntime = null);
 
+    private void EnsurePlayerIdentityRoleCompatibility(EntityId entityId, CombatantRole role)
+    {
+        if (role != CombatantRole.Player && _playerCharacters.Load(entityId) is not null)
+            throw new InvalidOperationException(
+                $"Entity '{entityId}' is already owned by a saved player character and cannot be registered as {role}.");
+    }
+
     private void EnsureNoPendingTickRosterMutation()
     {
         if (_pendingTickJournal is not null)
@@ -559,6 +566,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     /// </summary>
     public void RegisterCombatant(CombatTemporalState state, CombatantRole role)
     {
+        EnsurePlayerIdentityRoleCompatibility(state.EntityId, role);
         RegisterCombatant(state);
         if (!_actionScheduler.IsRegistered(state.EntityId))
             _actionScheduler.RegisterCombatant(state.EntityId, role);
@@ -573,6 +581,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     {
         EnsureNoPendingTickRosterMutation();
         ArgumentNullException.ThrowIfNull(definition);
+        EnsurePlayerIdentityRoleCompatibility(definition.EntityId, definition.Role);
         _combatantRegistration.Register(definition);
         if (definition.BodyCollisionMap is { } bodyCollisionMap)
             _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
@@ -596,6 +605,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
     public void AttachRestoredCombatant(CombatantDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        EnsurePlayerIdentityRoleCompatibility(definition.EntityId, definition.Role);
         if (_pendingTickJournal is not null &&
             (!_actionScheduler.IsRegistered(definition.EntityId) || !_spatialSimulation.IsRegistered(definition.EntityId)))
             throw new InvalidOperationException("A pending tick can only reattach combatants already present in its durable runtime snapshot.");
