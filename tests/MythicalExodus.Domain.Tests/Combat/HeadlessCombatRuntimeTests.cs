@@ -37,6 +37,39 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
+    public void Energy_rest_and_specialization_commands_fail_closed_without_host_authority()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(), PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+            var statistics = new DerivedStatisticsContractFactory().Create(
+                new DerivedStatisticsCalculator().Calculate(player.Attributes)).Resources;
+            var initial = PlayerEnergyState.Create(player.Id, statistics)
+                .TrySpend(PlayerEnergyType.Aura, 5m).Value;
+            runtime.PlayerEnergyRepository.SaveEnergyState(initial);
+
+            var rest = runtime.RestorePlayerEnergyAtRest(player.Id);
+            var unlock = runtime.UnlockPlayerSpecialization(
+                player.Id, PlayerEnergyType.NaturalEnergy, 5m);
+
+            Assert.True(rest.IsFailure);
+            Assert.Equal("energy.rest.not_authorized", rest.Error!.Code);
+            Assert.True(unlock.IsFailure);
+            Assert.Equal("energy.unlock.authorization_required", unlock.Error!.Code);
+            Assert.Equal(initial, runtime.PlayerEnergies.LoadEnergyState(player.Id));
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public void Interrupted_combat_reloads_the_last_safe_snapshot()
     {
         var path = CreateTemporaryPath();
