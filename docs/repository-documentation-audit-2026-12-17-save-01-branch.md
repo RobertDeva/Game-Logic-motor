@@ -241,3 +241,40 @@ La inicialización energética no introduce regeneración pasiva ni altera las r
 - Rechazo de creación atómica en runtime legacy.
 
 La transacción de bootstrap ya está implementada. Siguen pendientes la integración de la autoridad de descanso/especialización con el mundo real, la fuente host confiable del valor inicial de un pool desbloqueado y la coordinación de consumibles con inventario. Las partidas antiguas sin sección/registro de energía aún requieren una política explícita de bootstrap o migración antes de depender de esos pools.
+
+
+## 22. Cierre del alcance implementado de SAVE-01 (18 de diciembre)
+
+Esta sección establece el criterio de cierre de la implementación contenida en esta rama. Sustituye cualquier frase anterior que interpretara las integraciones futuras del host o de sistemas todavía inexistentes como bloqueos para cerrar el trabajo ya implementado.
+
+### Alcance implementado y cubierto por pruebas
+
+- Snapshot modular player-owned .sav con secciones versionadas de personajes, Almas, energías y supervivencia de combate; exportación y restauración tipadas, validación cruzada y commit completo atómico con revisión/CAS.
+- Separación entre persistencia durable del jugador y estado temporal de encuentro en memoria. La interrupción no reanuda el encuentro ni promueve mutaciones temporales no confirmadas al snapshot durable.
+- Límites de guardado seguro para descanso y finalización de combate, con autoridad fail-closed y contratos para que el host proporcione hechos de seguridad.
+- Protección de identidad jugador/enemigo, validación de perfiles Vitalidad/Postura, serialización de operaciones y prevención de escrituras de personaje que eludan la progresión atómica.
+- Progresión atómica de personaje, débito de Almas, máximos derivados de energía y supervivencia, con protección ante snapshots obsoletos y conflictos CAS.
+- Fachadas públicas de solo lectura para wallets y energía; gasto y operaciones de energía autorizadas mediante los servicios y contratos implementados.
+- Créditos de Almas con recibos idempotentes y evento canónico, persistidos junto a la wallet en el snapshot modular.
+- Creación atómica de personaje, wallet y seis pools energéticos iniciales; el saldo inicial de Almas se exige como argumento del host.
+- Importación explícita y unidireccional de JSON/SQLite legacy, con lease de fuente, validación de esquemas y perfiles, preservación de la fuente y commit único al destino modular.
+- Pruebas unitarias e integradas de las rutas anteriores y documentación de sus contratos y límites.
+
+### Fuera del alcance de este cierre
+
+Los puntos siguientes no se consideran defectos de la implementación de SAVE-01 ni se intentan resolver mediante abstracciones provisionales. Se integrarán con el sistema de guardado cuando sus sistemas propietarios sean implementados:
+
+1. Adaptadores reales del mundo para descanso seguro, resolución de encuentros, mutaciones pendientes y misiones de especialización.
+2. Autoridad de recompensas conectada a los eventos reales de combate, exploración, servicios, comercio y logros.
+3. Coordinación atómica de consumibles con el futuro agregado/transacción de inventario.
+4. Persistencia del mundo y restauración espacial de enemigos tras interrumpir encuentros.
+5. Política de bootstrap/migración de personajes legacy que carezcan de estado energético, cuando se definan sus reglas de compatibilidad.
+6. Ensayo de cutover con archivos legacy reales representativos y aceptación por instalación. Los fixtures de esquema existentes prueban formas históricas, no sustituyen esos datos reales.
+
+Estos elementos quedan como integraciones futuras de sus respectivos sistemas. No se inventan ahora valores, fuentes de autoridad, contratos de inventario ni comportamientos de mundo para simular que ya existen.
+
+### Verificación del HEAD de cierre
+
+El HEAD 14df971433c26ccfb4a86457de528f215060fd53 completó con éxito ambos workflows: push #50333819465 y pull_request #50333830996. En los dos finalizaron correctamente Restore, Build, Test, BenchmarkDotNet y publicación de informes.
+
+**Resultado:** el alcance de implementación SAVE-01 presente en esta rama queda documentado como completo y validado dentro de sus límites. Esto no equivale a desplegar/cortar instalaciones legacy, integrar sistemas de mundo todavía inexistentes, fusionar la PR ni modificar main o Framework-multijuegos. La PR #96 permanece abierta en borrador hasta una decisión explícita de integración.
