@@ -67,11 +67,11 @@ public sealed class CombatantRegistrationService
             if (_definitions.ContainsKey(definition.EntityId))
                 throw new InvalidOperationException($"Combatant '{definition.EntityId}' already has an attached authoritative definition.");
 
-            var composition = Compose(definition);
+            var composition = Compose(definition, previewStatistics: true);
             if (definition.Role == CombatantRole.Player &&
                 _combatSurvivalRepository?.LoadCombatSurvivalState(definition.EntityId) is { } savedSurvival)
             {
-                if (savedSurvival.Resources.Posture.Maximum != composition.Resources.Posture.Maximum ||
+                if (!MatchesPostureProfile(savedSurvival.Resources.Posture, composition.Resources.Posture) ||
                     !MatchesRemainingVitalityProfile(savedSurvival.Resources.Vitality, composition.Resources.Vitality))
                     throw new InvalidOperationException(
                         $"The saved player Vitality/Posture profile for '{definition.EntityId}' does not match its authoritative character definition.");
@@ -90,6 +90,7 @@ public sealed class CombatantRegistrationService
             _stateStore.Register(state);
             _definitions.Add(definition.EntityId, composition);
             _activeDefinitions.Add(definition.EntityId);
+            _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes);
         }
     }
 
@@ -107,7 +108,7 @@ public sealed class CombatantRegistrationService
             if (_definitions.ContainsKey(definition.EntityId))
                 throw new InvalidOperationException($"Combatant '{definition.EntityId}' already has an attached authoritative definition.");
 
-            var composition = Compose(definition);
+            var composition = Compose(definition, previewStatistics: true);
             if (!_stateStore.TryGet(definition.EntityId, out var restored) || restored is null)
                 throw new KeyNotFoundException($"No persisted combat state exists for '{definition.EntityId}'.");
             if (restored.ResourceStatistics != composition.Contracts.Resources)
@@ -117,7 +118,7 @@ public sealed class CombatantRegistrationService
                 restored.DebtDecayTimeSeconds != definition.ImpactDebtDecayTimeSeconds)
                 throw new InvalidOperationException(
                     $"The restored Impact Debt policy for '{definition.EntityId}' does not match its authoritative character definition.");
-            if (restored.Resources.Posture.Maximum != composition.Resources.Posture.Maximum ||
+            if (!MatchesPostureProfile(restored.Resources.Posture, composition.Resources.Posture) ||
                 !MatchesRemainingVitalityProfile(
                     restored.Resources.Vitality,
                     composition.Resources.Vitality))
@@ -127,6 +128,7 @@ public sealed class CombatantRegistrationService
             _definitions.Add(definition.EntityId, composition);
             if (_stateStore.GetActiveCombatants().Any(active => active.EntityId == definition.EntityId))
                 _activeDefinitions.Add(definition.EntityId);
+            _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes);
         }
     }
 
@@ -178,8 +180,7 @@ public sealed class CombatantRegistrationService
             // Invalid resource transitions and failed temporal CAS must leave the registered
             // derived-statistics projection aligned with the currently committed definition.
             var composition = Compose(definition, previewStatistics: true);
-            if (updatedResources.Posture.Id != composition.Resources.Posture.Id ||
-                updatedResources.Posture.Maximum != composition.Resources.Posture.Maximum ||
+            if (!MatchesPostureProfile(updatedResources.Posture, composition.Resources.Posture) ||
                 !MatchesRemainingVitalityProfile(updatedResources.Vitality, composition.Resources.Vitality))
             {
                 return Result<long>.Failure(new GameError(
@@ -468,6 +469,10 @@ public sealed class CombatantRegistrationService
         lock (_gate)
             return _definitions.ContainsKey(entityId);
     }
+
+    private static bool MatchesPostureProfile(ResourcePool actual, ResourcePool configured) =>
+        actual.Id == configured.Id &&
+        actual.Maximum == configured.Maximum;
 
     private static bool MatchesRemainingVitalityProfile(
         VitalityTrack restored,
