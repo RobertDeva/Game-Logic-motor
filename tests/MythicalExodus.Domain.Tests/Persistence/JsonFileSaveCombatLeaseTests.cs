@@ -2,6 +2,7 @@ using MythicalExodus.Application.Persistence;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Infrastructure.Persistence;
+using MythicalExodus.Headless.Combat;
 using MythicalExodus.SaveSystem.Contracts;
 
 namespace MythicalExodus.Domain.Tests.Persistence;
@@ -70,6 +71,18 @@ public sealed class JsonFileSaveCombatLeaseTests
     }
 
     [Fact]
+    public void HeadlessRuntimeCharacterRepositoryRejectsDirectProfileWrites()
+    {
+        using var directory = new TemporaryDirectory();
+        using var runtime = HeadlessCombatRuntime.CreateModularWithWorldSafety(
+            directory.Path, "readonly-character-slot", 60m, new SafeWorldState());
+        var character = CreateCharacter();
+
+        Assert.Throws<InvalidOperationException>(() => runtime.PlayerCharacters.Save(character));
+        Assert.Null(runtime.PlayerCharacters.Load(character.Id));
+    }
+
+    [Fact]
     public void RequireEmptySlotRejectsAnAlreadyExistingTarget()
     {
         using var directory = new TemporaryDirectory();
@@ -87,6 +100,14 @@ public sealed class JsonFileSaveCombatLeaseTests
     private static PlayerCharacter CreateCharacter() =>
         new(EntityId.New(), PlayerClass.Warrior,
             PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+
+    private sealed class SafeWorldState : MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState
+    {
+        public bool IsEncounterResolved => true;
+        public bool IsPlayerAtSafeRestPoint => true;
+        public bool HasPendingWorldMutations => false;
+        public string? UnsafeReason => null;
+    }
 
     private sealed class AllowSaveAuthority : IPlayerSaveSafetyAuthority
     {
