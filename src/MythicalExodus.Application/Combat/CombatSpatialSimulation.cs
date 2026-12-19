@@ -12,14 +12,15 @@ public sealed record CombatSpatialSimulationSnapshot(
     IReadOnlyList<CombatSpatialEntitySnapshot> PreviousStates);
 
 /// <summary>
-/// Applies authored root motion to authoritative combatant positions on each logical tick.
-/// Retains the immediately preceding snapshot for deterministic swept-contact queries.
-/// It does not perform collision resolution or navigation.
+/// Applies continuous directional movement and authored root motion on logical ticks.
+/// Continuous movement input is transient host input; it is not part of a durable snapshot.
+/// Root motion takes precedence while an authored root-motion action is active.
 /// </summary>
 public sealed class CombatSpatialSimulation
 {
     private readonly Dictionary<EntityId, CombatantSpatialState> _states = [];
     private readonly Dictionary<EntityId, CombatantSpatialState> _previousStates = [];
+    private readonly Dictionary<EntityId, CombatContinuousMovementInput> _movementInputs = [];
     private long _currentTick;
 
     public CombatSpatialSimulation(long initialTick = 0)
@@ -103,9 +104,69 @@ public sealed class CombatSpatialSimulation
         if (!_states.ContainsKey(state.CombatantId))
             throw new KeyNotFoundException($"Spatial state for '{state.CombatantId}' is not registered.");
         _states[state.CombatantId] = state;
-        // Explicit external repositioning is a discontinuity, not a swept movement path.
         _previousStates[state.CombatantId] = state;
         StateChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Sets or replaces a combatant's continuous planar movement input.
+    /// Direction is local to the combatant's facing; diagonal input is normalized
+    /// so its total speed equals cardinal movement. Speed is supplied in world units per tick.
+    /// A zero direction immediately stops continuous movement.
+    /// </summary>
+    public void SetContinuousMovementInput(
+        EntityId combatantId,
+        decimal localRight,
+        decimal localForward,
+        decimal speedPerTick)
+    {
+        EnsureExternalMutationAllowed();
+        if (!_states.ContainsKey(combatantId))
+            throw new KeyNotFoundException($"Spatial state for '{combatantId}' is not registered.");
+        if (speedPerTick < 0m)
+            throw new ArgumentOutOfRangeException(nameof(speedPerTick));
+
+        if (localRight == 0m && localForward == 0m || speedPerTick == 0m)
+        {
+            _movementInputs.Remove(combatantId);
+        }
+        else
+        {
+            var length = DecimalSquareRoot((localRight * localRight) + (localForward * localForward));
+            if (length == 0m)
+                _movementInputs.Remove(combatantId);
+            else
+                _movementInputs[combatantId] = new CombatContinuousMovementInput(
+                    localRight / length, localForward / length, speedPerTick);
+        }
+        StateChanged?.Invoke();
+    }
+
+    public void ClearContinuousMovementInput(EntityId combatantId)
+    {
+        EnsureExternalMutationAllowed();
+        if (!_states.ContainsKey(combatantId))
+            throw new KeyNotFoundException($"Spatial state for '{combatantId}' is not registered.");
+        if (_movementInputs.Remove(combatantId))
+            StateChanged?.Invoke();
+    }
+
+    private static decimal DecimalSquareRoot(decimal value)
+    {
+        if (value < 0m)
+            throw new ArgumentOutOfRangeException(nameof(value));
+        if (value == 0m)
+            return 0m;
+
+        var estimate = value >= 1m ? value : 1m;
+        for (var iteration = 0; iteration < 32; iteration++)
+        {
+            var next = (estimate + (value / estimate)) / 2m;
+            if (next == estimate)
+                break;
+            estimate = next;
+        }
+        return estimate;
     }
 
     public CombatantSpatialState GetState(EntityId combatantId) =>
@@ -162,9 +223,9 @@ public sealed class CombatSpatialSimulation
 
         foreach (var pair in _states.ToArray())
         {
-            var displacement = displacementByCombatant.TryGetValue(pair.Key, out var value)
-                ? value
-                : CombatVector3.Zero;
+            var displacement = displacementByCombatant.TryGetValue(pair.Key, out var rootMotion)
+                ? rootMotion
+                : GetContinuousDisplacement(pair.Value);
             _states[pair.Key] = pair.Value.WithMotion(
                 pair.Value.Position + displacement,
                 displacement);
@@ -173,4 +234,18 @@ public sealed class CombatSpatialSimulation
         _currentTick = tick;
         StateChanged?.Invoke();
     }
+
+    private CombatVector3 GetContinuousDisplacement(CombatantSpatialState state)
+    {
+        if (!_movementInputs.TryGetValue(state.CombatantId, out var input))
+            return CombatVector3.Zero;
+
+        return new CombatVector3(
+            ((state.Facing.RightX * input.LocalRight) + (state.Facing.ForwardX * input.LocalForward)) * input.SpeedPerTick,
+            0m,
+            ((state.Facing.RightZ * input.LocalRight) + (state.Facing.ForwardZ * input.LocalForward)) * input.SpeedPerTick);
+    }
+
+    private sealed record CombatContinuousMovementInput(
+        decimal LocalRight, decimal LocalForward, decimal SpeedPerTick);
 }
