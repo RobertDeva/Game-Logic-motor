@@ -1555,11 +1555,15 @@ public sealed class HeadlessCombatRuntime : IDisposable
             {
                 if (!enforceAtomicProfileWrites)
                 {
-                    if (combatStateStore.TryGet(character.Id, out _) &&
-                        (!combatantRegistration.IsPlayerDefinitionAttached(character.Id) ||
-                         !combatantRegistration.IsPlayerDefinitionCompatible(character)))
-                        throw new InvalidOperationException(
-                            $"Player character '{character.Id}' cannot change its registered combat identity or profile.");
+                    if (combatStateStore.TryGet(character.Id, out _))
+                    {
+                        if (!combatantRegistration.IsPlayerDefinitionAttached(character.Id))
+                            throw new InvalidOperationException(
+                                $"Player character '{character.Id}' cannot claim an identity already registered by a combatant without an attached Player definition.");
+                        if (!combatantRegistration.IsPlayerDefinitionCompatible(character))
+                            throw new InvalidOperationException(
+                                $"Player character '{character.Id}' cannot change attributes while its combat definition is attached; use the atomic progression transaction.");
+                    }
                     inner.Save(character);
                     return;
                 }
