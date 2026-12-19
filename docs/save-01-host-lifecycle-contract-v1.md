@@ -1,6 +1,6 @@
 # SAVE-01 — contrato del host y estado de integración
 
-**Estado:** la ruta modular de persistencia del jugador está implementada en el runtime headless y validada por pruebas de restauración y CI. La integración de hechos autoritativos del mundo real sigue dependiendo del adaptador de mundo que aún debe proporcionar el juego. Los constructores JSON/SQLite legacy permanecen disponibles como rutas de compatibilidad.
+**Estado:** la ruta modular de persistencia del jugador está implementada en el runtime headless y validada por pruebas de restauración, concurrencia y CI. Incluye exclusión de sesión entre procesos durante combate, CAS para commits, importación de destino vacío y protección de perfiles frente a escrituras públicas no transaccionales. La integración de hechos autoritativos del mundo real sigue dependiendo del adaptador de mundo que aún debe proporcionar el juego. Los constructores JSON/SQLite legacy permanecen disponibles como rutas de compatibilidad.
 
 Este documento distingue el código existente, las responsabilidades que el host debe suministrar y las capacidades del mundo que todavía no existen.
 
@@ -23,7 +23,7 @@ En un límite seguro, la fachada proyecta únicamente combatientes cuyo identifi
 
 Los constructores legacy siguen disponibles para compatibilidad con instalaciones y datos anteriores. Sus documentos históricos pueden contener personajes, carteras, energías y datos temporales/operativos del combate. No son el contrato del nuevo `.sav`.
 
-La importación hacia el formato modular se realiza explícitamente mediante `LegacyPlayerSaveImporter`, con bloqueo de la fuente, validación y un único commit al destino. No hay dual-write entre legacy y modular. La fuente original no se modifica. Mantener estos constructores permite rollback mientras cada instalación realiza backup, importación y aceptación.
+La importación hacia el formato modular se realiza explícitamente mediante `LegacyPlayerSaveImporter`, con bloqueo de la fuente, validación y un único commit al destino. El destino debe estar vacío tanto al abrir la sesión como en el commit final: la revisión esperada ausente/CAS impide que una creación concurrente del slot sea sobrescrita. No hay dual-write entre legacy y modular. La fuente original no se modifica. Mantener estos constructores permite rollback mientras cada instalación realiza backup, importación y aceptación.
 
 ## 2. Ciclo de vida y autorización
 
@@ -52,13 +52,13 @@ Las pruebas actuales usan proveedores controlados de estado seguro/no seguro. Ve
 - Al interrumpirse el proceso, el siguiente runtime carga el último snapshot confirmado. No restaura el combate interrumpido.
 - El checkpoint operativo de la composición modular es volátil y no se convierte en una fuente de reanudación.
 - Todas las operaciones de repositorio player-owned expuestas por `ModularPlayerCombatRuntimeStore` comparten un único gate con los límites de lifecycle y la transacción de progresión. Esto serializa lecturas/escrituras/actualizaciones/borrados de personajes, wallets, energías y supervivencia respecto a `SaveAtRest`, `CompleteCombat` y `TryCommitPlayerProgression`.
+- `JsonFileSaveTransactionStore` y `JsonPlayerSaveStateStore` comparten un bloqueo exclusivo por slot durante todo el encuentro. Los commits ordinarios utilizan el mismo archivo de bloqueo; otra instancia/proceso no puede iniciar un segundo combate ni guardar mientras el propietario mantiene la sesión. `Dispose` libera el lease de una sesión interrumpida sin confirmar sus mutaciones volátiles.
 - La transacción de subida de atributo preserva clase, baseline y ciclo de vida; aumenta exactamente un atributo; exige un débito de Almas con revisión incrementada; y valida los snapshots esperados antes de publicar el `.sav`.
 - En la fachada modular, eliminar un personaje elimina también sus registros asociados de Almas, energía y supervivencia para no dejar referencias huérfanas. La eliminación se rechaza (`false`) si el personaje aún está registrado en el runtime temporal de combate.
 - El host headless rechaza registrar o reanexar un combatiente con rol Enemy/Boss si su EntityId ya pertenece a un PlayerCharacter guardado. Esto evita que la proyección de supervivencia identifique erróneamente el estado temporal de un enemigo como propiedad del jugador.
 - La sobrecarga headless de registro temporal de bajo nivel que no recibe rol también rechaza IDs de PlayerCharacter guardados. Para registrar el estado de ese jugador debe usarse la sobrecarga con `CombatantRole.Player`; así ninguna ruta pública sin rol puede eludir la exclusividad de identidad.
 - Al registrar o reanexar supervivencia player-owned, el perfil de Postura debe coincidir tanto en identificador de recurso como en máximo con la definición autoritativa. La proyección de estadísticas derivadas se calcula primero sin mutar la caché y solo se publica después de una operación aceptada.
-- La fachada pública `PlayerCharacters.Save` impide que una identidad ya registrada por un Enemy/Boss o por un registro temporal sin rol sea reclamada posteriormente por un PlayerCharacter. Solo permite esa escritura tardía cuando el runtime ya tiene una definición adjunta con rol Player para el mismo ID.
-- Mientras existe una definición Player adjunta, `PlayerCharacters.Save` también impide modificar directamente clase, baseline, atributos o ciclo de vida del personaje. Las subidas de atributos deben pasar por la transacción atómica de progresión, que sincroniza personaje, Almas, energías y estado temporal.
+- En el runtime modular, la fachada pública `PlayerCharacters.Save` no puede reclamar identidades ya registradas por Enemy/Boss o por un registro temporal sin rol. Para identidades nuevas solo admite el baseline aprobado de nivel 1; los cambios de un personaje persistido (clase, baseline, atributos o ciclo de vida) se rechazan incluso cuando no está registrado en combate. Las subidas de atributos deben pasar por la transacción atómica de progresión, que sincroniza personaje, Almas, energías y estado temporal. La compatibilidad de escrituras de la ruta legacy se mantiene separada.
 - `PlayerCharacters.Delete` devuelve `false` mientras exista estado temporal registrado con ese ID, tanto en la ruta legacy como en la modular. La identidad no puede eliminarse mientras el combate aún depende de ella.
 
 La persistencia espacial de enemigos y la reversión de sus posiciones a la entrada del encuentro pertenecen al futuro sistema de mundo. Esa regla está especificada en `world-enemy-reset-after-interrupted-session-v1.md`, pero no está implementada porque todavía no existe el repositorio persistente de posiciones/estados del mundo.
@@ -78,7 +78,10 @@ La suite cubre, entre otros:
 9. Validación de autorización del host para combate resuelto, descanso seguro y mutaciones pendientes.
 10. Importación legacy con bloqueo de fuente, validación de esquemas y preservación del origen.
 11. Serialización de mutaciones de repositorio frente a snapshots de descanso mediante gate compartido.
-12. Rechazo de transiciones de progresión que cambien clase/baseline o no representen un único punto de atributo y un débito de Almas.
+12. Exclusión del slot entre dos runtimes durante combate, bloqueo de commits concurrentes y liberación del lease al descartar una sesión interrumpida.
+13. Rechazo de importación cuando el destino ya existe o se crea entre la comprobación inicial y el commit.
+14. Rechazo de cambios de perfil a través de `PlayerCharacters.Save` en el runtime modular.
+15. Rechazo de transiciones de progresión que cambien clase/baseline o no representen un único punto de atributo y un débito de Almas.
 
 Estas pruebas verifican la implementación modular y sus contratos. No sustituyen pruebas con archivos legacy reales de cada versión ni pruebas de integración contra una futura simulación persistente del mundo.
 
@@ -117,7 +120,7 @@ Esta sección sustituye la evaluación inicial de la frontera pública, que qued
 
 ### Regla operativa
 
-Las fachadas públicas no deben entregarse a scripts, mods ni consumidores no confiables. Las implementaciones de autoridad y los repositorios mutables pertenecen a la composición de confianza del host. No se debe declarar cerrada SAVE-01 respecto a estas fronteras hasta integrar los adaptadores reales de mundo/misiones y las operaciones de inventario/recompensas que faltan, además de definir la política para partidas antiguas sin estado energético.
+Las fachadas públicas no deben entregarse a scripts, mods ni consumidores no confiables. Las implementaciones de autoridad y los repositorios mutables pertenecen a la composición de confianza del host. La ausencia de adaptadores reales de mundo/misiones, de operaciones de inventario/recompensas aún no existentes y de una política para partidas antiguas sin energía limita la integración completa del juego, pero no reabre el alcance implementado de SAVE-01. Las autoridades deben permanecer fail-closed hasta conectarse a hechos reales.
 
 
 ## Criterio de cierre del alcance implementado SAVE-01
