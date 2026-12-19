@@ -132,12 +132,13 @@ public sealed class CombatSpatialSimulation
         }
         else
         {
-            var length = DecimalSquareRoot((localRight * localRight) + (localForward * localForward));
-            if (length == 0m)
-                _movementInputs.Remove(combatantId);
-            else
-                _movementInputs[combatantId] = new CombatContinuousMovementInput(
-                    localRight / length, localForward / length, speedPerTick);
+            // Scale before squaring to avoid decimal overflow for large but valid input magnitudes.
+            var scale = Math.Max(Math.Abs(localRight), Math.Abs(localForward));
+            var scaledRight = localRight / scale;
+            var scaledForward = localForward / scale;
+            var length = DecimalSquareRoot((scaledRight * scaledRight) + (scaledForward * scaledForward));
+            _movementInputs[combatantId] = new CombatContinuousMovementInput(
+                scaledRight / length, scaledForward / length, speedPerTick);
         }
         StateChanged?.Invoke();
     }
