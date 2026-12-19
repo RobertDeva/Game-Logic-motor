@@ -128,7 +128,7 @@ Por tanto, no existe una excepción a la regla de descarte del ataque pendiente 
 - La regla de no cancelación es una propiedad de la ejecución ya iniciada; no debe confundirse con la selección o conservación de comandos todavía no ejecutados.
 - La precedencia significa que, ante una competencia de ejecución con un ataque, la habilidad especial tiene prioridad.
 
-No se especifica aquí una prioridad total entre habilidades especiales y todas las demás acciones, ni una política de sustitución entre dos habilidades especiales. La gestión del ataque pendiente al iniciarse una habilidad especial sigue sujeta a la regla de precedencia: la habilidad especial prevalece sobre los ataques; el tratamiento exacto del espacio pendiente deberá respetar esa prioridad y no cancelar una habilidad ya iniciada.
+No se define aquí una prioridad total entre habilidades especiales y todas las demás acciones, ni una política de sustitución entre dos habilidades especiales. La prioridad de la habilidad especial frente a los ataques y el descarte del ataque pendiente al comenzar su ejecución sí están definidos en la sección 6.1.
 
 ### 6.1 Descarte del ataque pendiente al iniciar una habilidad especial
 
@@ -156,6 +156,12 @@ Esta política se aplica a las interacciones como categoría de entrada. No defi
 Cuando se ejecuta una acción defensiva, el ataque pendiente se descarta. La categoría defensiva comprende las acciones defensivas que el sistema permita en el contexto actual; su elegibilidad concreta sigue regida por las decisiones de combate correspondientes.
 
 La regla de descarte no altera las reglas de COMBAT-002, COMBAT-003, COMBAT-004 y COMBAT-005 sobre bloqueo, bloqueo perfecto, esquiva, salto defensivo, contraataques contextuales, ventanas y compromiso.
+
+### 8.1 Prioridad de defensa frente a ataque pendiente (COMBAT-010-F)
+
+Cuando un ataque está ejecutándose y ya ha terminado su ventana válida de cancelación, una nueva acción defensiva no interrumpe ese ataque. La defensa queda seleccionada para ejecutarse inmediatamente después de que termine el ataque activo. El ataque que permanecía pendiente se descarta y no se ejecuta antes de la defensa.
+
+La recepción de la defensa no prolonga ni reabre la ventana de cancelación del ataque. Tampoco crea una excepción a las reglas de compromiso y cancelación de COMBAT-005. Si la defensa se recibe mientras todavía existe una ventana válida que autoriza cancelar el ataque, se aplican las reglas ya aprobadas para esa transición, incluida la eliminación del ataque pendiente conforme a COMBAT-010-B.
 
 ## 9. Prioridad de las reglas y relación con el scheduler
 
@@ -186,10 +192,8 @@ La integración debe poder demostrar, como mínimo:
 11. Las restricciones de escalada, pared, gancho, balanceo y estado aéreo se validan según el movimiento contextual.
 12. La recepción de un comando no cancela por sí sola una acción activa; el reemplazo se valida mediante las ventanas y excepciones aplicables.
 
-### Casos que permanecen pendientes de precisión
+### Aspectos fuera del alcance de esta política
 
-- Cómo interactúa una habilidad especial con un ataque que ya estaba pendiente.
-- Si la regla de “último comando” conserva un único comando global entre todas las acciones no combativas o un último comando por canal/categoría. La formulación aprobada establece un único comando más reciente, pero la separación técnica de canales debe respetar ese resultado observable.
-- Las condiciones específicas y parámetros espaciales de cada desplazamiento especial.
-
-No se deben cerrar estos puntos mediante suposiciones de implementación. Deben resolverse como decisiones de diseño o mantenerse explícitamente configurables sin cambiar el comportamiento aprobado.
+- La interacción entre una habilidad especial y un ataque pendiente está resuelta: al comenzar la habilidad especial se descarta el ataque pendiente y se vacía la cola, conforme a COMBAT-010-E.
+- El comportamiento observable de “último comando” está resuelto: se conserva un único comando no combativo más reciente. La implementación puede organizar internamente sus canales de otra forma solo si mantiene exactamente ese resultado.
+- Las condiciones espaciales y los parámetros concretos aún no definidos para escalada, pared, gancho, balanceo y otros desplazamientos pertenecen al diseño del sistema de movimiento. No reabren ni modifican la política de entrada aquí aprobada.

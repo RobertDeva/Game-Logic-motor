@@ -2,6 +2,8 @@
 
 **Referencia auditada:** rama `main`, commit `0633c3e990209eefd3692a0ecfcebe92df2fedd0` (PR #79; 13 de diciembre de 2026, hora local). PR #78 ya está integrada en el baseline mediante el merge `7c8db946a9227c001a179a212f59422fb23feb69`.
 
+**Nota de vigencia (19 de diciembre de 2026):** el texto de esta página conserva el snapshot arquitectónico anterior. La auditoría dirigida inicial y su actualización de estado están documentadas en [Auditoría técnica inicial para consolidar Mythical Exodus](mythical-exodus-first-architecture-audit-2026-12-15.md). COMBAT-010 ya tiene una implementación y pruebas en la rama acumulada de la PR #95 (`1e54bebb`), pero esa cadena sigue abierta y aún no está integrada en `main`; además, quedan verificaciones de movimiento contextual e integración descritas en la actualización de la auditoría.
+
 ## Objetivo arquitectónico
 
 El motor lógico se ejecuta sin depender de Unity, Unreal, Godot ni de una interfaz gráfica. Un motor gráfico futuro actuará como cliente/adaptador: traducirá entradas normalizadas y presentará el estado autoritativo producido por el núcleo. El dominio no utiliza animaciones, GameObjects ni el reloj de pared como autoridad de las reglas.

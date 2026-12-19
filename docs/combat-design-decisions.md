@@ -1,7 +1,7 @@
 # Mythical Exodus — registro de decisiones del sistema de combate
 
 **Estado:** registro vivo de decisiones funcionales aprobadas  
-**Última actualización:** 2026-12-13  
+**Última actualización:** 2026-12-19  
 **Repositorio de referencia del juego:** `RobertDeva/Game-Logic-motor`  
 **Rama:** `main`
 
@@ -832,10 +832,16 @@ Cuando una habilidad especial comienza a ejecutarse, se descarta el ataque pendi
 
 La habilidad especial conserva su precedencia sobre los ataques y, una vez iniciada, no puede cancelarse. Esta aclaración define el tratamiento de la cola al comenzar la habilidad; no autoriza a cancelar otras acciones activas.
 
-### Cuestiones expresamente pendientes
+### Aclaración COMBAT-010-F — Prioridad defensiva sobre un ataque pendiente
 
-- Qué ocurre con un ataque pendiente cuando se inicia una habilidad especial, más allá de que la habilidad especial tiene precedencia sobre los ataques.
-- La representación técnica del último comando (un selector global o canales internos), siempre que el resultado observable conserve la regla de un único comando más reciente.
-- Parámetros y condiciones espaciales concretas que todavía no se hayan definido para los desplazamientos especiales.
+Si el jugador introduce una acción defensiva cuando un ataque está activo y ese ataque ya salió de su ventana válida de cancelación, el ataque activo continúa hasta completar su ejecución. La acción defensiva queda como siguiente acción prioritaria y el ataque que estuviera pendiente se descarta; no se ejecuta entre el ataque activo y la defensa.
 
-Estas cuestiones no deben resolverse mediante supuestos de implementación.
+Esta aclaración no amplía las ventanas de cancelación ni concede a la defensa una cancelación que COMBAT-005 no permita. Si la acción defensiva se introduce dentro de una ventana en la que la cancelación sí está autorizada, se aplican las reglas existentes, incluida COMBAT-010-B sobre vaciar la secuencia de ataques al cancelar el ataque activo.
+
+### Estado de las precisiones COMBAT-010-A a COMBAT-010-F
+
+- La interacción entre una habilidad especial y un ataque pendiente está resuelta por COMBAT-010-E: al comenzar la habilidad se descarta el ataque pendiente y se vacía la cola.
+- El comportamiento observable del último comando no combativo está resuelto: se conserva un único comando más reciente. La organización técnica interna puede usar canales si mantiene ese mismo resultado.
+- Los parámetros y condiciones espaciales concretos que falten para los desplazamientos especiales pertenecen al diseño del movimiento; no son decisiones pendientes de la política de comandos.
+
+La especificación funcional está aprobada. Al 19 de diciembre de 2026, existe una implementación de la política en la rama acumulada de la PR #95 (`1e54bebb`), con pruebas unitarias e integración en el runtime headless y CI completa satisfactoria. La cadena sigue abierta y no está integrada en `main`; además, la cobertura de caminar continuo y de toda la matriz de movimiento contextual sigue pendiente. No debe confundirse la implementación validada en esa rama con la integración definitiva ni con el cierre global del combate lógico.

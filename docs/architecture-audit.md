@@ -7,6 +7,8 @@
 **Fecha de revisión:** 13 de diciembre de 2026  
 **Alcance:** revisión dirigida de documentación, arquitectura, persistencia, runtime headless, combate espacial/geométrico, tracks de espada larga, choques entre armas, integración de dos jugadores, campaña integrada y CI. No es una auditoría línea por línea de todo el repositorio.
 
+**Nota de vigencia (15 de diciembre de 2026):** esta auditoría es un snapshot anterior. La revisión del HEAD actual, con especial atención a la política COMBAT-010 y a la separación entre entrada del jugador y scheduler, se encuentra en [la auditoría técnica inicial de Mythical Exodus](mythical-exodus-first-architecture-audit-2026-12-15.md).
+
 ## 1. Dictamen ejecutivo
 
 El núcleo lógico ha avanzado desde scheduler y movimiento raíz hacia una primera cadena de combate que combina acciones temporales, movimiento, geometría, contacto, defensa y consecuencias. La arquitectura por capas sigue separando reglas, coordinación, adaptadores y host headless.
