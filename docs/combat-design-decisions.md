@@ -1,7 +1,7 @@
 # Mythical Exodus — registro de decisiones del sistema de combate
 
 **Estado:** registro vivo de decisiones funcionales aprobadas  
-**Última actualización:** 2026-12-15  
+**Última actualización:** 2026-12-19  
 **Repositorio de referencia del juego:** `RobertDeva/Game-Logic-motor`  
 **Rama:** `main`
 
