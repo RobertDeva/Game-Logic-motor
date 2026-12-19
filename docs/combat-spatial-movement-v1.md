@@ -44,14 +44,14 @@ No existe todavía una política aprobada de mezcla para dos perfiles root motio
 
 ## 6. Límites actuales
 
-- No implementa locomoción libre basada en input ni aceleración/frenado.
+- La locomoción direccional continua por input ya está implementada en el runtime. No implementa todavía aceleración/frenado, curvas de arranque/parada ni parámetros de velocidad derivados de atributos/equipo/carga.
 - No implementa colisiones, geometría, navegación, suelo, gravedad, hitboxes, consultas barridas ni generación de candidatos de impacto.
 - No implementa movimiento espacial de Dodge/Jump, i-frames ni el empuje COMBAT-006.
 - No implementa root motion de todas las técnicas: el perfil es una capacidad de contenido, no una curva inventada para cada movimiento.
 - El estado espacial es runtime y no se incluye todavía en el documento de guardado JSON.
 - El registro inicial del runtime coloca al combatiente en (0,0,0), mirando +Z; los adaptadores pueden establecer un estado espacial explícito.
 
-## 7. Pruebas
+## 7. Locomoción direccional continua\n\n`CombatSpatialSimulation.SetContinuousMovementInput` recibe una dirección local (lateral/delante) y una velocidad en unidades de mundo por tick. La dirección se normaliza con aritmética decimal determinista; por tanto, caminar en diagonal conserva exactamente la misma magnitud de velocidad que caminar en una dirección cardinal. La dirección local se transforma al mundo mediante `CombatFacing`.\n\nLa entrada se mantiene hasta que el host la sustituye o la limpia (`ClearContinuousMovementInput` o dirección cero). No genera acciones, no consume las colas de COMBAT-010 y no se registra como estado persistente: es una entrada transitoria del host. En cada tick, si el combatiente ejecuta un perfil root motion activo, ese perfil tiene precedencia y la locomoción continua no añade desplazamiento en ese tick. Al no existir input ni root motion, la velocidad por tick pasa a cero. La velocidad se recibe como parámetro; su cálculo a partir de Agilidad, carga, equipo, terreno y estados todavía debe definirse en el sistema de estadísticas/movimiento.\n\n## 8. Pruebas
 
 La suite cubre:
 - transformación del desplazamiento local según orientación;
