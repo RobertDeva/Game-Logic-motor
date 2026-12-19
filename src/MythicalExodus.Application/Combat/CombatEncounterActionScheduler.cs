@@ -341,6 +341,29 @@ public sealed class CombatEncounterActionScheduler
             state.RecoveryTicks, active, cancellation, state.ActivePhaseStartsAtTick, root);
     }
 
+    /// <summary>
+    /// Validates a policy-owned pending action's authored timeline while restoring
+    /// its checkpoint, rather than deferring malformed-data failures until a later tick.
+    /// </summary>
+    internal static void ValidatePendingActionState(CombatSchedulerActionState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.ActiveWindows is null || state.CancellationWindows is null)
+            throw new InvalidDataException("A pending action must include its active and cancellation window collections.");
+
+        try
+        {
+            _ = RestoreDefinition(state);
+        }
+        catch (Exception exception) when (exception is ArgumentException or
+                                           NullReferenceException or
+                                           IndexOutOfRangeException or
+                                           OverflowException)
+        {
+            throw new InvalidDataException("A pending action contains an invalid authored timeline.", exception);
+        }
+    }
+
     public bool IsRegistered(EntityId combatantId) =>
         _combatants.ContainsKey(combatantId);
 
@@ -568,6 +591,7 @@ public sealed class CombatEncounterActionScheduler
     public CombatActionScheduleReceipt TryStartRetainedAction(CombatSchedulerActionState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        ValidatePendingActionState(state);
         if (state.CombatantId == Guid.Empty || state.ActionInstanceId <= 0 ||
             state.StartedAtTick is not null || state.CurrentTick is not null ||
             !Enum.IsDefined(state.Kind))
