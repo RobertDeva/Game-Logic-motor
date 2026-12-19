@@ -184,7 +184,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
         _actionInputs = new CombatActionInputRouter(_actionScheduler);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: saveTransactionStore, combatSurvivalRepository: combatSurvivalRepository);
         _playerCharacterRepository = new RoleAwarePlayerCharacterRepository(
-            _playerCharacters, _stateStore, _combatantRegistration, _identityGate);
+            _playerCharacters, _stateStore, _identityGate);
 
         var calculationCoordinator = new CalculationCoordinator();
         _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
@@ -1543,7 +1543,6 @@ public sealed class HeadlessCombatRuntime : IDisposable
     private sealed class RoleAwarePlayerCharacterRepository(
         IPlayerCharacterRepository inner,
         ICombatTemporalStateStore combatStateStore,
-        CombatantRegistrationService combatantRegistration,
         object identityGate) : IPlayerCharacterRepository
     {
         public void Save(PlayerCharacter character)

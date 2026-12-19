@@ -83,7 +83,7 @@ internal interface IGameSaveCombatLeaseStorage
 }
 
 /// <summary>Provides an exclusive process-wide combat lease for a modular player save slot.</summary>
-internal interface IPlayerSaveCombatLeaseStorage
+public interface IPlayerSaveCombatLeaseStorage
 {
     void AcquireCombatLease(SaveSlotId slotId);
     void ReleaseCombatLease(SaveSlotId slotId);
