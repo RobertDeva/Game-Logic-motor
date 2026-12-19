@@ -348,8 +348,8 @@ public sealed class CombatEncounterActionScheduler
     internal static void ValidatePendingActionState(CombatSchedulerActionState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.ActiveWindows is null || state.CancellationWindows is null)
-            throw new InvalidDataException("A pending action must include its active and cancellation window collections.");
+        if (state.ActiveWindows is null || state.CancellationWindows is null || state.Concurrency is null)
+            throw new InvalidDataException("A pending action must include valid concurrency metadata and its active and cancellation window collections.");
 
         try
         {
