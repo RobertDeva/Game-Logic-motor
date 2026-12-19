@@ -7,5 +7,6 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
     <ProjectReference Include="../MythicalExodus.Domain/MythicalExodus.Domain.csproj" />
     <ProjectReference Include="../MythicalExodus.Application/MythicalExodus.Application.csproj" />
+    <ProjectReference Include="../MythicalExodus.SaveSystem/MythicalExodus.SaveSystem.csproj" />
   </ItemGroup>
 </Project>

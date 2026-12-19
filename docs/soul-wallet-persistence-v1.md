@@ -1,6 +1,6 @@
 # Persistencia de la wallet de Almas — v1.0
 
-**Estado:** agregado de dominio inmutable, repositorio, transacciones de progresión y persistencia del documento compartido mediante SQLite implementados.
+**Estado:** agregado de dominio inmutable, repositorio, transacciones de progresión y persistencia en el snapshot modular `.sav` implementados. La ruta SQLite heredada permanece disponible por compatibilidad.
 
 ## 1. Propiedad
 
@@ -12,7 +12,7 @@ SoulWallet conserva PlayerId, Balance y Revision. El saldo y la revisión son va
 
 ## 3. Persistencia
 
-El almacén compartido conserva wallets en el documento de guardado versionado. El backend durable de partidas es SQLite: un slot contiene el payload completo, incluyendo personajes, wallet, PlayerEnergyState y estado temporal de combate. Las mutaciones se confirman en transacciones SQLite con compare-and-swap por revisión de slot.
+`JsonPlayerSaveStateStore` conserva wallets en el snapshot `.sav` junto con personajes, energías y supervivencia Vitalidad/Postura. Cada slot es un snapshot completo con commit atómico y compare-and-swap por revisión. El estado temporal restante del encuentro no se incluye en el archivo y se descarta al reiniciar. La ruta SQLite histórica sigue disponible solo como compatibilidad.
 
 La importación de JSON heredado conserva el archivo original y solo crea el slot después de validar el documento. Los catálogos authored/static permanecen JSON y no forman parte del guardado.
 
@@ -32,4 +32,4 @@ El compare-and-swap utiliza snapshots/revisiones de slot. Una instancia obsoleta
 
 ## 6. Pruebas
 
-Las pruebas cubren round-trip, orden determinista, snapshots obsoletos, transacciones de progresión y migración JSON heredada a slots SQLite.
+Las pruebas cubren round-trip, orden determinista, snapshots obsoletos, transacciones de progresión y migración explícita desde fuentes JSON/SQLite heredadas al formato modular `.sav`.

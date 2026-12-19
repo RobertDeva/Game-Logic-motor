@@ -112,3 +112,18 @@ PR #78 está integrada. La CI de la PR (#720) y la ejecución post-merge de `mai
 7. Extender pruebas de estrés y profiling antes de aumentar la escala del mundo.
 
 Cada incremento debe añadir pruebas del comportamiento nuevo, conservar los límites aprobados y pasar CI antes de integrarse.
+
+
+## Supplement — SAVE-01 en la rama de trabajo (17 de diciembre de 2026)
+
+La auditoría anterior describe deliberadamente el baseline de `main` del 13 de diciembre de 2026. No debe utilizarse como descripción del estado posterior de la rama de trabajo. En `feature/headless-combat-encounter-restart-v1`, PR #96 añade la integración modular SAVE-01:
+
+- El runtime headless puede componerse con `JsonFileSaveTransactionStore`, `JsonPlayerSaveStateStore`, `ModularPlayerCombatRuntimeStore` e `InMemoryCombatTemporalStateStore`.
+- El snapshot `.sav` contiene personajes, wallets de Almas, energías y supervivencia player-owned (Vitalidad/Postura), confirmados en un único snapshot completo con CAS.
+- El estado temporal restante del encuentro vive en memoria; enemigos, ledger/outbox, scheduler, acciones, geometría, reloj y checkpoints operativos no se exportan ni se restauran.
+- La progresión transaccional modular solo se admite en un límite de descanso autorizado. La operación comprueba el snapshot temporal esperado antes del commit durable; la transición temporal posterior se serializa bajo el gate compartido del runtime.
+- El importador legacy JSON/SQLite es explícito, unidireccional y no altera la fuente. Las pruebas de schemas v1-v9 usan fixtures generados, no archivos archivados reales.
+
+**Estado de PR #96:** abierta, en borrador y sin fusionar. Los workflows push y pull_request del commit de código/pruebas `3d1bf9284c10bea542fd3831d69bbccefab2e803` completaron Restore, Build y Test correctamente; BenchmarkDotNet y la publicación de informes también finalizaron correctamente en ambos workflows. Los commits posteriores incluidos en esta rama son ajustes documentales.
+
+**Límites que siguen abiertos:** hechos autoritativos reales del mundo proporcionados por el host; persistencia completa del mundo y rollback espacial de enemigos; validación del cutover con archivos legacy reales disponibles; cutover respaldado por instalación. Estas limitaciones no invalidan la implementación modular SAVE-01 de esta rama, pero impiden afirmar que exista persistencia completa del mundo o que el despliegue legacy haya finalizado.

@@ -18,6 +18,7 @@
     <ProjectReference Include="../../src/MythicalExodus.Application/MythicalExodus.Application.csproj" />
     <ProjectReference Include="../../src/MythicalExodus.Infrastructure/MythicalExodus.Infrastructure.csproj" />
     <ProjectReference Include="../../src/MythicalExodus.Headless/MythicalExodus.Headless.csproj" />
+    <ProjectReference Include="../../src/MythicalExodus.SaveSystem/MythicalExodus.SaveSystem.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="../../content/weapon-arts/longsword.v1.json" Link="content/weapon-arts/longsword.v1.json" CopyToOutputDirectory="PreserveNewest" />

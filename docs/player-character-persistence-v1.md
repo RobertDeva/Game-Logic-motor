@@ -1,7 +1,7 @@
 # Persistencia del personaje jugador — v1.0
 
 **Proyecto:** Mythical Exodus  
-**Estado:** los campos autoritativos existentes de PlayerCharacter tienen persistencia implementada. El host headless puede conservarlos en el documento de guardado por slot SQLite. No representa todavía un guardado integral del personaje o del mundo.
+**Estado:** los campos autoritativos existentes de `PlayerCharacter` se conservan en la ruta modular SAVE-01 mediante snapshots `.sav` por slot. La ruta SQLite/JSON heredada permanece disponible para compatibilidad. No representa un guardado integral del personaje o del mundo.
 
 ## 1. Propiedad
 
@@ -23,9 +23,10 @@ El baseline inicial se conserva como dato histórico y no se recalcula desde Pla
 Hay dos adaptadores con responsabilidades distintas:
 
 - JsonPlayerCharacterRepository es un adaptador independiente por personaje y conserva su propio documento/esquema JSON.
-- El host headless utiliza el almacén compartido del runtime para persistir personaje, estado temporal de combate, wallet y energías.
+- El runtime modular headless utiliza `JsonPlayerSaveStateStore` para persistir personajes, wallets, energías y supervivencia player-owned en un snapshot `.sav` completo. El estado temporal restante del encuentro vive en memoria y no se rehidrata tras una interrupción.
+- Los constructores heredados JSON/SQLite siguen componiendo `JsonCombatTemporalStateStore` para compatibilidad y no son la ruta modular SAVE-01.
 
-El almacenamiento durable de partidas utiliza SQLite con database path y slot ID. Cada slot conserva el documento versionado completo como payload JSON interno, con transacciones y compare-and-swap por revisión. El documento compartido conserva su evolución de esquema y migraciones históricas. La importación desde un archivo JSON legado se realiza al crear un slot que todavía no existe; el archivo legado se conserva y no se elimina automáticamente.
+La ruta modular escribe un archivo `.sav` JSON por slot mediante `JsonFileSaveTransactionStore`, con snapshot completo, escritura atómica y compare-and-swap por revisión. La importación desde formatos JSON/SQLite heredados es explícita y unidireccional mediante `LegacyPlayerSaveImporter`; conserva la fuente y no realiza dual-write. La ruta SQLite histórica se documenta por separado como compatibilidad.
 
 No confundir el esquema del adaptador independiente por personaje con la versión del payload compartido de partida.
 
@@ -46,7 +47,7 @@ La transacción de progresión puede confirmar atributos, débito de Almas y est
 
 El guardado actual no incluye todos los dominios del personaje: equipo, inventario, progresión de habilidades, heridas, efectos, compañeros, misiones, reputación y mundo siguen fuera del agregado persistido. El estado espacial runtime tampoco está incluido todavía.
 
-SQLite ofrece slots, transacciones y control de revisión; no implementa cloud sync, conflicto entre dispositivos, listado/copia/borrado de slots en esta versión ni merge automático entre instancias obsoletas.
+El almacenamiento modular `.sav` ofrece slots, transacciones y control de revisión; el adaptador SQLite heredado también conserva su propio control transaccional. Ninguna ruta implementa cloud sync, conflicto entre dispositivos ni merge automático entre instancias obsoletas.
 
 ## 6. Pruebas
 

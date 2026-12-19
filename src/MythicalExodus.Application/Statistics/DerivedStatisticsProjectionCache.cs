@@ -96,6 +96,16 @@ public sealed class DerivedStatisticsProjectionCache
         }
     }
 
+    /// <summary>
+    /// Calculates a candidate projection without changing the registered cache entry.
+    /// Use this before a durable transaction; call GetOrUpdate only after that transaction commits.
+    /// </summary>
+    public DerivedStatisticsSnapshot Preview(CharacterAttributes attributes)
+    {
+        ArgumentNullException.ThrowIfNull(attributes);
+        return _calculator.Calculate(attributes);
+    }
+
     public DerivedStatisticsProjectionUpdate Get(EntityId entityId)
     {
         lock (_gate)

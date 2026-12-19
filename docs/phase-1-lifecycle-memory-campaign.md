@@ -1,8 +1,10 @@
 # Fase 1 — campaña de ciclo de vida y memoria
 
-**Estado:** pendiente de la validación final del HEAD en CI y de inspeccionar los informes de benchmark.  
-**Rama:** `phase-1/lifecycle-memory-stress`  
-**PR:** [#81](https://github.com/RobertDeva/Game-Logic-motor/pull/81), abierto y en draft; no fusionado.  
+**Estado:** fase técnicamente validada e integrada en `main`.  
+**Rama de implementación:** `phase-1/lifecycle-memory-stress`  
+**PR:** [#81](https://github.com/RobertDeva/Game-Logic-motor/pull/81), cerrada y fusionada el 14 de diciembre de 2026.  
+**Merge:** `d9b1341877a88ee5b4b0fd46667e86dcd11f75f7`  
+**HEAD validado:** `03c52c792cbad5915d3cd708433c2d333578ecfe`.  
 **Objetivo:** comprobar entrega, idempotencia y liberación de datos transitorios del outbox bajo carga sostenida y fallos recuperables.
 
 No se modifican reglas de combate ni semántica de producción; esta fase añade pruebas, mediciones y documentación.
@@ -49,9 +51,18 @@ El ledger de IDs comprometidos permanece intencionalmente para impedir que un im
 
 La prueba existente `Published_impact_diagnostics_retain_only_the_most_recent_bounded_history` procesa 300 impactos en el runtime headless y verifica que `PublishedImpacts` conserva solo los 256 más recientes. Esta cobertura ya existía y se mantiene como protección contra crecimiento del historial diagnóstico.
 
-## Medición de memoria
+## Medición de memoria y resultados publicados
 
 La medición de memoria retenida está separada del benchmark de rendimiento para no introducir GC completo forzado en cada invocación cronometrada:
+
+Ejecución CI #744, .NET 8.0.34, Ubuntu 26.04.1 LTS, BenchmarkDotNet 0.14.0 (ShortRun, tres iteraciones):
+
+| Impactos | Media | Desviación estándar | Asignado |
+|---:|---:|---:|---:|
+| 1.000 | 1,042 ms | 0,0070 ms | 466,58 KB |
+| 10.000 | 17,346 ms | 0,2788 ms | 4.339,59 KB |
+
+Los resultados corresponden al almacén en memoria; no representan la ruta durable SQLite/JSON. Los informes CSV, Markdown y HTML se publicaron en el artefacto `mythical-exodus-performance-744`.
 
 - `ImpactOutboxLifecycleBenchmarks.CommitAndAcknowledgeBatch` utiliza BenchmarkDotNet y `MemoryDiagnoser` para medir asignaciones y coste del lote, con 1.000 y 10.000 impactos.
 - `CombatImpactOutboxDispatcherTests.Acknowledged_outbox_releases_pending_entries_and_reports_retained_ledger_memory` ejecuta 10.000 ciclos, fuerza GC completo antes y después, verifica que el outbox está vacío y escribe en la salida de xUnit una estimación de memoria administrada retenida.
@@ -77,13 +88,15 @@ Esto no se cambia en esta fase: eliminar IDs podría romper idempotencia, y reem
 - La retención del ledger de idempotencia queda explícita y no se elimina sin una política segura.
 - Las cifras de benchmark se publican como mediciones, no como umbrales funcionales frágiles.
 
-## Puertas finales
+## Validación final — completada
 
-1. CI verde para el HEAD actual, incluidos tests, BenchmarkDotNet y carga de artefactos.
-2. Inspección y registro de los resultados de los benchmarks de 1.000 y 10.000 impactos.
-3. Verificar que los artefactos publicados corresponden al HEAD que contiene ambos métodos de benchmark.
+- CI del HEAD #744 finalizó correctamente: Restore, Build, Test, BenchmarkDotNet y Upload performance reports.
+- Los benchmarks de 1.000 y 10.000 impactos fueron inspeccionados y registrados arriba.
+- Los informes CSV, Markdown y HTML corresponden al commit validado `03c52c792cbad5915d3cd708433c2d333578ecfe`.
+- La prueba diagnóstica de memoria retenida pasó en Test; su estimación se registra en la salida de xUnit y no se usa como umbral rígido.
+- PR #81 fue fusionada en `main` mediante `d9b1341877a88ee5b4b0fd46667e86dcd11f75f7`.
 
-El análisis/optimización de persistencia durable y una política de compactación del ledger son seguimiento arquitectónico separado, no una modificación improvisada dentro de esta fase.
+El análisis/optimización de persistencia durable y una política de compactación del ledger permanecen como seguimiento arquitectónico separado; no forman parte de la fase ya integrada.
 
 ## Límites
 
