@@ -180,3 +180,72 @@ Solo tras validar el sistema en Mythical Exodus, clasificar qué contratos/mecan
 La Fase 1 queda técnicamente caracterizada: se conoce qué componentes conservar, cuáles son candidatos genéricos, cuáles son específicos y cuál es la brecha inmediata para que Mythical Exodus aplique COMBAT-010.
 
 La auditoría no modifica código de producción ni declara implementada la política de comandos. El siguiente cambio de código debe ocurrir después de reconciliar la documentación y especificar la frontera entre política de entrada y scheduler.
+
+
+## 10. Seguimiento técnico — 19 de diciembre de 2026
+
+Esta sección actualiza el estado de implementación sin alterar el diagnóstico histórico de los apartados anteriores. La auditoría original describe correctamente el HEAD de `main` inspeccionado el 15 de diciembre; no debe leerse como descripción del código posterior.
+
+### 10.1. Estado de la cadena de implementación
+
+La cadena apilada de trabajo existente es:
+
+`#88 → #89 → #91 → #92 → #94 → #95`
+
+La implementación acumulada está disponible en la rama `feature/independent-save-system-contract-v1`, HEAD `1e54bebbfb99d1e3339fc5f900d3816499ba23f6`, dentro de la PR #95. Las PR continúan abiertas y no se han integrado en `main`. Por tanto, los puntos siguientes describen el estado validado de esa rama de integración, no el estado publicado de `main`.
+
+La CI del HEAD #95 terminó correctamente en las ejecuciones:
+- Push #1846 (`50477544345`): Restore, Build, Test, benchmarks y publicación de informes — success.
+- Pull request #1847 (`50477547908`): Restore, Build, Test, benchmarks y publicación de informes — success.
+
+### 10.2. Brecha COMBAT-010: implementación disponible en la rama de integración
+
+La rama acumulada ya contiene una política de admisión de acciones del jugador separada del scheduler:
+
+- `PlayerCombatActionAdmissionPolicy` posee un único ataque pendiente y un único comando no ofensivo pendiente por combatiente jugador.
+- Los ataques pendientes se sustituyen por el más reciente; el ataque activo no se altera por esa sustitución.
+- La política prioriza el comando no ofensivo retenido antes de reintentar el ataque pendiente.
+- La defensa recibida después de la ventana válida de cancelación del ataque activo queda retenida como siguiente acción y descarta el ataque pendiente; no cancela el ataque comprometido.
+- El inicio efectivo de habilidades especiales y acciones defensivas/de desplazamiento descarta el ataque pendiente según las reglas aprobadas.
+- La admisión de ataques durante Run y HookTraversal exige que el movimiento compatible ya esté activo; un ataque pendiente anterior al inicio del desplazamiento se descarta.
+- El scheduler conserva sus responsabilidades de ejecución temporal y planificación interna; las intenciones retenidas por la política del jugador no se convierten en una cola FIFO genérica del scheduler.
+- Las solicitudes FIFO antiguas solo se mantienen mediante una política de compatibilidad de restauración de checkpoints heredados, separada de la entrada nueva del jugador.
+- Los checkpoints validan anticipadamente los metadatos y las ventanas de las intenciones pendientes, tanto en la política del jugador como en la migración de la cola heredada.
+
+### 10.3. Pruebas verificadas en la rama acumulada
+
+`PlayerCombatActionAdmissionPolicyTests` incluye pruebas para:
+- reemplazo del ataque pendiente por el más reciente y restauración de la política;
+- prioridad de defensa tras terminar la ventana de cancelación y descarte del ataque pendiente;
+- precedencia de habilidad especial sobre ataque pendiente;
+- reemplazo del último comando no ofensivo;
+- conservación de acciones heredadas de combatientes temporalmente inactivos;
+- ataque recibido después del inicio de Run y HookTraversal;
+- descarte de ataque pendiente cuando el desplazamiento comienza;
+- cancelación válida del ataque activo junto con el vaciado del pendiente;
+- rechazo de checkpoints con ventanas ausentes o malformadas.
+
+La suite completa de la solución y los benchmarks pasaron en ambos workflows de la PR #95. Esto valida compilación, pruebas automatizadas y rendimiento medido por el workflow; no sustituye pruebas de juego con cliente gráfico ni valida por sí solo todos los estados espaciales.
+
+### 10.4. Trabajo que sigue abierto antes de declarar cerrado el sistema lógico de combate
+
+La política COMBAT-010 está implementada en la rama acumulada para los escenarios cubiertos, pero no debe declararse cerrado todo el sistema lógico de combate. Permanecen como verificaciones explícitas:
+
+1. **Caminar continuo:** comprobar el contrato de entrada direccional continua, neutralización de direcciones opuestas por eje y su independencia del selector de acciones discretas. No debe añadirse caminar a la cola de ataques ni al espacio de último comando.
+2. **Matriz completa de movimiento contextual:** verificar restricciones de escalada, sprint lateral/vertical por pared, balanceo, estado aéreo, salto defensivo y combinaciones permitidas. La cobertura observada de Run y HookTraversal no demuestra por sí sola toda esta matriz.
+3. **Último comando no ofensivo:** ampliar la matriz de pruebas para sustitución entre categorías distintas, conservación bajo acciones comprometidas y prioridad relativa con los ataques en cada estado relevante.
+4. **Integración de todos los productores de entrada:** comprobar que el host expone la política nueva a todos los comandos de jugador pertinentes y que ningún adaptador de jugador continúa enviando intenciones directamente al scheduler por una ruta paralela. Las rutas internas de NPC/sistemas y la compatibilidad legacy deben permanecer diferenciadas.
+5. **Regresión de combate integral:** ejecutar escenarios prolongados con varios combatientes, acciones concurrentes, cancelaciones, impactos, cambios de estado, muerte/ejecución y restauración desde el último guardado seguro.
+6. **Validación de diseño pendiente:** los parámetros espaciales no definidos para escalada, pared, gancho y balanceo siguen siendo decisiones del sistema de movimiento. No se inventarán para cerrar artificialmente la política de comandos.
+
+### 10.5. Decisión de arquitectura y criterio de cierre
+
+Se mantiene la decisión principal de esta auditoría: Mythical Exodus es la primera implementación de referencia. No se extraerá `PlayerCombatActionAdmissionPolicy`, el scheduler de combate ni sus reglas a Framework Multijuegos antes de completar la validación funcional en Mythical Exodus y separar contratos genuinamente neutrales.
+
+El estado correcto al 19 de diciembre es:
+- **COMBAT-010:** implementado en la rama acumulada #95 y validado por CI; pendiente de integración en `main` y de completar la matriz de movimiento/contexto señalada arriba.
+- **SAVE-01:** implementado y validado en la misma rama acumulada, con los límites y exclusiones documentados en la PR #95.
+- **Cierre global del combate lógico:** todavía no declarado.
+- **Extracción a Framework Multijuegos:** aplazada hasta superar la validación anterior.
+
+Esta actualización no autoriza fusionar PRs, cambiar sus bases, cerrar ramas ni modificar `main`.
