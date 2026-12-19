@@ -323,6 +323,56 @@ public sealed class PlayerCombatActionAdmissionPolicyTests
         Assert.Equal(CombatScheduledActionKind.Block, active.Kind);
     }
 
+    [Fact]
+    public void Player_policy_restore_rejects_a_pending_action_with_missing_timeline_windows()
+    {
+        var scheduler = CreateScheduler(out var player);
+        var reservedId = scheduler.ReserveActionInstanceId();
+        var malformed = new CombatSchedulerActionState(
+            reservedId,
+            player.Value,
+            CombatScheduledActionKind.Offensive,
+            "player.malformed-pending",
+            10,
+            0,
+            1,
+            null!,
+            [],
+            null,
+            new CombatActionConcurrencyProfile(),
+            null,
+            null);
+        var snapshot = new PlayerCombatActionAdmissionPolicyState([
+            new PlayerCombatantAdmissionState(player.Value, malformed, null)
+        ]);
+
+        Assert.Throws<InvalidDataException>(() =>
+            PlayerCombatActionAdmissionPolicy.Restore(scheduler, snapshot));
+    }
+
+    [Fact]
+    public void Legacy_policy_restore_rejects_a_pending_action_with_malformed_timeline_windows()
+    {
+        var malformed = new CombatSchedulerActionState(
+            1,
+            Guid.NewGuid(),
+            CombatScheduledActionKind.Offensive,
+            "legacy.malformed-pending",
+            10,
+            0,
+            1,
+            [],
+            null!,
+            null,
+            new CombatActionConcurrencyProfile(),
+            null,
+            null);
+
+        Assert.Throws<InvalidDataException>(() =>
+            LegacyQueuedCombatActionCompatibilityPolicy.Restore(
+                new LegacyQueuedCombatActionPolicyState([malformed])));
+    }
+
     private static CombatEncounterActionScheduler CreateScheduler(out EntityId player)
     {
         var scheduler = new CombatEncounterActionScheduler();
