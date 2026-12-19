@@ -1,5 +1,6 @@
 using MythicalExodus.Application.Persistence;
 using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Infrastructure.Persistence;
 using MythicalExodus.Headless.Combat;
@@ -77,9 +78,14 @@ public sealed class JsonFileSaveCombatLeaseTests
         using var runtime = HeadlessCombatRuntime.CreateModularWithWorldSafety(
             directory.Path, "readonly-character-slot", 60m, new SafeWorldState());
         var character = CreateCharacter();
+        var created = runtime.CreatePlayerCharacter(character.Id, character.Class, initialSoulBalance: 0);
+        Assert.True(created.IsSuccess);
+        var changed = PlayerCharacter.Restore(
+            character.Id, character.Class, character.InitialAttributes,
+            character.Attributes.Increase(CharacterAttribute.Strength));
 
-        Assert.Throws<InvalidOperationException>(() => runtime.PlayerCharacters.Save(character));
-        Assert.Null(runtime.PlayerCharacters.Load(character.Id));
+        Assert.Throws<InvalidOperationException>(() => runtime.PlayerCharacters.Save(changed));
+        Assert.Equal(created.Value.Character, runtime.PlayerCharacters.Load(character.Id));
     }
 
     [Fact]

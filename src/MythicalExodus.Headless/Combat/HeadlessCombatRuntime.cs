@@ -184,7 +184,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
         _actionInputs = new CombatActionInputRouter(_actionScheduler);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: saveTransactionStore, combatSurvivalRepository: combatSurvivalRepository);
         _playerCharacterRepository = new RoleAwarePlayerCharacterRepository(
-            _playerCharacters, _stateStore, _identityGate);
+            _playerCharacters, _stateStore, _combatantRegistration, _identityGate);
 
         var calculationCoordinator = new CalculationCoordinator();
         _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
@@ -1543,13 +1543,44 @@ public sealed class HeadlessCombatRuntime : IDisposable
     private sealed class RoleAwarePlayerCharacterRepository(
         IPlayerCharacterRepository inner,
         ICombatTemporalStateStore combatStateStore,
+        CombatantRegistrationService combatantRegistration,
         object identityGate) : IPlayerCharacterRepository
     {
         public void Save(PlayerCharacter character)
         {
             ArgumentNullException.ThrowIfNull(character);
-            throw new InvalidOperationException(
-                "The runtime character repository is read-only. Create players through PlayerCharacterCreationService and change attributes through the atomic progression transaction.");
+            lock (identityGate)
+            {
+                if (combatStateStore.TryGet(character.Id, out _))
+                {
+                    if (!combatantRegistration.IsPlayerDefinitionAttached(character.Id))
+                        throw new InvalidOperationException(
+                            $"Player character '{character.Id}' cannot claim an identity already registered by a combatant without an attached Player definition.");
+                    if (!combatantRegistration.IsPlayerDefinitionCompatible(character))
+                        throw new InvalidOperationException(
+                            $"Player character '{character.Id}' cannot change attributes while its combat definition is attached; use the atomic progression transaction.");
+                }
+
+                var persisted = inner.Load(character.Id);
+                if (persisted is null)
+                {
+                    var baseline = PlayerClassDefaults.GetInitialAttributes(character.Class);
+                    if (character.Level != 1 ||
+                        character.InitialAttributes != baseline ||
+                        character.Attributes != baseline)
+                        throw new InvalidOperationException(
+                            "A new character repository write must use the approved level-one class baseline; use PlayerCharacterCreationService for an atomic player aggregate.");
+                    inner.Save(character);
+                    return;
+                }
+
+                if (persisted.Class != character.Class ||
+                    persisted.InitialAttributes != character.InitialAttributes ||
+                    persisted.Attributes != character.Attributes ||
+                    persisted.IsActive != character.IsActive)
+                    throw new InvalidOperationException(
+                        $"Player character '{character.Id}' cannot change its persisted profile through the repository; use the atomic progression transaction.");
+            }
         }
 
         public PlayerCharacter? Load(EntityId entityId) => inner.Load(entityId);
