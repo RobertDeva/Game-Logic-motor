@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,10 +10,11 @@ namespace MythicalExodus.Infrastructure.Persistence;
 /// Atomic JSON .sav adapter for the independent player-save transaction contract.
 /// Slot names are mapped to stable file names and every commit uses revision compare-and-swap.
 /// </summary>
-public sealed class JsonFileSaveTransactionStore : ISaveTransactionStore
+public sealed class JsonFileSaveTransactionStore : ISaveTransactionStore, IPlayerSaveCombatLeaseStorage
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private readonly string _directoryPath;
+    private readonly ConcurrentDictionary<string, GameSaveCombatLease> _combatLeases = new(StringComparer.Ordinal);
 
     public JsonFileSaveTransactionStore(string directoryPath)
     {
@@ -53,7 +55,7 @@ public sealed class JsonFileSaveTransactionStore : ISaveTransactionStore
         ValidateSlot(transaction.SlotId);
 
         var path = GetSlotPath(transaction.SlotId);
-        using var slotLock = AcquireSlotLock(path + ".lock");
+        using var writeLease = GetCombatLease(transaction.SlotId).AcquireForWrite();
         var currentRevision = File.Exists(path)
             ? DeserializeDocument(File.ReadAllText(path), transaction.SlotId).Revision
             : (long?)null;
@@ -83,6 +85,18 @@ public sealed class JsonFileSaveTransactionStore : ISaveTransactionStore
             nextRevision));
     }
 
+    public void AcquireCombatLease(SaveSlotId slotId) => GetCombatLease(slotId).Acquire();
+
+    public void ReleaseCombatLease(SaveSlotId slotId) => GetCombatLease(slotId).Release();
+
+    private GameSaveCombatLease GetCombatLease(SaveSlotId slotId)
+    {
+        ValidateSlot(slotId);
+        return _combatLeases.GetOrAdd(
+            slotId.Value,
+            _ => new GameSaveCombatLease(GetSlotPath(slotId) + ".combat.lock"));
+    }
+
     private string GetSlotPath(SaveSlotId slotId)
     {
         var slotHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(slotId.Value)));
@@ -93,18 +107,6 @@ public sealed class JsonFileSaveTransactionStore : ISaveTransactionStore
     {
         if (string.IsNullOrWhiteSpace(slotId.Value))
             throw new ArgumentException("A valid save slot identifier is required.", nameof(slotId));
-    }
-
-    private static FileStream AcquireSlotLock(string lockPath)
-    {
-        try
-        {
-            return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        }
-        catch (IOException exception)
-        {
-            throw new InvalidOperationException("The save slot is being committed by another process.", exception);
-        }
     }
 
     private static SaveDocument DeserializeDocument(string json, SaveSlotId expectedSlotId)

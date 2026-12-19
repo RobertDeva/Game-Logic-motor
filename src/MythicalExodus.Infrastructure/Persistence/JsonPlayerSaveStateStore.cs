@@ -26,13 +26,16 @@ public sealed class JsonPlayerSaveStateStore :
     IGameSaveLifecycle,
     IGameSaveTransactionStore,
     IPlayerSoulRewardTransactionStore,
-    IPlayerCharacterCreationTransactionStore
+    IPlayerCharacterCreationTransactionStore,
+    IDisposable
 {
     private readonly object _gate = new();
     private readonly SaveSlotId _slotId;
     private readonly ISaveTransactionStore _transactionStore;
     private readonly SaveSlotCommitCoordinator _commitCoordinator;
     private readonly IPlayerSaveSafetyAuthority _safetyAuthority;
+    private readonly IPlayerSaveCombatLeaseStorage? _combatLeaseStorage;
+    private bool _combatLeaseHeld;
     private readonly Dictionary<EntityId, PlayerCharacter> _characters = [];
     private readonly Dictionary<EntityId, SoulWallet> _wallets = [];
     private readonly Dictionary<EntityId, PlayerEnergyState> _energies = [];
@@ -44,9 +47,11 @@ public sealed class JsonPlayerSaveStateStore :
     public JsonPlayerSaveStateStore(
         ISaveTransactionStore transactionStore,
         SaveSlotId slotId,
-        IPlayerSaveSafetyAuthority safetyAuthority)
+        IPlayerSaveSafetyAuthority safetyAuthority,
+        bool requireEmptySlot = false)
     {
         _transactionStore = transactionStore ?? throw new ArgumentNullException(nameof(transactionStore));
+        _combatLeaseStorage = transactionStore as IPlayerSaveCombatLeaseStorage;
         if (string.IsNullOrWhiteSpace(slotId.Value))
             throw new ArgumentException("A valid save slot identifier is required.", nameof(slotId));
         _slotId = slotId;
@@ -54,6 +59,8 @@ public sealed class JsonPlayerSaveStateStore :
 
         var loader = new PlayerSaveSnapshotLoader(transactionStore);
         var snapshot = loader.LoadAsync(slotId).AsTask().GetAwaiter().GetResult();
+        if (requireEmptySlot && snapshot is not null)
+            throw new InvalidOperationException($"Target player save slot '{slotId.Value}' already exists; this operation requires an empty slot.");
         if (snapshot is not null)
         {
             _revision = snapshot.Revision;
@@ -83,6 +90,8 @@ public sealed class JsonPlayerSaveStateStore :
         {
             if (_combatInProgress)
                 throw new InvalidOperationException("A player-save combat boundary is already active.");
+            _combatLeaseStorage?.AcquireCombatLease(_slotId);
+            _combatLeaseHeld = _combatLeaseStorage is not null;
             _combatInProgress = true;
         }
     }
@@ -98,6 +107,7 @@ public sealed class JsonPlayerSaveStateStore :
                 throw new InvalidOperationException(decision.Reason ?? "The host denied combat completion.");
             CommitSnapshot();
             _combatInProgress = false;
+            ReleaseCombatLease();
         }
     }
 
@@ -498,6 +508,23 @@ public sealed class JsonPlayerSaveStateStore :
                 throw;
             }
         }
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _combatInProgress = false;
+            ReleaseCombatLease();
+        }
+    }
+
+    private void ReleaseCombatLease()
+    {
+        if (!_combatLeaseHeld)
+            return;
+        _combatLeaseStorage!.ReleaseCombatLease(_slotId);
+        _combatLeaseHeld = false;
     }
 
     private void CommitSnapshot()

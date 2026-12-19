@@ -1,3 +1,5 @@
+using MythicalExodus.SaveSystem.Contracts;
+
 namespace MythicalExodus.Infrastructure.Persistence;
 
 /// <summary>
@@ -78,4 +80,11 @@ internal interface IGameSaveCombatLeaseStorage
 {
     void AcquireCombatLease();
     void ReleaseCombatLease();
+}
+
+/// <summary>Provides an exclusive process-wide combat lease for a modular player save slot.</summary>
+internal interface IPlayerSaveCombatLeaseStorage
+{
+    void AcquireCombatLease(SaveSlotId slotId);
+    void ReleaseCombatLease(SaveSlotId slotId);
 }

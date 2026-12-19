@@ -1548,37 +1548,9 @@ public sealed class HeadlessCombatRuntime : IDisposable
     {
         public void Save(PlayerCharacter character)
         {
-            lock (identityGate)
-            {
-                ArgumentNullException.ThrowIfNull(character);
-                if (combatStateStore.TryGet(character.Id, out _))
-                {
-                    if (!combatantRegistration.IsPlayerDefinitionAttached(character.Id))
-                    {
-                        throw new InvalidOperationException(
-                            $"Player character '{character.Id}' cannot claim an identity already registered by a combatant without an attached Player definition.");
-                    }
-
-                    if (!combatantRegistration.IsPlayerDefinitionCompatible(character))
-                    {
-                        throw new InvalidOperationException(
-                            $"Player character '{character.Id}' cannot change attributes while its combat definition is attached; use the atomic progression transaction.");
-                    }
-
-                    var persisted = inner.Load(character.Id);
-                    if (persisted is not null &&
-                        (persisted.Class != character.Class ||
-                         persisted.InitialAttributes != character.InitialAttributes ||
-                         persisted.Attributes != character.Attributes ||
-                         persisted.IsActive != character.IsActive))
-                    {
-                        throw new InvalidOperationException(
-                            $"Player character '{character.Id}' cannot change its persisted profile while its combat definition is attached; use the atomic progression transaction for attribute changes.");
-                    }
-                }
-
-                inner.Save(character);
-            }
+            ArgumentNullException.ThrowIfNull(character);
+            throw new InvalidOperationException(
+                "The runtime character repository is read-only. Create players through PlayerCharacterCreationService and change attributes through the atomic progression transaction.");
         }
 
         public PlayerCharacter? Load(EntityId entityId) => inner.Load(entityId);

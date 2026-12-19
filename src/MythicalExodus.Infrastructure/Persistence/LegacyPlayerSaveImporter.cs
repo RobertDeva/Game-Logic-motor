@@ -124,7 +124,7 @@ public static class LegacyPlayerSaveImporter
         if (existing is not null)
             throw new InvalidOperationException($"Target player save slot '{targetSlotId}' already exists; import never overwrites an existing .sav.");
 
-        var playerStore = new JsonPlayerSaveStateStore(transactionStore, slot, safetyAuthority);
+        var playerStore = new JsonPlayerSaveStateStore(transactionStore, slot, safetyAuthority, requireEmptySlot: true);
         foreach (var character in characters) playerStore.Save(character);
         foreach (var wallet in wallets) playerStore.SaveWallet(wallet);
         foreach (var energy in energies) playerStore.SaveEnergyState(energy);

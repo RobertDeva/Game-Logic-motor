@@ -187,5 +187,5 @@ public sealed class ModularPlayerCombatRuntimeStore :
         }
     }
 
-    public void Dispose() { }
+    public void Dispose() => _player.Dispose();
 }
