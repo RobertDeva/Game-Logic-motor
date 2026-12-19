@@ -45,7 +45,7 @@ public sealed class JsonFileSaveCombatLeaseTests
     }
 
     [Fact]
-    public void EmptySlotImportSessionCannotOverwriteAConcurrentFirstCommit()
+    public async Task EmptySlotImportSessionCannotOverwriteAConcurrentFirstCommit()
     {
         using var directory = new TemporaryDirectory();
         var slot = new SaveSlotId("import-race");
@@ -63,8 +63,8 @@ public sealed class JsonFileSaveCombatLeaseTests
 
         Assert.Throws<InvalidOperationException>(importSession.SaveAtRest);
 
-        var snapshot = new PlayerSaveSnapshotLoader(new JsonFileSaveTransactionStore(directory.Path))
-            .LoadAsync(slot).AsTask().GetAwaiter().GetResult();
+        var snapshot = await new PlayerSaveSnapshotLoader(new JsonFileSaveTransactionStore(directory.Path))
+            .LoadAsync(slot);
         Assert.NotNull(snapshot);
         Assert.Equal(competingCharacter.Id, Assert.Single(snapshot.Characters).Id);
         Assert.DoesNotContain(snapshot.Characters, character => character.Id == importCharacter.Id);
