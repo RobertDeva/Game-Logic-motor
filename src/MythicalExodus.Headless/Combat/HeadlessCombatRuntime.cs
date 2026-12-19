@@ -184,7 +184,8 @@ public sealed class HeadlessCombatRuntime : IDisposable
         _actionInputs = new CombatActionInputRouter(_actionScheduler);
         _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: saveTransactionStore, combatSurvivalRepository: combatSurvivalRepository);
         _playerCharacterRepository = new RoleAwarePlayerCharacterRepository(
-            _playerCharacters, _stateStore, _combatantRegistration, _identityGate);
+            _playerCharacters, _stateStore, _combatantRegistration,
+            enforceAtomicProfileWrites: saveTransactionStore is not null, _identityGate);
 
         var calculationCoordinator = new CalculationCoordinator();
         _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
@@ -1544,6 +1545,7 @@ public sealed class HeadlessCombatRuntime : IDisposable
         IPlayerCharacterRepository inner,
         ICombatTemporalStateStore combatStateStore,
         CombatantRegistrationService combatantRegistration,
+        bool enforceAtomicProfileWrites,
         object identityGate) : IPlayerCharacterRepository
     {
         public void Save(PlayerCharacter character)
@@ -1551,6 +1553,17 @@ public sealed class HeadlessCombatRuntime : IDisposable
             ArgumentNullException.ThrowIfNull(character);
             lock (identityGate)
             {
+                if (!enforceAtomicProfileWrites)
+                {
+                    if (combatStateStore.TryGet(character.Id, out _) &&
+                        (!combatantRegistration.IsPlayerDefinitionAttached(character.Id) ||
+                         !combatantRegistration.IsPlayerDefinitionCompatible(character)))
+                        throw new InvalidOperationException(
+                            $"Player character '{character.Id}' cannot change its registered combat identity or profile.");
+                    inner.Save(character);
+                    return;
+                }
+
                 if (combatStateStore.TryGet(character.Id, out _))
                 {
                     if (!combatantRegistration.IsPlayerDefinitionAttached(character.Id))
