@@ -136,6 +136,17 @@ public static class CombatCapsuleMovementSolver
             encounteredNormals.AddRange(simultaneousNormals);
             iterations++;
 
+            if (unconsumed == CombatVector3.Zero)
+            {
+                remaining = CombatVector3.Zero;
+                return CreateResult(
+                    applied,
+                    remaining,
+                    iterations,
+                    CombatCapsuleMovementSolveStatus.Completed,
+                    encounteredNormals);
+            }
+
             if (projected == unconsumed)
             {
                 return CreateResult(
