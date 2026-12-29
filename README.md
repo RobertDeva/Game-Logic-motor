@@ -6,11 +6,13 @@ Motor lógico independiente para **Mythical Exodus**, un dungeon crawler / hack 
 
 Construir en C# un núcleo de reglas de juego independiente de cualquier motor gráfico o interfaz. El mismo núcleo debe ejecutarse en pruebas automatizadas y desde un host headless, y posteriormente integrarse con un motor gráfico sin incorporar dependencias de este.
 
-## Estado actual (13 de diciembre de 2026; baseline actualizado tras PR #78 y #79)
+## Estado actual (17 de diciembre de 2026; rama de trabajo SAVE-01 / PR #96)
+
+Este README describe la rama `feature/headless-combat-encounter-restart-v1`. SAVE-01 está implementado y probado en esta rama, pero PR #96 continúa abierta, en borrador y sin fusionar; por tanto, estas capacidades no deben atribuirse todavía a `main`.
 
 El repositorio contiene un núcleo lógico en desarrollo con sistemas de dominio, aplicación, infraestructura de persistencia y un host headless. La base incluye identidad/ciclo de vida del jugador, clases y atributos, 54 estadísticas derivadas, grafo de dependencias y caché selectiva, recursos de combate, perfiles de combatientes, cálculo y resolución central de impactos, Resonancia del Impacto y Deuda, reloj y procesamiento temporal, wallet de Almas, seis pools de energía, progresión transaccional, contratos/validación de acciones y sistema Nemesis.
 
-La persistencia de partidas utiliza **SQLite con múltiples slots, transacciones, control de revisión e importación de JSON heredado**. Los catálogos y assets authored/static permanecen en JSON. Esto no equivale todavía a un guardado integral del personaje o del mundo; el estado espacial runtime no está incluido en el contrato persistente actual.
+La rama incorpora dos rutas de persistencia claramente separadas. El runtime modular SAVE-01 utiliza archivos `.sav` JSON por slot, snapshots completos de cuatro dominios player-owned (personajes, Almas, energías y supervivencia Vitalidad/Postura), commits atómicos y compare-and-swap por revisión. Todas las operaciones de repositorio player-owned comparten el gate del runtime con los commits de descanso y progresión, evitando escrituras intercaladas durante la captura del snapshot. La compra de atributos conserva clase/baseline/lifecycle, incrementa un único atributo y exige un débito revisionado de Almas; se rechaza durante combate o sin autorización de descanso. La eliminación modular de un personaje retira en el mismo agregado sus registros asociados de Almas, energía y supervivencia, y se bloquea mientras siga registrado en combate. Los constructores JSON/SQLite heredados siguen disponibles como rutas de compatibilidad; SQLite no es el backend de la ruta modular nueva. Los catálogos y assets authored/static permanecen en JSON. Ninguna de estas rutas representa todavía un guardado integral del mundo ni incluye persistencia espacial de enemigos.
 
 ### Combate
 
@@ -29,11 +31,12 @@ Estos avances no equivalen todavía a un combate completo de principio a fin ni 
 
 Siguen pendientes, entre otros aspectos, locomoción libre, esquiva/salto espaciales completos, política de mezcla de root motion, integración geométrica amplia para todas las rutas de impacto, binds persistentes y sus continuaciones, contraataques contextuales, efectos de estado, repertorios marciales completos conectados a progresión, guardado espacial, Event Bus de producción y simulación integral del mundo.
 
-La PR #78 está integrada en `main` (merge `7c8db946a9227c001a179a212f59422fb23feb69`). El sink headless limita su historial diagnóstico a los 256 resultados más recientes y conserva IDs de deduplicación solo mientras los impactos esperan ACK durable; tras confirmar la outbox, libera el ID. La CI de la PR (#720) y la integración posterior en `main` (#723) finalizaron correctamente. Esta retención acotada no convierte el sink headless en un Event Bus de producción.
+La PR #78 está integrada en `main` (merge `7c8db946a9227c001a179a212f59422fb23feb69`). La PR #96 añade el runtime modular SAVE-01 en esta rama y permanece abierta, en borrador y sin fusionar. El sink headless limita su historial diagnóstico a los 256 resultados más recientes y conserva IDs de deduplicación solo mientras los impactos esperan ACK durable; tras confirmar la outbox, libera el ID. La CI de la PR (#720) y la integración posterior en `main` (#723) finalizaron correctamente. Esta retención acotada no convierte el sink headless en un Event Bus de producción.
 
 Consulta:
 - [Arquitectura](docs/architecture.md) para capas, responsabilidades y límites.
 - [Auditoría arquitectónica](docs/architecture-audit.md) para capacidades comprobadas.
+- [Auditoría documental SAVE-01 (17 de diciembre de 2026)](docs/repository-documentation-audit-2026-12-17-save-01-branch.md) para la reconciliación de la documentación con la rama PR #96.
 - [Matriz completa de validación](docs/complete-mechanics-validation-matrix.md) para cobertura y campaña pendiente.
 - [Auditoría documental actual](docs/repository-documentation-audit-2026-12-13-current-main.md) para discrepancias y decisiones de esta reconciliación.
 - [Movimiento espacial](docs/combat-spatial-movement-v1.md), [reconstrucción histórica de espada larga](docs/longsword-motion-source-reconstruction-v1.md), [tracks de espada larga](docs/longsword-animation-design-v1.md) y [reglas de choque entre armas](docs/weapon-clash-resolution-rules-v1.md) para los contratos de combate específicos.
@@ -75,7 +78,10 @@ dotnet test --no-build
 - [Arquitectura de datos autoritativos y dependencias derivadas v1.0](docs/authoritative-data-and-derived-dependencies-v1.md)
 - [Persistencia del personaje jugador v1.0](docs/player-character-persistence-v1.md)
 - [Almacén compartido de guardado v1.0](docs/shared-game-save-store-v1.md)
-- [Persistencia SQLite con slots v1.0](docs/sqlite-game-save-storage-v1.md)
+- [Persistencia SQLite legacy con slots v1.0](docs/sqlite-game-save-storage-v1.md)
+- [Sistema de guardado independiente y contrato transaccional v1](docs/independent-save-system-contract-v1.md)
+- [Política SAVE-01 de guardado seguro y combate no recuperable](docs/safe-combat-save-policy-v1.md)
+- [Bloqueos del ciclo de vida SAVE-01](docs/save-01-host-lifecycle-contract-v1.md)
 - [Transacción atómica de progresión, wallet y combate v1.0](docs/atomic-character-combat-transactions-v1.md)
 - [Catálogo versionado de perfiles de combatientes v1.0](docs/versioned-combatant-content-catalog-v1.md)
 - [Límites de propiedad de datos v1.0](docs/data-ownership-enforcement-v1.md)
