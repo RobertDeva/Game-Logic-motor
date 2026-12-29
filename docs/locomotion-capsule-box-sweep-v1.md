@@ -61,7 +61,7 @@ This is still a narrow-phase solver over an explicitly supplied obstacle collect
 
 `CombatCapsuleDepenetrationResolver` is a separate, pure policy for correcting an already-overlapping capsule against a stable snapshot of stationary AABBs. It does not run as part of the normal movement solve and does not mutate the capsule, obstacles or entity state.
 
-The resolver queries each obstacle at zero displacement and derives an escape candidate from every positive-penetration contact normal and depth. It evaluates individual candidates, pairwise sums (to handle common two-plane corners), and the combined candidate. Candidates are deduplicated, sorted deterministically by squared length and then lexicographically, and validated by querying the corrected capsule against every obstacle. A positive separation margin (default 0.001 world units) avoids returning a marginal tangent.
+The resolver queries each obstacle at zero displacement and derives an escape candidate from every positive-penetration contact normal and depth. It evaluates individual candidates, pairwise sums (to handle common two-plane corners), and the combined candidate. Candidates are deduplicated, sorted deterministically by squared length and then lexicographically, and validated by querying the corrected capsule against every obstacle. Candidate generation is capped by a caller-selectable positive limit (default: 256), preventing unbounded pair-combination growth. A positive separation margin (default 0.001 world units) avoids returning a marginal tangent.
 
 The result is one of:
 
