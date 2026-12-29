@@ -1,7 +1,7 @@
 # Auditoría arquitectónica y de estado — Mythical Exodus
 
 **Fecha:** 29 de diciembre de 2026  
-**Baseline auditado:** main — 4e161416d84636e27e7f31194401e14af8c8b4f6  
+**Baseline funcional auditado:** 4e161416d84636e27e7f31194401e14af8c8b4f6; la actualización documental posterior también está integrada en main  
 **CI posterior a la integración:** ejecución 52575153624, Restore, Build, Test y benchmarks completados correctamente.  
 **Alcance:** exclusivamente Mythical Exodus / Game-Logic-motor. Framework Multijuegos queda fuera.
 
@@ -72,7 +72,7 @@ El runtime compartido de acciones es independiente del scheduler de combate. Act
 
 Esto es una base reutilizable, pero todavía no constituye un sistema universal de comandos para jugador, IA, navegación y mundo. La integración actual consumidora principal es el combate.
 
-El cálculo ofensivo, defensivo, afinidades, presión y recuperación de Postura, Resonancia del Impacto, ledger, outbox y coordinación de consecuencias están separados en componentes verificables. La lógica de bloqueo perfecto ya forma parte de la resolución central; no se necesita un segundo coordinador independiente.
+El cálculo ofensivo, defensivo, afinidades, presión y recuperación de Postura, Resonancia del Impacto, ledger, outbox y coordinación de consecuencias están separados en componentes verificables. La lógica de bloqueo perfecto ya forma parte de la resolución central; no se necesita un segundo coordinador independiente. La evidencia de integración incluye el clash de armas (#73), el intercambio headless entre dos combatientes (#74) y la campaña de mecánicas integradas (#77); son escenarios acotados, no una demo jugable ni un loop completo de juego.
 
 ### 4.3 Geometría y movimiento existentes
 
@@ -106,6 +106,7 @@ Los constructores JSON/SQLite legacy permanecen disponibles para compatibilidad 
 | Navegación | No implementada | No hay grafo de movimiento authored, A*, validación offline ni evitación local de agentes. |
 | Simulación del mundo | Runtime headless centrado en combate | No hay pipeline general del mundo, reloj de mundo, Event Bus de producción ni persistencia espacial. |
 | Presentación | Snapshots espaciales y outboxes específicos | Falta un snapshot público de mundo y un contrato general de eventos para renderer; no existe renderer nulo separado. |
+| Rendimiento SAVE-01 | Benchmarks existentes para geometría, espacio y persistencia SQLite legacy | No hay benchmark dedicado de commits, leases y carga de archivos .sav. |
 | Determinismo | Tick fijo, decimal y orden explícito en rutas existentes | Falta un contrato global de replay, semillas, orden de comandos de todos los subsistemas y reglas de escritura paralela. |
 
 ## 6. Orden real del runtime actual

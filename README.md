@@ -6,7 +6,7 @@ Motor lógico independiente para Mythical Exodus, un dungeon crawler / hack & sl
 
 Construir un núcleo de reglas de juego en C#/.NET 8 independiente de cualquier motor gráfico o interfaz. El mismo núcleo debe ejecutarse en pruebas automatizadas y desde un host headless; el renderer futuro consumirá estado publicado y no será autoridad de gameplay.
 
-## Estado actual (29 de diciembre de 2026 — main 4e16141)
+## Estado actual (29 de diciembre de 2026 — baseline funcional auditado 4e16141; auditoría y documentación integradas en main)
 
 La cadena de admisión de input, scheduler neutral, coordinador compartido de acciones, checkpoints y SAVE-01 (#88, #89, #91, #92, #94 y #95) está integrada en main. La CI posterior al merge completó Restore, Build, Test y benchmarks correctamente.
 

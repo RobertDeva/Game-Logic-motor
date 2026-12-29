@@ -1,6 +1,6 @@
 # Arquitectura de Mythical Exodus
 
-**Baseline:** main — 4e161416d84636e27e7f31194401e14af8c8b4f6 (29 de diciembre de 2026).  
+**Baseline de código auditado:** 4e161416d84636e27e7f31194401e14af8c8b4f6 (29 de diciembre de 2026); la auditoría y el punto de continuidad se integraron después en main.  
 **Estado:** núcleo lógico .NET 8, independiente de motor gráfico. La auditoría vigente está en [Auditoría arquitectónica y de estado](repository-architecture-audit-2026-12-29.md).
 
 ## 1. Propósito y reglas

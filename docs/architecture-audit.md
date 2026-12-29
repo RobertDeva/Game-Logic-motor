@@ -1,7 +1,7 @@
 # Auditoría arquitectónica
 
 **Fecha:** 29 de diciembre de 2026  
-**Baseline:** main — 4e161416d84636e27e7f31194401e14af8c8b4f6  
+**Baseline funcional auditado:** 4e161416d84636e27e7f31194401e14af8c8b4f6; documentación integrada posteriormente en main  
 **CI:** ejecución 52575153624 completada correctamente (Restore, Build, Test y benchmarks).
 
 ## Resultado
