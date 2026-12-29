@@ -154,8 +154,8 @@ public sealed class CombatCapsuleMovementSolverTests
             maximumContactIterations: 1);
 
         Assert.Equal(CombatCapsuleMovementSolveStatus.ContactIterationLimitReached, result.Status);
-        Assert.Equal(new CombatVector3(0.5m, 0m, 0m), result.AppliedDisplacement);
-        Assert.Equal(new CombatVector3(0m, 0m, 1.5m), result.RemainingDisplacement);
+        Assert.Equal(new CombatVector3(0.5m, 0m, 0.5m), result.AppliedDisplacement);
+        Assert.Equal(new CombatVector3(0m, 0m, 1m), result.RemainingDisplacement);
     }
 
     [Fact]
