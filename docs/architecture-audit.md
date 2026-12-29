@@ -18,7 +18,7 @@ La nueva dirección arquitectónica es compatible, pero sus sistemas de locomoci
 4. **Simulación de mundo ausente:** el runtime actual es headless y centrado en combate; no existe pipeline general del mundo, Event Bus de producción ni persistencia espacial.
 5. **Frontera de presentación parcial:** hay snapshots espaciales y outboxes específicos, pero no snapshot global de mundo ni contrato general para renderer.
 6. **SAVE-01 integrado:** .sav conserva datos del jugador en límites seguros y descarta encuentros interrumpidos. Los constructores legacy siguen disponibles y no deben usarse para el runtime nuevo.
-7. **Documentación desactualizada:** README y páginas de arquitectura todavía citaban PR #96 como abierta y no fusionada.
+7. **Documentación reconciliada:** README, arquitectura, matriz de validación y contratos SAVE-01 se actualizaron para reflejar la integración. Los informes fechados del 13 y 17 de diciembre se conservan como registros históricos.
 
 ## Curso de acción
 

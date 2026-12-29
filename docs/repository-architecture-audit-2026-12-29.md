@@ -58,7 +58,7 @@ La reconciliación de historia conservó los cambios recientes de main en el imp
 
 En la revisión de las 99 ramas existentes, la mayor parte del trabajo no incluido en esta cadena era histórico, ya estaba representado en main o duplicaba contratos actuales. La rama audit/combat-coherence-and-perfect-block propone un PerfectBlockCoordinator independiente, pero el coordinador central de impactos ya calcula y aplica la Resonancia del Impacto y sus efectos; incorporar otro propietario para esa transición duplicaría autoridad. No se integró.
 
-La PR #85 sigue abierta, pero su ruta de guardado de combate es anterior y no compatible con la decisión SAVE-01 de descartar encuentros interrumpidos. No se integró. La PR #86 contiene documentación de arquitectura y el punto de continuidad; se mantiene como trabajo documental pendiente de reconciliación con este baseline.
+La PR #85 sigue abierta como implementación anterior de límites seguros. Su principio de no confirmar escrituras durante el combate ya está representado y ampliado por el ciclo de vida legacy y la ruta modular SAVE-01; sus cambios están supersedidos por el código más completo de main y no deben fusionarse encima. La PR #86 incorpora esta actualización documental y el punto de continuidad arquitectónica.
 
 ## 4. Capacidades implementadas
 
@@ -118,7 +118,7 @@ La nueva tubería propuesta —recepción/normalización, admisión, aplicación
 
 1. Los constructores legacy siguen permitiendo restaurar checkpoints operativos. La composición modular debe ser la única ruta usada por el juego nuevo.
 2. Los documentos históricos todavía citan PR #96 y describen la integración SAVE-01 como no fusionada; esas referencias deben quedar identificadas como snapshots históricos o actualizarse.
-3. El README y las páginas de arquitectura del baseline anterior no reflejan el merge actual.
+3. El README y las páginas de arquitectura se han reconciliado en esta actualización; los documentos fechados anteriores permanecen como snapshots históricos.
 4. La documentación de movimiento contiene un bloque de locomoción continua con saltos de línea escapados que debe normalizarse.
 5. Algunos documentos describen el barrido de armas como contacto entre muestras; no deben extrapolarlo a un barrido analítico general de obstáculos.
 6. El workflow de CI quedó configurado para todos los branches. Tras cerrar la cadena apilada conviene reducir los triggers a main y PRs cuyo destino sea main, evitando ejecuciones accidentales sobre ramas históricas.
