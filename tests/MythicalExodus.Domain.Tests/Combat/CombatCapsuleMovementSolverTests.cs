@@ -27,6 +27,25 @@ public sealed class CombatCapsuleMovementSolverTests
     }
 
     [Fact]
+    public void Solve_completes_when_first_contact_occurs_at_the_end_of_requested_motion()
+    {
+        var capsule = PointCapsule(CombatVector3.Zero);
+        var wall = Box(
+            new CombatVector3(1m, -10m, -10m),
+            new CombatVector3(2m, 10m, 10m));
+
+        var result = CombatCapsuleMovementSolver.Solve(
+            capsule,
+            new CombatVector3(0.5m, 0m, 0m),
+            new[] { wall });
+
+        Assert.Equal(CombatCapsuleMovementSolveStatus.Completed, result.Status);
+        Assert.Equal(new CombatVector3(0.5m, 0m, 0m), result.AppliedDisplacement);
+        Assert.Equal(CombatVector3.Zero, result.RemainingDisplacement);
+        Assert.Equal(1, result.ContactIterations);
+    }
+
+    [Fact]
     public void Solve_continues_after_sliding_into_a_second_obstacle()
     {
         var capsule = PointCapsule(CombatVector3.Zero);
