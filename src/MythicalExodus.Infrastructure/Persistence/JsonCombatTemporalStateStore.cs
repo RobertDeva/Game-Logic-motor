@@ -16,11 +16,14 @@ using MythicalExodus.Domain.Statistics;
 namespace MythicalExodus.Infrastructure.Persistence;
 
 /// <summary>
-/// Shared file-backed game-save store for player-character records and authoritative combat
-/// temporal state. Every mutation writes the complete versioned document through a same-directory
-/// atomic replacement. Separate instances and processes are not coordinated by this adapter.
+/// Transitional legacy file-backed store shared by player progression, combatant temporal
+/// state, impact metadata and operational checkpoints. It preserves their historical atomic
+/// document boundary; it is not the target player-save aggregate. Every mutation writes the
+/// complete versioned document through a same-directory atomic replacement. An OS-exclusive
+/// slot lease prevents concurrent writes during combat, and persisted revisions reject stale
+/// JSON writers after the lease is released. Do not add new player-save section exporters here.
 /// </summary>
-public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore, ICombatRuntimeCheckpointStore
+public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCharacterRepository, ISoulWalletRepository, IPlayerEnergyStateRepository, IGameSaveTransactionStore, ICombatRuntimeCheckpointStore, IGameSaveLifecycle, ICombatImpactLedgerSnapshotSource, IDisposable
 {
     private const int CurrentSchemaVersion = 9;
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
@@ -63,6 +66,8 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
 
     private readonly object _gate = new();
     private readonly IGameSaveDocumentStorage _documentStorage;
+    private readonly IGameSaveCombatLeaseStorage _combatLeaseStorage;
+    private readonly bool _playerOnlyPersistence;
     private long _storageRevision;
     private readonly Dictionary<EntityId, CombatTemporalState> _states;
     private readonly HashSet<EntityId> _activeCombatants;
@@ -75,19 +80,26 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
     private SimulationInstant _currentInstant;
     private decimal? _ticksPerSecond;
     private string? _runtimeCheckpointJson;
+    private bool _combatInProgress;
+    private bool _disposed;
 
-    public JsonCombatTemporalStateStore(string filePath)
-        : this(new JsonFileGameSaveDocumentStorage(filePath))
+    public JsonCombatTemporalStateStore(string filePath, bool playerOnlyPersistence = false)
+        : this(new JsonFileGameSaveDocumentStorage(filePath), playerOnlyPersistence)
     {
     }
 
-    protected JsonCombatTemporalStateStore(IGameSaveDocumentStorage documentStorage)
+    protected JsonCombatTemporalStateStore(
+        IGameSaveDocumentStorage documentStorage,
+        bool playerOnlyPersistence = false)
     {
+        _playerOnlyPersistence = playerOnlyPersistence;
         ArgumentNullException.ThrowIfNull(documentStorage);
         _documentStorage = documentStorage;
+        _combatLeaseStorage = documentStorage as IGameSaveCombatLeaseStorage
+            ?? throw new ArgumentException("The save document storage must support cross-instance combat leases.", nameof(documentStorage));
         var storedDocument = documentStorage.Read();
         _storageRevision = storedDocument.Revision;
-        var loaded = Load(storedDocument.Json);
+        var loaded = Load(storedDocument.Json, _playerOnlyPersistence);
         if (storedDocument.Json is not null && storedDocument.Revision == 0)
             _storageRevision = documentStorage.Write(storedDocument.Json, expectedRevision: 0);
         _states = loaded.States;
@@ -473,6 +485,91 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         }
     }
 
+    public bool IsCombatInProgress
+    {
+        get
+        {
+            lock (_gate)
+                return _combatInProgress;
+        }
+    }
+
+    public void BeginCombat()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_combatInProgress)
+                throw new InvalidOperationException("A combat session is already in progress.");
+            if (_playerOnlyPersistence && _pendingImpactOutbox.Count > 0)
+                throw new InvalidOperationException(
+                    "A new encounter cannot begin while the previous encounter still has undelivered impact events.");
+            _combatLeaseStorage.AcquireCombatLease();
+            if (_playerOnlyPersistence)
+            {
+                _committedImpactIds.Clear();
+                _committedImpactFingerprints.Clear();
+                _pendingImpactOutbox.Clear();
+            }
+            _combatInProgress = true;
+        }
+    }
+
+    public void CompleteCombat()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!_combatInProgress)
+                throw new InvalidOperationException("There is no combat session to complete.");
+
+            if (_playerOnlyPersistence && _pendingImpactOutbox.Count > 0)
+                throw new InvalidOperationException(
+                    "Combat cannot complete while encounter impact events remain undelivered.");
+
+            _combatInProgress = false;
+            try
+            {
+                Persist(_states, _activeCombatants, _currentInstant, _ticksPerSecond);
+                _combatLeaseStorage.ReleaseCombatLease();
+            }
+            catch
+            {
+                _combatInProgress = true;
+                throw;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ends this runtime without committing an active encounter. The operating-system
+    /// lease is released, while the last durable safe snapshot remains unchanged.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+
+            _combatLeaseStorage.ReleaseCombatLease();
+            _combatInProgress = false;
+            _disposed = true;
+        }
+    }
+
+    public void SaveAtRest()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_combatInProgress)
+                throw new InvalidOperationException("A game save is not allowed while combat is in progress.");
+
+            Persist(_states, _activeCombatants, _currentInstant, _ticksPerSecond);
+        }
+    }
+
     public string? LoadRuntimeCheckpoint()
     {
         lock (_gate)
@@ -762,6 +859,17 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         }
     }
 
+    public IReadOnlyList<CombatImpactReceipt> GetCommittedImpactReceipts()
+    {
+        lock (_gate)
+            return Array.AsReadOnly(_committedImpactIds
+                .OrderBy(id => id)
+                .Select(id => new CombatImpactReceipt(
+                    id,
+                    _committedImpactFingerprints.TryGetValue(id, out var fingerprint) ? fingerprint : null))
+                .ToArray());
+    }
+
     public IReadOnlyList<CombatImpactOutboxEntry> GetPendingImpactOutbox()
     {
         lock (_gate)
@@ -820,7 +928,7 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         Dictionary<EntityId, PlayerEnergyState> PlayerEnergyStates,
         SimulationInstant CurrentInstant,
         decimal? TicksPerSecond,
-        string? RuntimeCheckpointJson) Load(string? json)
+        string? RuntimeCheckpointJson) Load(string? json, bool playerOnlyPersistence)
     {
         if (json is null)
             return (new Dictionary<EntityId, CombatTemporalState>(), [], [], [], [], [], [], [], SimulationInstant.Zero, null, null);
@@ -917,6 +1025,34 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         foreach (var committedId in document.CommittedImpactIds ?? [])
             committedImpactFingerprints.TryAdd(committedId, string.Empty);
 
+        if (playerOnlyPersistence)
+        {
+            // In the production player runtime, only a combatant with a corresponding
+            // PlayerCharacter record is player-owned persistence. Enemy/NPC temporal
+            // records from legacy documents are discarded on load.
+            foreach (var enemyId in states.Keys.Where(id => !playerCharacters.ContainsKey(id)).ToArray())
+                states.Remove(enemyId);
+            activeCombatants.RemoveWhere(id => !playerCharacters.ContainsKey(id));
+
+            // Encounter-local idempotency, pending deliveries and operational checkpoints
+            // are never restored into a new player session.
+            committedImpactFingerprints.Clear();
+            var latestPlayerTick = states.Values.Select(state => state.LastProcessedAt.Tick)
+                .DefaultIfEmpty(0L).Max();
+            return (
+                states,
+                activeCombatants,
+                [],
+                [],
+                [],
+                playerCharacters,
+                soulWallets,
+                playerEnergyStates,
+                new SimulationInstant(latestPlayerTick),
+                document.SchemaVersion >= 3 ? document.TicksPerSecond : null,
+                null);
+        }
+
         var latestProcessedTick = states.Values.Select(state => state.LastProcessedAt.Tick).DefaultIfEmpty(0L).Max();
         var restoredTick = Math.Max(document.CurrentTick, latestProcessedTick);
         return (
@@ -946,17 +1082,25 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         IReadOnlyDictionary<Guid, string>? committedImpactFingerprints = null,
         string? runtimeCheckpointJson = null)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var effectivePlayers = playerCharacters ?? _playerCharacters;
+        IEnumerable<CombatTemporalState> persistedStates = _playerOnlyPersistence
+            ? states.Values.Where(state => effectivePlayers.ContainsKey(state.EntityId))
+            : states.Values;
+        var persistedActive = _playerOnlyPersistence
+            ? activeCombatants.Where(effectivePlayers.ContainsKey).ToHashSet()
+            : activeCombatants;
         var document = new PersistedDocument(
             CurrentSchemaVersion,
             currentInstant.Tick,
             ticksPerSecond,
-            states.Values
+            persistedStates
                 .OrderBy(state => state.EntityId.Value)
-                .Select(state => ToPersistedCombatant(state, activeCombatants.Contains(state.EntityId)))
+                .Select(state => ToPersistedCombatant(state, persistedActive.Contains(state.EntityId)))
                 .ToArray(),
-            (committedImpactIds ?? _committedImpactIds).OrderBy(id => id).ToArray(),
-            (pendingImpactOutbox ?? _pendingImpactOutbox).ToArray(),
-            (playerCharacters ?? _playerCharacters).Values
+            _playerOnlyPersistence ? [] : (committedImpactIds ?? _committedImpactIds).OrderBy(id => id).ToArray(),
+            _playerOnlyPersistence ? [] : (pendingImpactOutbox ?? _pendingImpactOutbox).ToArray(),
+            effectivePlayers.Values
                 .OrderBy(character => character.Id.Value)
                 .Select(ToPersistedPlayerCharacter)
                 .ToArray(),
@@ -968,9 +1112,16 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
                 .OrderBy(state => state.PlayerId.Value)
                 .Select(ToPersistedPlayerEnergyState)
                 .ToArray(),
-            (committedImpactFingerprints ?? _committedImpactFingerprints).OrderBy(pair => pair.Key)
+            _playerOnlyPersistence ? [] : (committedImpactFingerprints ?? _committedImpactFingerprints).OrderBy(pair => pair.Key)
                 .Select(pair => new PersistedImpactFingerprint(pair.Key, pair.Value)).ToArray(),
-            runtimeCheckpointJson ?? _runtimeCheckpointJson);
+            _playerOnlyPersistence ? null : runtimeCheckpointJson ?? _runtimeCheckpointJson,
+            checked(_storageRevision + 1));
+
+        // During combat, authoritative mutations stay in memory. The last durable
+        // document remains the most recent safe player snapshot; no combat checkpoint
+        // or partial player state is written to the save slot.
+        if (_combatInProgress)
+            return;
 
         _storageRevision = _documentStorage.Write(
             JsonSerializer.Serialize(document, JsonOptions),
@@ -1143,7 +1294,8 @@ public class JsonCombatTemporalStateStore : ICombatTemporalStateStore, IPlayerCh
         PersistedSoulWallet[]? SoulWallets = null,
         PersistedPlayerEnergyState[]? PlayerEnergyStates = null,
         PersistedImpactFingerprint[]? CommittedImpactFingerprints = null,
-        string? RuntimeCheckpointJson = null);
+        string? RuntimeCheckpointJson = null,
+        long StorageRevision = 0);
 
     private sealed record PersistedCombatant(
         Guid EntityId,
