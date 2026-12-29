@@ -57,6 +57,20 @@ The result separates applied displacement from unresolved displacement and repor
 
 This is still a narrow-phase solver over an explicitly supplied obstacle collection. It does not provide broad-phase acceleration, moving obstacles, depenetration, friction, bounce, skin width, or world/runtime integration. The obstacle collection must represent a stable snapshot for the duration of the solve.
 
+## Conservative depenetration candidate resolver
+
+`CombatCapsuleDepenetrationResolver` is a separate, pure policy for correcting an already-overlapping capsule against a stable snapshot of stationary AABBs. It does not run as part of the normal movement solve and does not mutate the capsule, obstacles or entity state.
+
+The resolver queries each obstacle at zero displacement and derives an escape candidate from every positive-penetration contact normal and depth. It evaluates individual candidates, pairwise sums (to handle common two-plane corners), and the combined candidate. Candidates are deduplicated, sorted deterministically by squared length and then lexicographically, and validated by querying the corrected capsule against every obstacle. A positive separation margin (default 0.001 world units) avoids returning a marginal tangent.
+
+The result is one of:
+
+- `AlreadySeparated`: no positive penetration was found; correction is zero.
+- `Resolved`: a candidate was validated against the complete obstacle snapshot; the caller may apply that correction atomically.
+- `NoValidatedCandidate`: the bounded candidate set did not find a correction that clears every obstacle; correction is zero and the caller must not move the capsule on the basis of this result.
+
+This is deliberately a conservative candidate search, **not a globally minimal-translation solver** for arbitrary unions of rounded obstacle volumes. Candidate sums can over-correct, and configurations requiring a more complex combination may return `NoValidatedCandidate`. In particular, opposing obstacles or narrow gaps can make a valid escape impossible. The resolver never falls back to sequential pushes or reports success without full-set validation. A future exact minimum-translation solver would need a separate optimization design and proof.
+
 ## Explicit non-goals
 
 - No broad-phase index or persistent world obstacle repository.
@@ -68,7 +82,7 @@ This is still a narrow-phase solver over an explicitly supplied obstacle collect
 
 ## Validation
 
-The headless tests cover face contact, rounded corner contact, edge contact, vertex contact, initial penetration, initial tangency, a clear miss, zero displacement, deterministic repeated results and invalid box bounds. Movement-response tests cover first-contact travel, tangential projection, motion away from the surface, initial-overlap inward-motion rejection and null validation. Contact-manifold and movement-solver tests cover simultaneous two-plane corners, sequential obstacle contacts, tangent/separating motion, explicit initial-penetration reporting, bounded iteration and argument validation.
+The headless tests cover face contact, rounded corner contact, edge contact, vertex contact, initial penetration, initial tangency, a clear miss, zero displacement, deterministic repeated results and invalid box bounds. Depenetration tests cover a single face, a two-wall corner, obstacle-order independence, already-separated geometry, explicit failure for an opposing-obstacle configuration and argument validation. Movement-response tests cover first-contact travel, tangential projection, motion away from the surface, initial-overlap inward-motion rejection and null validation. Contact-manifold and movement-solver tests cover simultaneous two-plane corners, sequential obstacle contacts, tangent/separating motion, explicit initial-penetration reporting, bounded iteration and argument validation.
 
 ## Acceptance caveat
 
