@@ -249,3 +249,23 @@ El estado correcto al 19 de diciembre es:
 - **Extracción a Framework Multijuegos:** aplazada hasta superar la validación anterior.
 
 Esta actualización no autoriza fusionar PRs, cambiar sus bases, cerrar ramas ni modificar `main`.
+
+
+## 11. Nuevo punto de continuidad — 29 de diciembre de 2026
+
+Se incorpora el documento [Punto de continuidad arquitectónica: colisiones, navegación y simulación del mundo](architecture-continuity-collision-navigation-world-simulation-v1.md).
+
+Este documento registra los principios acordados para la siguiente etapa:
+
+- Separar detección geométrica de colisiones y política de respuesta del movimiento.
+- Diseñar consultas de barrido que devuelvan primer tiempo de contacto y normal fiable; validar esquinas, aristas, vértices y contactos sucesivos.
+- Evaluar la suma de Minkowski como fundamento para unificar consultas entre formas, sin asumir que todas las primitivas o casos quedan resueltos automáticamente.
+- Organizar navegación en escalas global, local y de estado; estudiar un grafo de movimiento authored para superficies y transiciones especiales.
+- Definir la locomoción como máquina de estados con transiciones explícitas, separada de la selección de ruta.
+- Mantener la evitación entre agentes separada del pathfinding.
+- Formalizar una tubería ordenada de simulación por tick, con comandos, estado lógico autoritativo, snapshots inmutables y eventos.
+- Mantener interpolación y presentación fuera de la lógica; evaluar un consumidor nulo como prueba de la frontera headless.
+
+**Estado:** principios de diseño y dirección de trabajo; no son una afirmación de implementación ni sustituyen los contratos existentes. El primer paso es inventariar geometría, movimiento y orden real del tick. La primera pieza a validar será un barrido de cuerpo contra obstáculo sencillo, con detección y respuesta separadas y pruebas de esquinas.
+
+Se preservan el combate existente, COMBAT-010, el scheduler, los contratos de movimiento root motion y locomoción continua, y SAVE-01. No se autoriza un rediseño integral del runtime ni la extracción a Framework Multijuegos. Mythical Exodus sigue siendo la primera implementación de referencia.
