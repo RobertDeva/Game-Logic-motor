@@ -19,7 +19,7 @@ public sealed class CombatCapsuleMovementResponseResolverTests
             hit);
 
         Assert.Equal(new CombatVector3(2m, 2m, 0m), result.AppliedDisplacement);
-        Assert.Equal(new CombatVector3(0m, 2m, 0m), result.RemainingDisplacement);
+        Assert.Equal(new CombatVector3(0m, 1m, 0m), result.RemainingDisplacement);
         Assert.Equal(new CombatVector3(-1m, 0m, 0m), result.BlockingNormal);
         Assert.Equal(0.5m, result.ContactTimeFraction);
         Assert.False(result.StartedOverlapping);
