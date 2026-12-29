@@ -2,6 +2,7 @@ using System.Reflection;
 using MythicalExodus.Application.Architecture;
 using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Characters;
+using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Infrastructure.Persistence;
 

@@ -1,8 +1,7 @@
-using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
 using MythicalExodus.Domain.Statistics;
 
-namespace MythicalExodus.Application.Combat;
+namespace MythicalExodus.Domain.Combat;
 
 /// <summary>
 /// Authoritative temporal metadata for one combatant. Resources and Impact Debt
@@ -70,7 +69,7 @@ public sealed record CombatTemporalState
             PressureReceivedSinceLastUpdate || posturePressureApplied > 0m,
             checked(Revision + 1));
 
-    internal CombatTemporalState WithTemporalUpdate(
+    public CombatTemporalState WithTemporalUpdate(
         CombatantResourceState resources,
         decimal impactDebt,
         SimulationInstant processedAt) =>

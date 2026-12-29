@@ -1,16 +1,20 @@
 # Integración temporal del combate — Mythical Exodus
 
-**Estado de referencia:** runtime headless, scheduler, procesamiento temporal, resolución de impactos, outbox y geometría de combate integrados parcialmente. La persistencia SQLite del estado de partida está disponible mediante slots; el constructor JSON anterior permanece por compatibilidad.
+**Alcance actualizado (17 de diciembre de 2026):** este documento describe el runtime temporal y los constructores legacy JSON/SQLite, que conservan su propio checkpoint y agregado operativo. La ruta modular SAVE-01 integrada en main usa `.sav` para los cuatro dominios principales player-owned y una sección adicional opcional de recibos y un almacén temporal en memoria para el encuentro; no debe interpretarse este documento legacy como el contrato del nuevo `.sav`.
 
 ## 1. Composición del host
 
 HeadlessCombatRuntime compone el reloj lógico, cálculo, resolución central de impactos, coordinador temporal, paso de simulación, registro autoritativo de combatientes, scheduler y servicios espaciales. Todos los participantes de un runtime comparten el estado temporal y el reloj lógico del host.
 
-La persistencia puede abrirse mediante SQLite con database path y slot ID. El constructor JSON existente permanece disponible para compatibilidad y escenarios heredados. El llamador suministra una frecuencia positiva de ticks por segundo; las reglas no consultan el reloj de pared.
+En la ruta legacy descrita aquí, la persistencia puede abrirse mediante SQLite con database path y slot ID. El constructor JSON permanece disponible para compatibilidad y escenarios heredados. La ruta modular nueva se describe en `save-01-modular-runtime-migration-v1.md`. El llamador suministra una frecuencia positiva de ticks por segundo; las reglas no consultan el reloj de pared.
 
 ## 2. Checkpoint y restauración
 
-El documento versionado de guardado (esquema 9) conserva CurrentTick y TicksPerSecond, recursos temporales, IDs y huellas de solicitudes de impactos comprometidos, outbox, un journal del tick pendiente, estado del scheduler, acciones activas y en cola, snapshots espaciales actual/anterior, ledger de impactos por arma, estado de rearme de contactos y manifiesto de assets de movimiento (ID, versión y SHA-256). También conserva los dominios de personaje, wallet y energía actualmente incorporados.
+El documento versionado de guardado (esquema 9) conserva CurrentTick y TicksPerSecond, recursos temporales, IDs y huellas de solicitudes de impactos comprometidos, outbox, un journal del tick pendiente, estado del scheduler y acciones activas, snapshots de las políticas de admisión externas, snapshots espaciales actual/anterior, ledger de impactos por arma, estado de rearme de contactos y manifiesto de assets de movimiento (ID, versión y SHA-256). También conserva los dominios de personaje, wallet y energía actualmente incorporados.
+
+El checkpoint interno del runtime tiene versión propia (actualmente versión 2), independiente del esquema 9 del documento general de guardado. En versión 2, el snapshot del scheduler contiene únicamente ejecuciones activas; los pendientes de COMBAT-010 se guardan en `PlayerActionAdmission`, y los comandos FIFO que se encuentren en saves antiguos se guardan temporalmente en `LegacyQueuedActions`. Los dos snapshots de política se escriben en la misma captura que el scheduler. El campo heredado `Scheduler.PendingActions` no se serializa en versión 2.
+
+Los checkpoints internos antiguos sin `SchemaVersion` se interpretan como versión 1. El host valida y extrae `Scheduler.PendingActions`, conserva IDs y orden en `LegacyQueuedActions`, restaura el scheduler con su campo pendiente vacío y vuelve a guardar en versión 2. No se descartan silenciosamente las solicitudes heredadas. Una restauración directa del scheduler que todavía reciba pendientes falla explícitamente para obligar a que el host ejecute esta migración.
 
 SQLite almacena el documento versionado completo como payload por slot. El serializer y las migraciones JSON históricas (esquemas 1–9) se reutilizan dentro del payload; el JSON heredado puede importarse a un slot nuevo sin modificar ni eliminar el archivo original. JSON authored/static sigue siendo contenido y no se importa al almacén de partidas.
 

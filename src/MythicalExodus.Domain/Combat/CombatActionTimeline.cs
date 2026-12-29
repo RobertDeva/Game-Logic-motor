@@ -158,8 +158,9 @@ public sealed class CombatActionTimelineDefinition
 }
 
 /// <summary>
-/// Immutable execution snapshot for one action. Advancing it only changes its
-/// logical position; it does not apply movement, hit effects or resource costs.
+/// Combat-specific execution projection derived from the shared action runtime.
+/// It exposes hitbox-window state to combat consumers but is not the canonical
+/// owner of the action clock or active execution lifecycle.
 /// </summary>
 public sealed record CombatActionExecution
 {

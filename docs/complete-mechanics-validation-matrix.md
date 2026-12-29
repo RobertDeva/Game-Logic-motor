@@ -1,7 +1,7 @@
 # Complete mechanics validation matrix
 
-**Baseline commit:** `0633c3e990209eefd3692a0ecfcebe92df2fedd0` (PR #78 y #79 integradas)  
-**Last reconciled:** 13 December 2026  
+**Baseline commit:** `4e161416d84636e27e7f31194401e14af8c8b4f6` (PR #88, #89, #91, #92, #94 y #95 integradas)  
+**Last reconciled:** 29 December 2026  
 **Purpose:** separate production implementation, focused tests, runtime integration evidence, stress evidence and designed-but-not-implemented mechanics. This matrix is a validation contract, not a claim that every proposed scenario has already been executed.
 
 ## Validation rules
@@ -41,7 +41,7 @@
 | Energy pools and service | Energy state, resource pools and player energy service | PlayerEnergyStateTests, ResourcePoolTests, PlayerEnergyStateServiceTests | Full connection from skill execution through energy spending is not yet demonstrated. |
 | Progression cost and wallet | Progression cost, Soul wallet and transaction services | ProgressionCostCalculatorTests, SoulWalletTests | Full level-up/reward loop still requires integrated coverage. |
 | Combatant/weapon content catalogs | JSON profile, weapon-art and weapon-motion catalogs | JsonCombatantProfileCatalogTests, JsonWeaponArtCatalogTests, JsonWeaponMotionCatalogTests, LongswordMotionAssetTests | Authored data validation does not prove full skill-tree runtime. |
-| Save persistence | SQLite save stores, slots, transactions, revision checks and legacy JSON import | SqliteCombatTemporalStateStoreTests and persistence test suite | PR #72 integrates SQLite save slots. Not a complete world save; spatial state remains outside current save contract. |
+| Save persistence | Modular `.sav` snapshots with four player-owned domains, atomic commit, CAS, safe lifecycle, restart recovery and explicit JSON/SQLite legacy import | ModularPlayerCombatRuntimeStoreTests, JsonPlayerSaveStateStoreTests, PlayerSaveSnapshotLoaderTests, LegacyPlayerSaveImporterTests and related persistence suite | Implemented on PR #96 branch; PR remains open/draft. Legacy JSON/SQLite constructors remain compatibility paths. Not a complete world save; spatial/world state remains outside the player snapshot. |
 | Architecture/data ownership | Ownership registry/guards and project boundaries | DataOwnershipRegistryTests, CombatantRegistrationOwnershipTests, ArchitectureBoundaryTests | Guards protect declared routes, not every mutation in the process. |
 | Headless event memory retention | Sink headless uses a 256-result diagnostic queue and tracks only unacknowledged impact IDs | Sink/outbox acknowledgement and bounded-retention tests; PR #78 | Integrated in main. IDs are released after durable ACK; this is not a production Event Bus. Stress/soak coverage at larger impact volumes remains a separate validation task. |
 
@@ -85,7 +85,7 @@ These four scenarios do not complete the ten-scenario campaign proposed below.
 5. **Combat-to-Nemesis world loop:** defeat memory, promotion, world presence, return encounter, final execution and persistence.
 6. **Energy/statistics/skills:** attribute changes, derived projection, skill eligibility, energy spending and impact outcomes.
 7. **Progression/economy:** level-up costs, Soul wallet, rewards and atomic save boundaries.
-8. **Persistence recovery:** restart from SQLite slots and compare deterministic continuation with uninterrupted simulation.
+8. **Persistence recovery:** verify modular `.sav` restart from the last safe player snapshot, interruption discard, resolved-combat capture, stale CAS rejection and explicit legacy import. Do not treat interrupted encounters as deterministic continuations.
 9. **Lifecycle/memory:** complete large numbers of impacts, clashes and actions; verify transient data releases after its final consumer.
 10. **Long soak and determinism:** repeat identical seeded input streams over long tick runs and compare authoritative snapshots/event ordering.
 
@@ -95,7 +95,7 @@ These four scenarios do not complete the ten-scenario campaign proposed below.
 - Tick duration: short exchanges, 10,000 ticks and at least 1,000,000 ticks for bounded-cost temporal paths.
 - Contacts per tick: 1, 8, 32, 256 and 1,024; larger batches only for isolated geometry tests where meaningful.
 - Action queues: 1, 10, 100 and 1,000 subject to scheduler limits.
-- Persistence: repeated SQLite commits, slot switching, restart/recovery and legacy JSON import.
+- Persistence: repeated modular `.sav` commits, slot switching, restart/recovery, interruption behavior, CAS conflicts and explicit JSON/SQLite legacy import.
 - Determinism: same initial state and command sequence must produce identical authoritative state and event ordering.
 
 ## Pass/fail criteria
@@ -113,4 +113,26 @@ A scenario passes only when:
 
 ## Current interpretation
 
-The repository now has focused unit coverage, spatial/geometry integration, a real two-player short exchange, weapon-clash runtime integration, four cross-system campaign scenarios, SQLite persistence tests and performance benchmarks. This is meaningful integration progress, but it is not one complete end-to-end test of every mechanic in a full game encounter or world simulation.
+The repository has focused unit coverage, spatial/geometry integration, a real two-player short exchange, weapon-clash runtime integration, four cross-system campaign scenarios, legacy SQLite/JSON persistence tests, modular `.sav` persistence/recovery tests and performance benchmarks. PR #96 remains open/draft; these SAVE-01 additions are branch evidence, not yet part of `main`. This is meaningful integration progress, but it is not one complete end-to-end test of every mechanic in a full game encounter or world simulation.
+
+
+## Addendum — integración y nueva arquitectura (29 de diciembre de 2026)
+
+### Integrado y validado en main
+
+- Admisión de input del jugador COMBAT-010 y separación entre política de admisión, scheduler del encuentro y runtime compartido de acciones.
+- Coordinador genérico de ejecución de acciones y contrato de entrega de eventos de timeline.
+- Contratos de checkpoint y ciclo de vida del host SAVE-01.
+- Sistema independiente de guardado modular .sav, CAS por revisión, escritura atómica y lease exclusivo de slot.
+- Importación legacy explícita JSON/SQLite sin convertir esas rutas en el backend del nuevo runtime.
+- Movimiento direccional continuo relativo al facing, normalizado con decimal y subordinado a root motion.
+
+### Sigue sin estar implementado
+
+- Barrido general de cuerpo contra obstáculo con primer tiempo de contacto y normal fiable.
+- Respuesta física de movimiento y deslizamiento iterativo.
+- Máquina de estados de locomoción, transiciones contextuales y fórmulas de movimiento completas.
+- Grafo authored de movimiento, A*, navegación local y evitación entre agentes.
+- Pipeline general del mundo, Event Bus de producción, snapshot global para renderer y persistencia espacial.
+
+La CI posterior al merge de main completó Restore, Build, Test y benchmarks en la ejecución 52575153624. Esta evidencia valida el árbol integrado, no la implementación de los sistemas que siguen marcados como pendientes.

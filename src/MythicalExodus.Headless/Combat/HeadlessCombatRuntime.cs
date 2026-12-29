@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Security.Cryptography;
 using MythicalExodus.Application.Calculations;
+using MythicalExodus.Application.Actions;
 using MythicalExodus.Application.Characters;
 using MythicalExodus.Application.Economy;
 using MythicalExodus.Application.Resources;
@@ -25,12 +26,17 @@ namespace MythicalExodus.Headless.Combat;
 /// It restores logical time from durable combatant state and wires one shared
 /// temporal store into impact consumers and the temporal simulation coordinator.
 /// </summary>
-public sealed class HeadlessCombatRuntime
+public sealed class HeadlessCombatRuntime : IDisposable
 {
     private readonly ManualGameClock _clock;
     private readonly decimal _ticksPerSecond;
+    private readonly ActionExecutionRuntime _actionRuntime;
     private readonly CombatEncounterActionScheduler _actionScheduler;
+    private readonly LegacyQueuedCombatActionCompatibilityPolicy _legacyQueuedActions;
+    private readonly PlayerCombatActionAdmissionPolicy _playerActionAdmission;
     private readonly ICombatRuntimeCheckpointStore _runtimeCheckpointStore;
+    private readonly IGameSaveLifecycle _saveLifecycle;
+    private IPlayerSaveSafetyAuthority? _saveSafetyAuthority;
     private int _checkpointSuppressionDepth;
     private readonly CombatActionInputRouter _actionInputs;
     private readonly CombatSpatialSimulation _spatialSimulation;
@@ -39,10 +45,16 @@ public sealed class HeadlessCombatRuntime
     private readonly Dictionary<string, WeaponMotionAssetIdentity> _weaponMotionAssets = new(StringComparer.Ordinal);
     private readonly Dictionary<EntityId, CombatBodyCollisionMap> _bodyCollisionMaps = [];
     private readonly ICombatTemporalStateStore _stateStore;
+    private readonly object _identityGate = new();
     private readonly IPlayerCharacterRepository _playerCharacters;
+    private readonly IPlayerCharacterRepository _playerCharacterRepository;
     private readonly ISoulWalletRepository _soulWallets;
     private readonly IPlayerEnergyStateRepository _playerEnergies;
+    private readonly MythicalExodus.Application.Economy.ISoulWalletReader _soulWalletReader;
+    private readonly IPlayerEnergyStateReader _playerEnergyReader;
     private readonly PlayerEnergyStateService _playerEnergyService;
+    private readonly PlayerCharacterCreationService? _playerCharacterCreationService;
+    private readonly SoulRewardService? _soulRewardService;
     private readonly CombatantRegistrationService _combatantRegistration;
     private readonly CombatImpactResolutionCoordinator _impactResolver;
     private readonly CombatDefenseResponseResolver _defenseResponseResolver = new();
@@ -54,8 +66,13 @@ public sealed class HeadlessCombatRuntime
     private readonly HeadlessCombatImpactEventSink _eventSink;
 
     /// <summary>Opens a legacy JSON save file without changing its storage format.</summary>
-    public HeadlessCombatRuntime(string saveFilePath, decimal ticksPerSecond)
-        : this(new JsonCombatTemporalStateStore(saveFilePath), ticksPerSecond)
+    public HeadlessCombatRuntime(
+        string saveFilePath,
+        decimal ticksPerSecond,
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority = null,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null,
+        ISoulRewardAuthority? soulRewardAuthority = null)
+        : this(new JsonCombatTemporalStateStore(saveFilePath, playerOnlyPersistence: true), ticksPerSecond, saveSafetyAuthority, energyMutationAuthority, soulRewardAuthority)
     {
     }
 
@@ -67,108 +84,194 @@ public sealed class HeadlessCombatRuntime
         string databasePath,
         string slotId,
         decimal ticksPerSecond,
-        string? legacyJsonPath = null)
-        : this(new SqliteCombatTemporalStateStore(databasePath, slotId, legacyJsonPath), ticksPerSecond)
+        string? legacyJsonPath = null,
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority = null,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null,
+        ISoulRewardAuthority? soulRewardAuthority = null)
+        : this(new SqliteCombatTemporalStateStore(databasePath, slotId, legacyJsonPath, playerOnlyPersistence: true), ticksPerSecond, saveSafetyAuthority, energyMutationAuthority, soulRewardAuthority)
     {
     }
 
-    private HeadlessCombatRuntime(JsonCombatTemporalStateStore durableStore, decimal ticksPerSecond)
+    /// <summary>Opens the modular player-owned .sav runtime. Combat encounter state remains transient.</summary>
+    public HeadlessCombatRuntime(
+        string saveDirectoryPath,
+        string slotId,
+        decimal ticksPerSecond,
+        IPlayerSaveSafetyAuthority saveSafetyAuthority,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null,
+        ISoulRewardAuthority? soulRewardAuthority = null)
+        : this(ModularPlayerSaveRuntimeFactory.Open(saveDirectoryPath, slotId, saveSafetyAuthority),
+            ticksPerSecond, saveSafetyAuthority, energyMutationAuthority, soulRewardAuthority)
     {
-        ArgumentNullException.ThrowIfNull(durableStore);
+    }
+
+    private HeadlessCombatRuntime(
+        JsonCombatTemporalStateStore durableStore,
+        decimal ticksPerSecond,
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null,
+        ISoulRewardAuthority? soulRewardAuthority = null)
+        : this(durableStore, durableStore, durableStore, durableStore, durableStore, durableStore,
+            durableStore, null, ticksPerSecond, saveSafetyAuthority, energyMutationAuthority, soulRewardAuthority)
+    {
+    }
+
+    private HeadlessCombatRuntime(
+        ModularPlayerCombatRuntimeStore modularStore,
+        decimal ticksPerSecond,
+        IPlayerSaveSafetyAuthority saveSafetyAuthority,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null,
+        ISoulRewardAuthority? soulRewardAuthority = null)
+        : this(modularStore, modularStore, modularStore, modularStore, modularStore, modularStore,
+            modularStore, modularStore, ticksPerSecond, saveSafetyAuthority, energyMutationAuthority, soulRewardAuthority)
+    {
+    }
+
+    private HeadlessCombatRuntime(
+        ICombatTemporalStateStore stateStore,
+        IPlayerCharacterRepository playerCharacters,
+        ISoulWalletRepository soulWallets,
+        IPlayerEnergyStateRepository playerEnergies,
+        IGameSaveLifecycle saveLifecycle,
+        ICombatRuntimeCheckpointStore runtimeCheckpointStore,
+        IGameSaveTransactionStore? saveTransactionStore,
+        IPlayerCombatSurvivalStateRepository? combatSurvivalRepository,
+        decimal ticksPerSecond,
+        IPlayerSaveSafetyAuthority? saveSafetyAuthority,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null,
+        ISoulRewardAuthority? soulRewardAuthority = null)
+    {
+        ArgumentNullException.ThrowIfNull(stateStore);
+        ArgumentNullException.ThrowIfNull(playerCharacters);
+        ArgumentNullException.ThrowIfNull(soulWallets);
+        ArgumentNullException.ThrowIfNull(playerEnergies);
+        ArgumentNullException.ThrowIfNull(saveLifecycle);
+        ArgumentNullException.ThrowIfNull(runtimeCheckpointStore);
         _ticksPerSecond = ticksPerSecond;
         var settings = new CombatTemporalSettings(ticksPerSecond);
-        durableStore.ConfigureTickRate(settings.TicksPerSecond);
-        _stateStore = durableStore;
-        _runtimeCheckpointStore = durableStore;
-        _playerCharacters = durableStore;
-        _soulWallets = durableStore;
-        _playerEnergies = durableStore;
-        _playerEnergyService = new PlayerEnergyStateService(durableStore);
+        if (stateStore is JsonCombatTemporalStateStore legacyStore)
+            legacyStore.ConfigureTickRate(settings.TicksPerSecond);
+        _stateStore = stateStore;
+        _runtimeCheckpointStore = runtimeCheckpointStore;
+        _saveLifecycle = saveLifecycle;
+        _saveSafetyAuthority = saveSafetyAuthority;
+        _playerCharacters = playerCharacters;
+        _soulWallets = soulWallets;
+        _playerEnergies = playerEnergies;
+        _soulWalletReader = new SoulWalletReadOnlyView(soulWallets);
+        _playerEnergyReader = new PlayerEnergyReadOnlyView(playerEnergies);
+        _playerEnergyService = new PlayerEnergyStateService(playerEnergies, mutationAuthority: energyMutationAuthority);
+        _playerCharacterCreationService = saveTransactionStore is IPlayerCharacterCreationTransactionStore creationStore
+            ? new PlayerCharacterCreationService(creationStore)
+            : null;
+        _soulRewardService = saveTransactionStore is IPlayerSoulRewardTransactionStore rewardTransactions && soulRewardAuthority is not null
+            ? new SoulRewardService(_soulWalletReader, rewardTransactions, soulRewardAuthority)
+            : null;
 
         _clock = new ManualGameClock(_stateStore.CurrentInstant);
-        var checkpointJson = _runtimeCheckpointStore.LoadRuntimeCheckpoint();
-        if (string.IsNullOrWhiteSpace(checkpointJson))
-        {
-            _actionScheduler = new CombatEncounterActionScheduler(_clock.Now.Tick);
-            _spatialSimulation = new CombatSpatialSimulation(_clock.Now.Tick);
-            _weaponImpactLedger = new CombatWeaponImpactLedger();
-            _contactRearmTracker = new CombatContactRearmTracker();
-        }
-        else
-        {
-            var checkpoint = JsonSerializer.Deserialize<PersistedCombatRuntimeCheckpoint>(checkpointJson)
-                ?? throw new InvalidDataException("The persisted combat runtime checkpoint is empty or invalid.");
-            if (checkpoint.Scheduler.CurrentTick != checkpoint.Spatial.CurrentTick)
-                throw new InvalidDataException("The persisted scheduler and spatial snapshots must share one logical tick.");
-            var spatialIds = checkpoint.Spatial.CurrentStates.Select(state => state.CombatantId).ToHashSet();
-            if (checkpoint.Scheduler.Combatants.Any(combatant => !spatialIds.Contains(combatant.CombatantId)))
-                throw new InvalidDataException("Every scheduler combatant must have a restored spatial state.");
-            if (checkpoint.PendingTickJournal is { } pendingJournal)
-            {
-                if (pendingJournal.Tick <= 0 || pendingJournal.DurationTicks <= 0 ||
-                    pendingJournal.ImpactIds.Count != pendingJournal.RequestFingerprints.Count ||
-                    string.IsNullOrWhiteSpace(pendingJournal.TickInputFingerprint))
-                    throw new InvalidDataException("The persisted pending tick journal is incomplete.");
-                if (pendingJournal.Phase == CombatTickJournalPhase.ImpactPending &&
-                    pendingJournal.Tick != _clock.Now.Tick + pendingJournal.DurationTicks)
-                    throw new InvalidDataException("The pending impact tick does not follow the last durable clock checkpoint.");
-                if (pendingJournal.Phase == CombatTickJournalPhase.TemporalPending &&
-                    (pendingJournal.Tick != _clock.Now.Tick || pendingJournal.Tick != checkpoint.Scheduler.CurrentTick))
-                    throw new InvalidDataException("The pending temporal tick does not match its scheduler and clock checkpoints.");
-            }
-            _actionScheduler = CombatEncounterActionScheduler.RestoreState(checkpoint.Scheduler);
-            _spatialSimulation = CombatSpatialSimulation.RestoreState(checkpoint.Spatial);
-            _weaponImpactLedger = CombatWeaponImpactLedger.RestoreState(checkpoint.WeaponImpactLedger);
-            _contactRearmTracker = CombatContactRearmTracker.RestoreState(checkpoint.ContactRearm);
-            _pendingTickJournal = checkpoint.PendingTickJournal;
-            foreach (var asset in checkpoint.WeaponMotionAssets ?? [])
-            {
-                if (string.IsNullOrWhiteSpace(asset.AssetId) || asset.Version <= 0 ||
-                    string.IsNullOrWhiteSpace(asset.ContentHash) || !_weaponMotionAssets.TryAdd(asset.AssetId, asset))
-                    throw new InvalidDataException("The persisted weapon-motion asset manifest is invalid or duplicated.");
-            }
-            if (_actionScheduler.CurrentTick > _clock.Now.Tick)
-                throw new InvalidDataException("The persisted action scheduler is ahead of the authoritative save clock.");
-            for (var tick = _actionScheduler.CurrentTick + 1; tick <= _clock.Now.Tick; tick++)
-            {
-                _spatialSimulation.AdvanceOneTick(tick, _actionScheduler.GetAllActiveActions());
-                _actionScheduler.AdvanceTo(tick);
-            }
-        }
-        _actionScheduler.SetExternalMutationGuard(() =>
-            _checkpointSuppressionDepth > 0 || _pendingTickJournal is null);
-        _spatialSimulation.SetExternalMutationGuard(() =>
-            _checkpointSuppressionDepth > 0 || _pendingTickJournal is null);
+        // Operational combat checkpoints are diagnostic records only. A new player
+        // session never rehydrates scheduler, action, spatial, contact, or pending-tick
+        // state from a previous process. The durable player snapshot supplies the clock
+        // and authoritative persisted domains; an interrupted encounter is discarded.
+        _actionRuntime = new ActionExecutionRuntime(_clock.Now.Tick);
+        _actionScheduler = new CombatEncounterActionScheduler(_actionRuntime);
+        _legacyQueuedActions = new LegacyQueuedCombatActionCompatibilityPolicy();
+        _playerActionAdmission = new PlayerCombatActionAdmissionPolicy(_actionScheduler);
+        _spatialSimulation = new CombatSpatialSimulation(_clock.Now.Tick);
+        _weaponImpactLedger = new CombatWeaponImpactLedger();
+        _contactRearmTracker = new CombatContactRearmTracker();
+
         _actionInputs = new CombatActionInputRouter(_actionScheduler);
-        _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: durableStore);
+        _combatantRegistration = new CombatantRegistrationService(_stateStore, () => Now, saveTransactionStore: saveTransactionStore, combatSurvivalRepository: combatSurvivalRepository);
+        _playerCharacterRepository = new RoleAwarePlayerCharacterRepository(
+            _playerCharacters, _stateStore, _combatantRegistration,
+            enforceAtomicProfileWrites: saveTransactionStore is IPlayerCharacterCreationTransactionStore, _identityGate);
 
         var calculationCoordinator = new CalculationCoordinator();
         _eligibilitySink = new HeadlessMuertebenditaEligibilitySink();
         _eventSink = new HeadlessCombatImpactEventSink();
 
-        // The same durable store receives resolved impact state and temporal commits.
+        // The same in-memory temporal store receives resolved impact state and temporal commits.
         CombatImpactConsumerRegistration.Register(
             calculationCoordinator,
-            durableStore,
+            _stateStore,
             _eligibilitySink,
             _eventSink);
 
         _impactResolver = new CombatImpactResolutionCoordinator(calculationCoordinator);
-        var temporalCoordinator = new CombatTemporalCoordinator(_clock, durableStore, settings);
+        var temporalCoordinator = new CombatTemporalCoordinator(_clock, _stateStore, settings);
         _stepCoordinator = new CombatSimulationStepCoordinator(temporalCoordinator);
-        if (_pendingTickJournal?.Phase == CombatTickJournalPhase.TemporalPending ||
-            _stateStore.GetActiveCombatants().Any(state => state.LastProcessedAt.Tick < _clock.Now.Tick))
-        {
-            if (_pendingTickJournal is { Phase: CombatTickJournalPhase.TemporalPending } journal && journal.Tick != _clock.Now.Tick)
-                throw new InvalidDataException("The pending temporal tick journal does not match the persisted logical clock.");
-            _stepCoordinator.RestorePendingTemporalPhase(_clock.Now);
-        }
-        _actionScheduler.StateChanged += PersistRuntimeCheckpointIfAllowed;
+
+        _actionScheduler.SetExternalMutationGuard(() =>
+            _checkpointSuppressionDepth > 0 || _pendingTickJournal is null);
+        _spatialSimulation.SetExternalMutationGuard(() =>
+            _checkpointSuppressionDepth > 0 || _pendingTickJournal is null);
+        _actionScheduler.StateChanged += OnActionSchedulerStateChanged;
         _spatialSimulation.StateChanged += PersistRuntimeCheckpointIfAllowed;
         _weaponImpactLedger.StateChanged += PersistRuntimeCheckpointIfAllowed;
         _contactRearmTracker.StateChanged += PersistRuntimeCheckpointIfAllowed;
-        if (!string.IsNullOrWhiteSpace(checkpointJson))
-            PersistRuntimeCheckpointIfAllowed();
+        // Replace any legacy persisted combat checkpoint with an empty, non-resumable session baseline.
+        PersistRuntimeCheckpointIfAllowed();
+    }
+
+    /// <summary>
+    /// Creates a headless runtime whose save authorization is bound to the host's
+    /// authoritative world-safety state. No save can be authorized by this factory
+    /// without a world-state provider.
+    /// </summary>
+    public static HeadlessCombatRuntime CreateWithWorldSafety(
+        string saveFilePath,
+        decimal ticksPerSecond,
+        MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null,
+        ISoulRewardAuthority? soulRewardAuthority = null)
+    {
+        ArgumentNullException.ThrowIfNull(worldSafetyState);
+        var runtime = new HeadlessCombatRuntime(
+            new JsonCombatTemporalStateStore(saveFilePath, playerOnlyPersistence: true), ticksPerSecond,
+            saveSafetyAuthority: null, energyMutationAuthority: energyMutationAuthority, soulRewardAuthority: soulRewardAuthority);
+        runtime.BindWorldSafetyAuthority(worldSafetyState);
+        return runtime;
+    }
+
+    /// <summary>Creates the modular .sav runtime with authoritative world-safety authorization.</summary>
+    public static HeadlessCombatRuntime CreateModularWithWorldSafety(
+        string saveDirectoryPath,
+        string slotId,
+        decimal ticksPerSecond,
+        MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState,
+        IPlayerEnergyMutationAuthority? energyMutationAuthority = null,
+        ISoulRewardAuthority? soulRewardAuthority = null)
+    {
+        ArgumentNullException.ThrowIfNull(worldSafetyState);
+        var authority = new DeferredPlayerSaveSafetyAuthority();
+        var store = ModularPlayerSaveRuntimeFactory.Open(saveDirectoryPath, slotId, authority);
+        var runtime = new HeadlessCombatRuntime(store, ticksPerSecond, authority, energyMutationAuthority, soulRewardAuthority);
+        authority.Bind(new MythicalExodus.Headless.Persistence.HeadlessPlayerSaveSafetyAuthority(
+            () => runtime.IsCombatInProgress, worldSafetyState));
+        return runtime;
+    }
+
+    private sealed class DeferredPlayerSaveSafetyAuthority : IPlayerSaveSafetyAuthority
+    {
+        private IPlayerSaveSafetyAuthority? _inner;
+        public void Bind(IPlayerSaveSafetyAuthority authority) =>
+            _inner = authority ?? throw new ArgumentNullException(nameof(authority));
+        public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() =>
+            (_inner ?? throw new InvalidOperationException("The modular save authority has not been bound."))
+            .EvaluateCombatCompletion();
+        public PlayerSaveAuthorizationDecision EvaluateRestSave() =>
+            (_inner ?? throw new InvalidOperationException("The modular save authority has not been bound."))
+            .EvaluateRestSave();
+    }
+
+    private void BindWorldSafetyAuthority(
+        MythicalExodus.Headless.Persistence.IHeadlessPlayerSaveSafetyState worldSafetyState)
+    {
+        // The runtime is immutable after construction except for this one-time
+        // authority binding performed by the factory before it is returned.
+        _saveSafetyAuthority = new MythicalExodus.Headless.Persistence.HeadlessPlayerSaveSafetyAuthority(
+            () => IsCombatInProgress, worldSafetyState);
     }
 
     /// <summary>
@@ -295,7 +398,18 @@ public sealed class HeadlessCombatRuntime
         CombatWeaponImpactLedgerSnapshot WeaponImpactLedger,
         CombatContactRearmSnapshot ContactRearm,
         IReadOnlyList<WeaponMotionAssetIdentity>? WeaponMotionAssets = null,
-        PendingCombatTickJournal? PendingTickJournal = null);
+        PendingCombatTickJournal? PendingTickJournal = null,
+        int? SchemaVersion = null,
+        LegacyQueuedCombatActionPolicyState? LegacyQueuedActions = null,
+        PlayerCombatActionAdmissionPolicyState? PlayerActionAdmission = null,
+        MythicalExodus.Application.Actions.ActionExecutionRuntimeState? ActionRuntime = null);
+
+    private void EnsurePlayerIdentityRoleCompatibility(EntityId entityId, CombatantRole role)
+    {
+        if (role != CombatantRole.Player && _playerCharacters.Load(entityId) is not null)
+            throw new InvalidOperationException(
+                $"Entity '{entityId}' is already owned by a saved player character and cannot be registered as {role}.");
+    }
 
     private void EnsureNoPendingTickRosterMutation()
     {
@@ -309,6 +423,15 @@ public sealed class HeadlessCombatRuntime
         return new CheckpointSuppression(this);
     }
 
+    private void OnActionSchedulerStateChanged()
+    {
+        // The first committed player action enters combat before any checkpoint can be written.
+        if (!_saveLifecycle.IsCombatInProgress && _actionScheduler.GetAllActiveActions().Count > 0)
+            _saveLifecycle.BeginCombat();
+
+        PersistRuntimeCheckpointIfAllowed();
+    }
+
     private void PersistRuntimeCheckpointIfAllowed()
     {
         if (_checkpointSuppressionDepth > 0) return;
@@ -316,7 +439,11 @@ public sealed class HeadlessCombatRuntime
             _actionScheduler.CaptureState(), _spatialSimulation.CaptureState(),
             _weaponImpactLedger.CaptureState(), _contactRearmTracker.CaptureState(),
             _weaponMotionAssets.Values.OrderBy(asset => asset.AssetId, StringComparer.Ordinal).ToArray(),
-            _pendingTickJournal);
+            _pendingTickJournal,
+            SchemaVersion: 4,
+            ActionRuntime: _actionRuntime.CaptureState(),
+            LegacyQueuedActions: _legacyQueuedActions.CaptureState(),
+            PlayerActionAdmission: _playerActionAdmission.CaptureState());
         _runtimeCheckpointStore.SaveRuntimeCheckpoint(JsonSerializer.Serialize(checkpoint));
     }
 
@@ -333,7 +460,11 @@ public sealed class HeadlessCombatRuntime
             _actionScheduler.CaptureState(), _spatialSimulation.CaptureState(),
             _weaponImpactLedger.CaptureState(), _contactRearmTracker.CaptureState(),
             _weaponMotionAssets.Values.OrderBy(asset => asset.AssetId, StringComparer.Ordinal).ToArray(),
-            _pendingTickJournal);
+            _pendingTickJournal,
+            SchemaVersion: 4,
+            LegacyQueuedActions: _legacyQueuedActions.CaptureState(),
+            PlayerActionAdmission: _playerActionAdmission.CaptureState(),
+            ActionRuntime: _actionRuntime.CaptureState());
         _runtimeCheckpointStore.SaveRuntimeCheckpoint(JsonSerializer.Serialize(checkpoint), completedInstant);
     }
 
@@ -348,25 +479,128 @@ public sealed class HeadlessCombatRuntime
         }
     }
 
+    /// <summary>True while the current encounter is suspending durable player-save writes.</summary>
+    public bool IsCombatInProgress => _saveLifecycle.IsCombatInProgress;
+
+    /// <summary>Explicitly enters the encounter save boundary before combat begins.</summary>
+    public void BeginCombat() => _saveLifecycle.BeginCombat();
+
+    /// <summary>Commits the final encounter state after all combat work has resolved.</summary>
+    public void CompleteCombat()
+    {
+        if (_stateStore.GetPendingImpactOutbox().Count > 0)
+            throw new InvalidOperationException(
+                "A combat encounter cannot complete while impact events remain undelivered.");
+
+        if (_pendingTickJournal is not null || _pendingImpactRetry is not null ||
+            _stepCoordinator.HasPendingTemporalPhase)
+            throw new InvalidOperationException("A combat encounter cannot be saved while an impact or temporal phase is pending.");
+
+        var schedulerState = _actionScheduler.CaptureState();
+        if (schedulerState.ActiveActions.Count > 0 || schedulerState.PendingActions is { Count: > 0 })
+            throw new InvalidOperationException("A combat encounter cannot be saved while scheduled or queued combat actions remain.");
+
+        var authorization = _saveSafetyAuthority?.EvaluateCombatCompletion()
+            ?? PlayerSaveAuthorizationDecision.Rejected(
+                "The host has not configured an authoritative combat-completion and world-safety provider.");
+        if (!authorization.IsAuthorized)
+            throw new InvalidOperationException(
+                authorization.Reason ?? "The host has not authorized completion of this combat encounter.");
+
+        _saveLifecycle.CompleteCombat();
+    }
+
+    /// <summary>Commits a player snapshot at a rest point outside combat.</summary>
+    public void SaveAtRest()
+    {
+        if (_pendingTickJournal is not null || _pendingImpactRetry is not null ||
+            _stepCoordinator.HasPendingTemporalPhase)
+            throw new InvalidOperationException("A rest save cannot be created while a combat tick is pending.");
+
+        var authorization = _saveSafetyAuthority?.EvaluateRestSave()
+            ?? PlayerSaveAuthorizationDecision.Rejected(
+                "The host has not configured an authoritative player/world safety provider.");
+        if (!authorization.IsAuthorized)
+            throw new InvalidOperationException(
+                authorization.Reason ?? "The host has not authorized a save at this location.");
+
+        _saveLifecycle.SaveAtRest();
+    }
+
     public SimulationInstant Now => _clock.Now;
 
-    /// <summary>Encounter action scheduler sharing the host's deterministic logical clock.</summary>
+    /// <summary>Combat adapter sharing the host's deterministic logical clock and generic action runtime.</summary>
     public CombatEncounterActionScheduler Actions => _actionScheduler;
 
-    /// <summary>Normalized combat command input routed into the encounter scheduler.</summary>
+    /// <summary>Actor-neutral immediate input router. Player discrete commands should use PlayerActions.</summary>
     public CombatActionInputRouter ActionInputs => _actionInputs;
+
+    /// <summary>COMBAT-010 player admission policy with separately persisted pending intents.</summary>
+    public PlayerCombatActionAdmissionPolicy PlayerActions => _playerActionAdmission;
 
     /// <summary>Authoritative decimal spatial state and root-motion simulation.</summary>
     public CombatSpatialSimulation Spatial => _spatialSimulation;
 
     /// <summary>Player-character repository sharing the same atomic save document as combat state.</summary>
-    public IPlayerCharacterRepository PlayerCharacters => _playerCharacters;
+    public IPlayerCharacterRepository PlayerCharacters => _playerCharacterRepository;
 
-    public ISoulWalletRepository SoulWallets => _soulWallets;
+    /// <summary>
+    /// Creates a new player and atomically persists its class baseline, initial Soul
+    /// wallet and derived basic/higher-energy pools. Legacy save backends do not support
+    /// this cross-domain creation transaction and fail closed.
+    /// </summary>
+    public Result<PlayerCharacterCreationResult> CreatePlayerCharacter(
+        EntityId playerId,
+        PlayerClass playerClass,
+        long initialSoulBalance)
+    {
+        if (_playerCharacterCreationService is null)
+            return Result<PlayerCharacterCreationResult>.Failure(new GameError(
+                "character.creation.transaction_unavailable",
+                "Atomic player creation requires the modular player-save transaction store."));
 
-    public IPlayerEnergyStateRepository PlayerEnergies => _playerEnergies;
+        lock (_identityGate)
+        {
+            if (_stateStore.TryGet(playerId, out _))
+                return Result<PlayerCharacterCreationResult>.Failure(new GameError(
+                    "character.creation.identity_in_use",
+                    "The requested identity is already registered in the combat runtime."));
+            return _playerCharacterCreationService.Create(playerId, playerClass, initialSoulBalance);
+        }
+    }
 
-    public PlayerEnergyStateService PlayerEnergy => _playerEnergyService;
+    /// <summary>Read-only player Soul wallet access. Mutations are not exposed by the runtime facade.</summary>
+    public MythicalExodus.Application.Economy.ISoulWalletReader SoulWallets => _soulWalletReader;
+
+    /// <summary>Read-only player energy access. Mutations must use the runtime's authorized commands.</summary>
+    public IPlayerEnergyStateReader PlayerEnergies => _playerEnergyReader;
+
+    /// <summary>
+    /// Credits a host-verified reward. The modular save store consumes the receipt
+    /// and advances the wallet in one durable compare-and-swap transaction.
+    /// </summary>
+    public Result<SoulWallet> CreditSoulReward(SoulRewardReceipt receipt) =>
+        _soulRewardService?.Credit(receipt) ??
+        Result<SoulWallet>.Failure(new GameError(
+            "souls.reward.authority_unavailable",
+            "Soul rewards require both a modular receipt-capable save store and an injected host reward authority."));
+
+    /// <summary>Spends energy through the runtime-owned revision-checked application service.</summary>
+    public Result<PlayerEnergyState> SpendPlayerEnergy(EntityId playerId, PlayerEnergyType energy, decimal amount) =>
+        _playerEnergyService.Spend(playerId, energy, amount);
+
+    /// <summary>Restores unlocked energy pools only when the injected host authority confirms a safe rest.</summary>
+    public Result<PlayerEnergyState> RestorePlayerEnergyAtRest(EntityId playerId) =>
+        _playerEnergyService.RestoreAtRest(playerId);
+
+    /// <summary>Unlocks a higher-energy specialization only when the injected host authority confirms its mission.</summary>
+    public Result<PlayerEnergyState> UnlockPlayerSpecialization(
+        EntityId playerId, PlayerEnergyType energy, decimal initialCurrent) =>
+        _playerEnergyService.UnlockAfterSpecialization(playerId, energy, initialCurrent);
+
+    // Test-only access. These writers are intentionally not part of the public runtime API.
+    internal ISoulWalletRepository SoulWalletRepository => _soulWallets;
+    internal IPlayerEnergyStateRepository PlayerEnergyRepository => _playerEnergies;
 
     public ProgressionCostCalculator ProgressionCosts => _combatantRegistration.ProgressionCosts;
 
@@ -393,8 +627,37 @@ public sealed class HeadlessCombatRuntime
     /// </summary>
     public void RegisterCombatant(CombatTemporalState state)
     {
+        lock (_identityGate)
+        {
+            ArgumentNullException.ThrowIfNull(state);
+            if (_playerCharacters.Load(state.EntityId) is not null)
+                throw new InvalidOperationException(
+                    $"Entity '{state.EntityId}' belongs to a saved player character; low-level registration requires an explicit combatant role.");
+
+            RegisterCombatantTemporalState(state);
+        }
+    }
+
+    /// <summary>
+    /// Low-level registration with an explicit role so tests/adapters can also
+    /// participate in action scheduling when they supply a prebuilt temporal state.
+    /// </summary>
+    public void RegisterCombatant(CombatTemporalState state, CombatantRole role)
+    {
+        lock (_identityGate)
+        {
+            ArgumentNullException.ThrowIfNull(state);
+            EnsurePlayerIdentityRoleCompatibility(state.EntityId, role);
+            RegisterCombatantTemporalState(state);
+            if (!_actionScheduler.IsRegistered(state.EntityId))
+                _actionScheduler.RegisterCombatant(state.EntityId, role);
+            PersistRuntimeCheckpointIfAllowed();
+        }
+    }
+
+    private void RegisterCombatantTemporalState(CombatTemporalState state)
+    {
         EnsureNoPendingTickRosterMutation();
-        ArgumentNullException.ThrowIfNull(state);
         if (state.LastProcessedAt != Now)
         {
             throw new ArgumentException(
@@ -413,39 +676,31 @@ public sealed class HeadlessCombatRuntime
     }
 
     /// <summary>
-    /// Low-level registration with an explicit role so tests/adapters can also
-    /// participate in action scheduling when they supply a prebuilt temporal state.
-    /// </summary>
-    public void RegisterCombatant(CombatTemporalState state, CombatantRole role)
-    {
-        RegisterCombatant(state);
-        if (!_actionScheduler.IsRegistered(state.EntityId))
-            _actionScheduler.RegisterCombatant(state.EntityId, role);
-        PersistRuntimeCheckpointIfAllowed();
-    }
-
-    /// <summary>
     /// Creates and registers a player, enemy, or boss from its authoritative
     /// definition. Derived statistics and initial resources are composed here.
     /// </summary>
     public void RegisterCombatant(CombatantDefinition definition)
     {
-        EnsureNoPendingTickRosterMutation();
-        ArgumentNullException.ThrowIfNull(definition);
-        _combatantRegistration.Register(definition);
-        if (definition.BodyCollisionMap is { } bodyCollisionMap)
-            _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
-        else
-            _bodyCollisionMaps.Remove(definition.EntityId);
-        using (SuppressRuntimeCheckpointPersistence())
+        lock (_identityGate)
         {
-            if (!_actionScheduler.IsRegistered(definition.EntityId))
-                _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
-            if (!_spatialSimulation.IsRegistered(definition.EntityId))
-                _spatialSimulation.Register(new CombatantSpatialState(
-                    definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+            EnsureNoPendingTickRosterMutation();
+            ArgumentNullException.ThrowIfNull(definition);
+            EnsurePlayerIdentityRoleCompatibility(definition.EntityId, definition.Role);
+            _combatantRegistration.Register(definition);
+            if (definition.BodyCollisionMap is { } bodyCollisionMap)
+                _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
+            else
+                _bodyCollisionMaps.Remove(definition.EntityId);
+            using (SuppressRuntimeCheckpointPersistence())
+            {
+                if (!_actionScheduler.IsRegistered(definition.EntityId))
+                    _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
+                if (!_spatialSimulation.IsRegistered(definition.EntityId))
+                    _spatialSimulation.Register(new CombatantSpatialState(
+                        definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+            }
+            PersistRuntimeCheckpointIfAllowed();
         }
-        PersistRuntimeCheckpointIfAllowed();
     }
 
     /// <summary>
@@ -454,29 +709,33 @@ public sealed class HeadlessCombatRuntime
     /// </summary>
     public void AttachRestoredCombatant(CombatantDefinition definition)
     {
-        ArgumentNullException.ThrowIfNull(definition);
-        if (_pendingTickJournal is not null &&
-            (!_actionScheduler.IsRegistered(definition.EntityId) || !_spatialSimulation.IsRegistered(definition.EntityId)))
-            throw new InvalidOperationException("A pending tick can only reattach combatants already present in its durable runtime snapshot.");
-        _combatantRegistration.AttachRestored(definition);
-        if (definition.BodyCollisionMap is { } bodyCollisionMap)
-            _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
-        else
-            _bodyCollisionMaps.Remove(definition.EntityId);
-        using (SuppressRuntimeCheckpointPersistence())
+        lock (_identityGate)
         {
-            if (!_actionScheduler.IsRegistered(definition.EntityId))
-                _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
-            if (!_spatialSimulation.IsRegistered(definition.EntityId))
-                _spatialSimulation.Register(new CombatantSpatialState(
-                    definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
-        }
-        PersistRuntimeCheckpointIfAllowed();
-        if (!_stateStore.GetActiveCombatants().Any(state => state.EntityId == definition.EntityId))
-        {
+            ArgumentNullException.ThrowIfNull(definition);
+            EnsurePlayerIdentityRoleCompatibility(definition.EntityId, definition.Role);
+            if (_pendingTickJournal is not null &&
+                (!_actionScheduler.IsRegistered(definition.EntityId) || !_spatialSimulation.IsRegistered(definition.EntityId)))
+                throw new InvalidOperationException("A pending tick can only reattach combatants already present in its durable runtime snapshot.");
+            _combatantRegistration.AttachRestored(definition);
+            if (definition.BodyCollisionMap is { } bodyCollisionMap)
+                _bodyCollisionMaps[definition.EntityId] = bodyCollisionMap;
+            else
+                _bodyCollisionMaps.Remove(definition.EntityId);
             using (SuppressRuntimeCheckpointPersistence())
-                _actionScheduler.SetCombatantActive(definition.EntityId, isActive: false);
+            {
+                if (!_actionScheduler.IsRegistered(definition.EntityId))
+                    _actionScheduler.RegisterCombatant(definition.EntityId, definition.Role);
+                if (!_spatialSimulation.IsRegistered(definition.EntityId))
+                    _spatialSimulation.Register(new CombatantSpatialState(
+                        definition.EntityId, CombatVector3.Zero, CombatFacing.Forward, CombatVector3.Zero));
+            }
             PersistRuntimeCheckpointIfAllowed();
+            if (!_stateStore.GetActiveCombatants().Any(state => state.EntityId == definition.EntityId))
+            {
+                using (SuppressRuntimeCheckpointPersistence())
+                    _actionScheduler.SetCombatantActive(definition.EntityId, isActive: false);
+                PersistRuntimeCheckpointIfAllowed();
+            }
         }
     }
 
@@ -539,6 +798,10 @@ public sealed class HeadlessCombatRuntime
     {
         EnsureNoPendingTickRosterMutation();
         _combatantRegistration.SetActive(entityId, isActive, Now);
+        if (!isActive)
+            _legacyQueuedActions.DiscardForCombatant(entityId, _actionScheduler);
+        if (!isActive)
+            _playerActionAdmission.DiscardForCombatant(entityId);
         if (_actionScheduler.IsRegistered(entityId))
             _actionScheduler.SetCombatantActive(entityId, isActive);
     }
@@ -769,6 +1032,10 @@ public sealed class HeadlessCombatRuntime
         }
 
         ArgumentNullException.ThrowIfNull(impactRequests);
+
+        if (!_saveLifecycle.IsCombatInProgress)
+            _saveLifecycle.BeginCombat();
+
         var activeIds = _stateStore.GetActiveCombatants()
             .Select(state => state.EntityId)
             .ToHashSet();
@@ -837,6 +1104,8 @@ public sealed class HeadlessCombatRuntime
         {
             _spatialSimulation.AdvanceOneTick(tick, _actionScheduler.GetAllActiveActions());
             _actionScheduler.AdvanceTo(tick);
+            _legacyQueuedActions.ProcessAtCurrentInstant(_actionScheduler);
+            _playerActionAdmission.ProcessAtCurrentInstant();
         }
 
         var activeActionIds = _actionScheduler.GetAllActiveActions()
@@ -1236,6 +1505,16 @@ public sealed class HeadlessCombatRuntime
         return result;
     }
 
+    /// <summary>
+    /// Disposes the session without completing an active encounter. Any uncommitted
+    /// combat mutations are discarded and the previous safe snapshot remains authoritative.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_saveLifecycle is IDisposable disposable)
+            disposable.Dispose();
+    }
+
     private CombatantImpactContext RefreshContext(CombatantImpactContext context)
     {
         if (!_stateStore.TryGet(context.EntityId, out var state) || state is null)
@@ -1248,6 +1527,92 @@ public sealed class HeadlessCombatRuntime
             state.DebtCapacity,
             state.DebtDecayTimeSeconds,
             state.Revision);
+    }
+
+    private sealed class SoulWalletReadOnlyView(ISoulWalletRepository inner) : MythicalExodus.Application.Economy.ISoulWalletReader
+    {
+        public SoulWallet? LoadWallet(EntityId playerId) => inner.LoadWallet(playerId);
+        public IReadOnlyList<SoulWallet> LoadAllWallets() => inner.LoadAllWallets();
+    }
+
+    private sealed class PlayerEnergyReadOnlyView(IPlayerEnergyStateRepository inner) : IPlayerEnergyStateReader
+    {
+        public PlayerEnergyState? LoadEnergyState(EntityId playerId) => inner.LoadEnergyState(playerId);
+        public IReadOnlyList<PlayerEnergyState> LoadAllEnergyStates() => inner.LoadAllEnergyStates();
+    }
+
+    private sealed class RoleAwarePlayerCharacterRepository(
+        IPlayerCharacterRepository inner,
+        ICombatTemporalStateStore combatStateStore,
+        CombatantRegistrationService combatantRegistration,
+        bool enforceAtomicProfileWrites,
+        object identityGate) : IPlayerCharacterRepository
+    {
+        public void Save(PlayerCharacter character)
+        {
+            ArgumentNullException.ThrowIfNull(character);
+            lock (identityGate)
+            {
+                if (!enforceAtomicProfileWrites)
+                {
+                    if (combatStateStore.TryGet(character.Id, out _))
+                    {
+                        if (!combatantRegistration.IsPlayerDefinitionAttached(character.Id))
+                            throw new InvalidOperationException(
+                                $"Player character '{character.Id}' cannot claim an identity already registered by a combatant without an attached Player definition.");
+                        if (!combatantRegistration.IsPlayerDefinitionCompatible(character))
+                            throw new InvalidOperationException(
+                                $"Player character '{character.Id}' cannot change attributes while its combat definition is attached; use the atomic progression transaction.");
+                    }
+                    inner.Save(character);
+                    return;
+                }
+
+                if (combatStateStore.TryGet(character.Id, out _))
+                {
+                    if (!combatantRegistration.IsPlayerDefinitionAttached(character.Id))
+                        throw new InvalidOperationException(
+                            $"Player character '{character.Id}' cannot claim an identity already registered by a combatant without an attached Player definition.");
+                    if (!combatantRegistration.IsPlayerDefinitionCompatible(character))
+                        throw new InvalidOperationException(
+                            $"Player character '{character.Id}' cannot change attributes while its combat definition is attached; use the atomic progression transaction.");
+                }
+
+                var persisted = inner.Load(character.Id);
+                if (persisted is null)
+                {
+                    var baseline = PlayerClassDefaults.GetInitialAttributes(character.Class);
+                    if (character.Level != 1 ||
+                        character.InitialAttributes != baseline ||
+                        character.Attributes != baseline)
+                        throw new InvalidOperationException(
+                            "A new character repository write must use the approved level-one class baseline; use PlayerCharacterCreationService for an atomic player aggregate.");
+                    inner.Save(character);
+                    return;
+                }
+
+                if (persisted.Class != character.Class ||
+                    persisted.InitialAttributes != character.InitialAttributes ||
+                    persisted.Attributes != character.Attributes ||
+                    persisted.IsActive != character.IsActive)
+                    throw new InvalidOperationException(
+                        $"Player character '{character.Id}' cannot change its persisted profile through the repository; use the atomic progression transaction.");
+            }
+        }
+
+        public PlayerCharacter? Load(EntityId entityId) => inner.Load(entityId);
+
+        public IReadOnlyList<PlayerCharacter> LoadAll() => inner.LoadAll();
+
+        public bool Delete(EntityId entityId)
+        {
+            lock (identityGate)
+            {
+                if (combatStateStore.TryGet(entityId, out _))
+                    return false;
+                return inner.Delete(entityId);
+            }
+        }
     }
 
     private sealed class HeadlessMuertebenditaEligibilitySink : IMuertebenditaEligibilitySink

@@ -74,20 +74,23 @@ public sealed class PlayerEnergyStateServiceTests
             var initial = PlayerEnergyState.Create(playerId, CreateStatistics())
                 .TrySpend(PlayerEnergyType.Aura, 10m).Value;
             store.SaveEnergyState(initial);
-            var service = new PlayerEnergyStateService(store);
+            var authority = new TestPlayerEnergyMutationAuthority();
+            var service = new PlayerEnergyStateService(store, mutationAuthority: authority);
 
             Assert.Equal("energy.rest.not_authorized",
-                service.RestoreAtRest(playerId, false).Error!.Code);
+                service.RestoreAtRest(playerId).Error!.Code);
             Assert.Equal("energy.unlock.authorization_required",
-                service.UnlockAfterSpecialization(playerId, PlayerEnergyType.NaturalEnergy, 5m, false).Error!.Code);
+                service.UnlockAfterSpecialization(playerId, PlayerEnergyType.NaturalEnergy, 5m).Error!.Code);
 
+            authority.AllowSpecializationUnlock = true;
             var unlocked = service.UnlockAfterSpecialization(
-                playerId, PlayerEnergyType.NaturalEnergy, 5m, true);
+                playerId, PlayerEnergyType.NaturalEnergy, 5m);
             Assert.True(unlocked.IsSuccess);
             Assert.True(unlocked.Value.NaturalEnergyUnlocked);
             Assert.Equal(5m, unlocked.Value.NaturalEnergy.Current);
 
-            var rested = service.RestoreAtRest(playerId, true);
+            authority.AllowRestRestore = true;
+            var rested = service.RestoreAtRest(playerId);
             Assert.True(rested.IsSuccess);
             Assert.Equal(rested.Value.Aura.Maximum, rested.Value.Aura.Current);
             Assert.Equal(rested.Value.NaturalEnergy.Maximum, rested.Value.NaturalEnergy.Current);
@@ -96,6 +99,23 @@ public sealed class PlayerEnergyStateServiceTests
         {
             DeleteSave(path);
         }
+    }
+
+    private sealed class TestPlayerEnergyMutationAuthority : IPlayerEnergyMutationAuthority
+    {
+        public bool AllowRestRestore { get; set; }
+        public bool AllowSpecializationUnlock { get; set; }
+
+        public PlayerEnergyMutationAuthorizationDecision EvaluateRestRestore(EntityId playerId) =>
+            AllowRestRestore
+                ? PlayerEnergyMutationAuthorizationDecision.Authorized()
+                : PlayerEnergyMutationAuthorizationDecision.Rejected("Test host denied rest restoration.");
+
+        public PlayerEnergyMutationAuthorizationDecision EvaluateSpecializationUnlock(
+            EntityId playerId, PlayerEnergyType energy) =>
+            AllowSpecializationUnlock
+                ? PlayerEnergyMutationAuthorizationDecision.Authorized()
+                : PlayerEnergyMutationAuthorizationDecision.Rejected("Test host denied specialization unlock.");
     }
 
     private static ResourceStatisticsContract CreateStatistics()
