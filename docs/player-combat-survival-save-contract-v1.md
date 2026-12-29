@@ -1,6 +1,6 @@
 # Player combat-survival save contract v1
 
-**Status:** domain contract, codec, modular repository, atomic loader/restorer and modular headless-runtime integration implemented in PR #96. Legacy JSON/SQLite constructors remain for compatibility; world persistence and deployment-wide legacy import/cutover are outside this integration.
+**Status (29 December 2026):** domain contract, codec, modular repository, atomic loader/restorer and modular headless-runtime integration are implemented and integrated in main. Legacy JSON/SQLite constructors remain for compatibility; world persistence and deployment-wide legacy import/cutover are outside this integration.
 
 ## 1. Purpose and ownership
 

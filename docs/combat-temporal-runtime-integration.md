@@ -1,6 +1,6 @@
 # Integración temporal del combate — Mythical Exodus
 
-**Alcance actualizado (17 de diciembre de 2026):** este documento describe el runtime temporal y los constructores legacy JSON/SQLite, que conservan su propio checkpoint y agregado operativo. La ruta modular SAVE-01 de PR #96 usa `.sav` para los cuatro dominios player-owned y un almacén temporal en memoria para el encuentro; no debe interpretarse este documento legacy como el contrato del nuevo `.sav`.
+**Alcance actualizado (17 de diciembre de 2026):** este documento describe el runtime temporal y los constructores legacy JSON/SQLite, que conservan su propio checkpoint y agregado operativo. La ruta modular SAVE-01 integrada en main usa `.sav` para los cuatro dominios principales player-owned y una sección adicional opcional de recibos y un almacén temporal en memoria para el encuentro; no debe interpretarse este documento legacy como el contrato del nuevo `.sav`.
 
 ## 1. Composición del host
 

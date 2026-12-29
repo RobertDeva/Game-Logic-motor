@@ -1,6 +1,6 @@
 # Runtime checkpoint and action-event delivery contract v1
 
-**Status update (17 December 2026):** this document records the operational checkpoint contract of the legacy JSON/SQLite runtime. Its statements that SAVE-01 is not enforced apply to those legacy constructors. The modular runtime introduced by PR #96 uses a player-owned `.sav` snapshot and an in-memory encounter store; it does not restore operational checkpoints or resume interrupted combat.
+**Status update (17 December 2026):** this document records the operational checkpoint contract of the legacy JSON/SQLite runtime. Its statements that SAVE-01 is not enforced apply to those legacy constructors. The modular runtime integrated in main uses a player-owned `.sav` snapshot and an in-memory encounter store; it does not restore operational checkpoints or resume interrupted combat.
 
 ## Current ownership
 

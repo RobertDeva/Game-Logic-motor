@@ -1,6 +1,6 @@
 # SAVE-01 — Modular player-save migration design v2
 
-**Status (17 December 2026):** the modular runtime integration described in this document is implemented and tested on PR #96's branch. The PR remains open/draft and unmerged. This document supersedes the six-section target proposed in v1. Deployment-wide legacy cutover and world persistence remain outside the implementation.
+**Status (29 December 2026):** the modular runtime integration described in this document is implemented and integrated in main through PRs #88/#89/#91/#92/#94/#95. The post-merge CI run 52575153624 completed successfully. This document supersedes the six-section target proposed in v1. Deployment-wide legacy cutover and world persistence remain outside the implementation.
 
 ## 1. Governing rule
 

@@ -51,7 +51,13 @@ No existe todavía una política aprobada de mezcla para dos perfiles root motio
 - El estado espacial es runtime y no se incluye todavía en el documento de guardado JSON.
 - El registro inicial del runtime coloca al combatiente en (0,0,0), mirando +Z; los adaptadores pueden establecer un estado espacial explícito.
 
-## 7. Locomoción direccional continua\n\n`CombatSpatialSimulation.SetContinuousMovementInput` recibe una dirección local (lateral/delante) y una velocidad en unidades de mundo por tick. La dirección se normaliza con aritmética decimal determinista; por tanto, caminar en diagonal conserva exactamente la misma magnitud de velocidad que caminar en una dirección cardinal. La dirección local se transforma al mundo mediante `CombatFacing`.\n\nLa entrada se mantiene hasta que el host la sustituye o la limpia (`ClearContinuousMovementInput` o dirección cero). No genera acciones, no consume las colas de COMBAT-010 y no se registra como estado persistente: es una entrada transitoria del host. En cada tick, si el combatiente ejecuta un perfil root motion activo, ese perfil tiene precedencia y la locomoción continua no añade desplazamiento en ese tick. Al no existir input ni root motion, la velocidad por tick pasa a cero. La velocidad se recibe como parámetro; su cálculo a partir de Agilidad, carga, equipo, terreno y estados todavía debe definirse en el sistema de estadísticas/movimiento.\n\n## 8. Pruebas
+## 7. Locomoción direccional continua
+
+`CombatSpatialSimulation.SetContinuousMovementInput` recibe una dirección local (lateral/delante) y una velocidad en unidades de mundo por tick. La dirección se normaliza con aritmética decimal determinista; por tanto, caminar en diagonal conserva exactamente la misma magnitud de velocidad que caminar en una dirección cardinal. La dirección local se transforma al mundo mediante `CombatFacing`.
+
+La entrada se mantiene hasta que el host la sustituye o la limpia (`ClearContinuousMovementInput` o dirección cero). No genera acciones, no consume las colas de COMBAT-010 y no se registra como estado persistente: es una entrada transitoria del host. En cada tick, si el combatiente ejecuta un perfil root motion activo, ese perfil tiene precedencia y la locomoción continua no añade desplazamiento en ese tick. Al no existir input ni root motion, la velocidad por tick pasa a cero. La velocidad se recibe como parámetro; su cálculo a partir de Agilidad, carga, equipo, terreno y estados todavía debe definirse en el sistema de estadísticas/movimiento.
+
+## 8. Pruebas
 
 La suite cubre:
 - transformación del desplazamiento local según orientación;
@@ -61,3 +67,8 @@ La suite cubre:
 - cola de una segunda acción root motion ante ausencia de política de mezcla.
 
 La CI de PR #47 completó build y 472/472 pruebas tras corregir una expectativa de prueba sobre la velocidad al finalizar el movimiento. No se afirma validación de geometría ni de combate jugable completo.
+
+
+## Addendum — movimiento direccional continuo (29 de diciembre de 2026)
+
+La locomoción direccional continua descrita en la sección 7 está integrada en main mediante PR #95. La entrada sigue siendo transitoria y el host suministra la velocidad por tick. Esta integración no añade colisión de cuerpo contra obstáculos ni respuesta de deslizamiento; esas capacidades pertenecen a la siguiente etapa de arquitectura.

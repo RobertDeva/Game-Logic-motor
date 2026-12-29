@@ -1,6 +1,6 @@
 # Almacén compartido de guardado — v1.0 (ruta legacy)
 
-> **Estado actualizado (17 de diciembre de 2026):** este documento describe el agregado histórico `JsonCombatTemporalStateStore` / `SqliteCombatTemporalStateStore`. No es el contrato del runtime modular SAVE-01 de PR #96. La ruta modular utiliza `.sav` JSON por slot y mantiene el estado temporal del encuentro en memoria.
+> **Estado actualizado (17 de diciembre de 2026):** este documento describe el agregado histórico `JsonCombatTemporalStateStore` / `SqliteCombatTemporalStateStore`. No es el contrato del runtime modular SAVE-01 integrado en main. La ruta modular utiliza `.sav` JSON por slot y mantiene el estado temporal del encuentro en memoria.
 
 ## Decisión
 
@@ -8,7 +8,7 @@ El documento versionado compartido conserva los dominios que históricamente par
 
 El documento contiene estado de combate temporal, personajes, wallets de Almas, estados de energía, IDs de impactos comprometidos y outbox. No es todavía un guardado integral del mundo.
 
-**Advertencia de alcance:** las secciones siguientes describen el diseño legacy para mantener compatibilidad y facilitar importación. No deben interpretarse como el formato del snapshot modular. La separación SAVE-01 está implementada en la composición modular de PR #96, pero el mundo persistente y el cutover por instalación siguen pendientes.
+**Advertencia de alcance:** las secciones siguientes describen el diseño legacy para mantener compatibilidad y facilitar importación. No deben interpretarse como el formato del snapshot modular. La separación SAVE-01 está implementada en la composición modular integrada en main, pero el mundo persistente y el cutover por instalación siguen pendientes.
 
 ## 1. Puertos y propiedad
 

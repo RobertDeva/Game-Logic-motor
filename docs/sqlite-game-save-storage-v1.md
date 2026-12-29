@@ -1,6 +1,6 @@
 # SQLite game-save storage v1 — ruta heredada de compatibilidad
 
-> **Estado actualizado (17 de diciembre de 2026):** este documento describe la ruta histórica SQLite de `JsonCombatTemporalStateStore`. No describe el backend del runtime modular SAVE-01. La ruta modular utiliza archivos JSON `.sav` por slot mediante `JsonFileSaveTransactionStore`.
+> **Estado actualizado (17 de diciembre de 2026):** este documento describe la ruta histórica SQLite de `JsonCombatTemporalStateStore`. No describe el backend del runtime modular SAVE-01 integrado en main. La ruta modular utiliza archivos JSON `.sav` por slot mediante `JsonFileSaveTransactionStore`.
 
 ## Decision
 

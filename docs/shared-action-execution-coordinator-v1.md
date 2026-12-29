@@ -1,6 +1,6 @@
 # Shared Action Execution Coordinator v1
 
-**Status:** implemented on `feature/shared-action-execution-coordinator-v1`; stacked review: PR #91.
+**Status (29 December 2026):** implemented and integrated in main through PR #91 as part of the stacked chain #88/#89/#91/#92/#94/#95.
 
 ## Purpose
 

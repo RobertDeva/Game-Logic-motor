@@ -1,6 +1,6 @@
 # Separación de admisión, ejecución y persistencia del combate
 
-**Estado:** implementación realizada y validada en CI #1023 (build, pruebas y benchmarks completos).  
+**Estado (29 de diciembre de 2026):** implementación integrada en main mediante la cadena #88/#89/#91/#92/#94/#95; CI posterior al merge completa correctamente.  
 **Rama:** `refactor/combat-scheduler-neutral-admission-v1`  
 **Base:** `feature/combat-player-input-admission-v1` en `030217e1ed38abfd9f3bc6df04f82babc0fe33b0`.
 

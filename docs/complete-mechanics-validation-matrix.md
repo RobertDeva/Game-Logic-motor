@@ -1,7 +1,7 @@
 # Complete mechanics validation matrix
 
-**Baseline commit:** `0633c3e990209eefd3692a0ecfcebe92df2fedd0` (PR #78 y #79 integradas)  
-**Last reconciled:** 13 December 2026  
+**Baseline commit:** `4e161416d84636e27e7f31194401e14af8c8b4f6` (PR #88, #89, #91, #92, #94 y #95 integradas)  
+**Last reconciled:** 29 December 2026  
 **Purpose:** separate production implementation, focused tests, runtime integration evidence, stress evidence and designed-but-not-implemented mechanics. This matrix is a validation contract, not a claim that every proposed scenario has already been executed.
 
 ## Validation rules
@@ -114,3 +114,25 @@ A scenario passes only when:
 ## Current interpretation
 
 The repository has focused unit coverage, spatial/geometry integration, a real two-player short exchange, weapon-clash runtime integration, four cross-system campaign scenarios, legacy SQLite/JSON persistence tests, modular `.sav` persistence/recovery tests and performance benchmarks. PR #96 remains open/draft; these SAVE-01 additions are branch evidence, not yet part of `main`. This is meaningful integration progress, but it is not one complete end-to-end test of every mechanic in a full game encounter or world simulation.
+
+
+## Addendum — integración y nueva arquitectura (29 de diciembre de 2026)
+
+### Integrado y validado en main
+
+- Admisión de input del jugador COMBAT-010 y separación entre política de admisión, scheduler del encuentro y runtime compartido de acciones.
+- Coordinador genérico de ejecución de acciones y contrato de entrega de eventos de timeline.
+- Contratos de checkpoint y ciclo de vida del host SAVE-01.
+- Sistema independiente de guardado modular .sav, CAS por revisión, escritura atómica y lease exclusivo de slot.
+- Importación legacy explícita JSON/SQLite sin convertir esas rutas en el backend del nuevo runtime.
+- Movimiento direccional continuo relativo al facing, normalizado con decimal y subordinado a root motion.
+
+### Sigue sin estar implementado
+
+- Barrido general de cuerpo contra obstáculo con primer tiempo de contacto y normal fiable.
+- Respuesta física de movimiento y deslizamiento iterativo.
+- Máquina de estados de locomoción, transiciones contextuales y fórmulas de movimiento completas.
+- Grafo authored de movimiento, A*, navegación local y evitación entre agentes.
+- Pipeline general del mundo, Event Bus de producción, snapshot global para renderer y persistencia espacial.
+
+La CI posterior al merge de main completó Restore, Build, Test y benchmarks en la ejecución 52575153624. Esta evidencia valida el árbol integrado, no la implementación de los sistemas que siguen marcados como pendientes.

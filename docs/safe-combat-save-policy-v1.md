@@ -1,6 +1,6 @@
 # SAVE-01 — política de guardado en límites seguros
 
-**Estado (17 de diciembre de 2026):** la integración modular del runtime headless está implementada y probada en la rama `feature/headless-combat-encounter-restart-v1`, mediante PR #96 (abierta, en borrador y sin fusionar). La persistencia real del mundo y el cutover de cada instalación siguen pendientes.
+**Estado (29 de diciembre de 2026):** la integración modular del runtime headless está implementada e integrada en main mediante la cadena #88/#89/#91/#92/#94/#95; la CI posterior al merge completó correctamente. La persistencia real del mundo y el cutover de cada instalación siguen pendientes.
 
 ## 1. Regla del jugador
 

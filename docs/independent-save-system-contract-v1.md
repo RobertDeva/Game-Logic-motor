@@ -1,6 +1,6 @@
 # Independent save system and data transaction contract — v1
 
-**Status:** independent contract and atomic JSON `.sav` adapter implemented; host integration and authoritative safety contracts remain open.
+**Status (29 December 2026):** independent SaveSystem contracts, atomic JSON `.sav` adapter and modular Headless runtime integration are implemented and integrated in main. The production world adapter and deployment-wide legacy cutover remain outside the current implementation.
 
 ## 1. Responsibility boundary
 

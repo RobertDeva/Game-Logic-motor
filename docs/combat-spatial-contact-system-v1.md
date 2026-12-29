@@ -79,3 +79,8 @@ For named body maps, the headless runtime passes every actual swept contact's we
 5. Verify all authored combatant profiles have appropriate body-zone maps; do not fabricate dimensions for unspecified body types.
 
 These are implementation and content-validation requirements, not reasons to weaken the geometric or execution contracts above.
+
+
+## Addendum — alcance del barrido (29 December 2026)
+
+The current weapon/body sweep uses deterministic adaptive substeps between sampled endpoint poses. It reports the first sampled intersection, not an analytic earliest time of impact for arbitrary shapes. The current shape set is sphere/capsule; this detector is not a general body-versus-world-obstacle sweep and does not implement movement response or sliding. Rotation between the endpoint samples is not reconstructed by the current sweep.

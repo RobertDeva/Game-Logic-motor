@@ -1,8 +1,8 @@
 # Architecture dependency audit v1
 
-**Branch:** `refactor/combat-scheduler-neutral-admission-v1`  
+**Integrated baseline:** main, 29 December 2026.  
 **Scope:** project references and concrete source-level dependencies on the combat/runtime path.  
-**Status:** initial dependency violations corrected; the remaining inward/outward references are intentional and documented.
+**Status:** initial dependency violations corrected; the remaining inward/outward references are intentional and documented. The integration chain is now merged.
 
 ## 1. Project dependency graph
 
