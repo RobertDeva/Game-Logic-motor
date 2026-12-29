@@ -144,7 +144,7 @@ public sealed class CombatCapsuleMovementSolverTests
         var obstacles = new[]
         {
             Box(new CombatVector3(1m, -10m, -10m), new CombatVector3(2m, 10m, 10m)),
-            Box(new CombatVector3(-10m, -10m, 1m), new CombatVector3(10m, 10m, 2m))
+            Box(new CombatVector3(-10m, -10m, 1.5m), new CombatVector3(10m, 10m, 2.5m))
         };
 
         var result = CombatCapsuleMovementSolver.Solve(
