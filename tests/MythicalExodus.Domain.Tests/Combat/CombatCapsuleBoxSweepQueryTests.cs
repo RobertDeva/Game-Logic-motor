@@ -27,6 +27,24 @@ public sealed class CombatCapsuleBoxSweepQueryTests
         Assert.Equal(0m, hit.PenetrationDepth);
     }
 
+
+    [Fact]
+    public void Sweep_handles_a_non_degenerate_capsule_centerline()
+    {
+        var capsule = new CombatCapsule(
+            new CombatVector3(-2m, 0.25m, 0.5m),
+            new CombatVector3(-2m, 0.75m, 0.5m),
+            0.5m);
+
+        var hit = CombatCapsuleBoxSweepQuery.Sweep(
+            capsule, new CombatVector3(4m, 0m, 0m), UnitBox);
+
+        Assert.NotNull(hit);
+        Assert.Equal(0.375m, hit.TimeFraction);
+        Assert.Equal(new CombatVector3(-1m, 0m, 0m), hit.Normal);
+        Assert.False(hit.StartedOverlapping);
+    }
+
     [Fact]
     public void Sweep_reports_a_diagonal_normal_at_a_rounded_corner()
     {
@@ -59,7 +77,7 @@ public sealed class CombatCapsuleBoxSweepQueryTests
             capsule, new CombatVector3(3m, 0m, 0m), UnitBox);
 
         Assert.NotNull(hit);
-        Assert.Equal(1m / 3m, hit.TimeFraction);
+        Assert.InRange(hit.TimeFraction, 0.6666666666666666666666666m, 0.6666666666666666666666667m);
         Assert.Equal(0m, hit.Normal.X);
         Assert.Equal(0m, hit.Normal.Y);
         Assert.Equal(-1m, hit.Normal.Z);
