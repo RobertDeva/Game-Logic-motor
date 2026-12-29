@@ -1,10 +1,10 @@
-# Capsule-versus-box sweep v1
+# Capsule-versus-box sweep and single-contact response v1
 
 ## Purpose and boundary
 
-This increment introduces the first environment-collision query for locomotion. It is independent of weapon/body contact detection and does not alter combat hit resolution, the action scheduler, continuous movement input, root motion, persistence or the runtime tick order.
+This increment introduces an isolated environment-collision query for locomotion and a separate single-contact movement response. It is independent of weapon/body contact detection and does not alter combat hit resolution, the action scheduler, continuous movement input, root motion, persistence or the runtime tick order.
 
-The query accepts a world-space capsule, a requested linear displacement and a stationary axis-aligned box. It returns the earliest contact within that displacement, or no hit. It does not move the capsule or decide how the host should respond.
+The query accepts a world-space capsule, a requested linear displacement and a stationary axis-aligned box. It returns the earliest contact within that displacement, or no hit. The response resolver consumes one hit and returns the accepted displacement after removing movement directed into that contact plane. Neither type mutates an entity or integrates with the runtime.
 
 ## Geometry contract
 
@@ -24,23 +24,34 @@ The capsule radius is treated as a spherical Minkowski expansion around its cent
 
 The closest segment-to-box point is found by partitioning the segment parameter at each coordinate crossing of a box face. Within each interval, the squared distance is a quadratic and its minimum is evaluated analytically. Distance over a linear translation against a convex box is convex; a deterministic bounded minimization locates the minimum distance over the tick, followed by bisection to find the first radius crossing. Search loops have fixed upper bounds and use decimal arithmetic.
 
+## Single-contact movement response
+
+`CombatCapsuleMovementResponseResolver` receives the requested displacement and one detected hit:
+
+1. It accepts the fraction of movement up to first contact.
+2. It computes the unconsumed displacement.
+3. It removes only the component of that remainder directed into the obstacle (negative dot product against the outward normal).
+4. It preserves tangential movement and movement directed away from the obstacle.
+
+This is the geometric basis for sliding along one contact plane. The resolver does not apply a skin offset, friction, bounce, or depenetration. If the sweep starts overlapped, it still removes inward motion but leaves positional correction to a separate policy.
+
 ## Initial-overlap normal
 
 When the centerline is already inside the box, the closest-point vector cannot define a normal. The query chooses the nearest box face with a stable tie order: X-, X+, Y-, Y+, Z-, Z+. The resulting normal points toward that exit face. This is a geometric fallback only; depenetration amount and policy remain the caller's responsibility.
 
 ## Explicit non-goals
 
-- No sliding, projection of remaining displacement, bounce, friction or surface material response.
 - No multiple-obstacle iteration or contact manifold aggregation.
 - No rotating capsule sweep or moving obstacle.
 - No broad-phase index or world geometry repository.
 - No player body dimensions, traversal profiles or locomotion state transitions.
-- No changes to weapon/body sweeps or combat contacts.
+- No runtime integration or changes to weapon/body sweeps and combat contacts.
+- No friction, bounce, surface materials, skin offset or depenetration policy.
 
 ## Validation
 
-The headless tests cover face contact, rounded corner contact, edge contact, vertex contact, initial penetration, initial tangency, a clear miss, zero displacement, deterministic repeated results and invalid box bounds.
+The headless tests cover face contact, rounded corner contact, edge contact, vertex contact, initial penetration, initial tangency, a clear miss, zero displacement, deterministic repeated results and invalid box bounds. Movement-response tests cover first-contact travel, tangential projection, motion away from the surface, initial-overlap inward-motion rejection and null validation.
 
 ## Acceptance caveat
 
-The result is an earliest contact estimate to the precision of bounded decimal minimization and bisection, not a symbolic closed-form time of impact. Before using it as the authoritative response boundary, CI and additional numerical edge-case tests must pass. A later increment should add multi-box scenarios and movement response only after this detector's contract is stable.
+The time of impact is an estimate to the precision of bounded decimal minimization and bisection, not a symbolic closed-form result. The single-contact response is intentionally not a complete character controller: a caller must query other obstacles and repeat the sweep/response cycle to resolve corners and multiple simultaneous contacts. Keep both pieces isolated until those cases have dedicated tests and the complete movement loop is validated.
