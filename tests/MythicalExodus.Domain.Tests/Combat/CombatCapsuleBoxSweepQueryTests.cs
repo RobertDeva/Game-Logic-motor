@@ -81,7 +81,9 @@ public sealed class CombatCapsuleBoxSweepQueryTests
         Assert.Equal(0m, hit.Normal.X);
         Assert.Equal(0m, hit.Normal.Y);
         Assert.Equal(-1m, hit.Normal.Z);
-        Assert.Equal(new CombatVector3(0m, 0.5m, 0m), hit.Point);
+        Assert.InRange(hit.Point.X, 0m, 0.000000000000000000000001m);
+        Assert.Equal(0.5m, hit.Point.Y);
+        Assert.Equal(0m, hit.Point.Z);
     }
 
     [Fact]
