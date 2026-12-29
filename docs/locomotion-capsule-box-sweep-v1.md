@@ -39,6 +39,10 @@ This is the geometric basis for sliding along one contact plane. The resolver do
 
 When the centerline is already inside the box, the closest-point vector cannot define a normal. The query chooses the nearest box face with a stable tie order: X-, X+, Y-, Y+, Z-, Z+. The resulting normal points toward that exit face. This is a geometric fallback only; depenetration amount and policy remain the caller's responsibility.
 
+## Simultaneous contact manifold projection
+
+`CombatCapsuleMovementContactManifoldResolver` adds a pure geometric projection for a set of simultaneous contact planes. Given a requested remaining displacement and outward contact normals, it finds the closest displacement satisfying a non-inward dot product against every plane. It enumerates independent active constraint sets of up to three planes, which is sufficient for a three-dimensional displacement, and checks each candidate against the full contact set. Normals are normalized, deduplicated and sorted before evaluation so input order and duplicate contacts do not change the result. This handles orthogonal wall corners and three-plane corners without sequential projection order bias. It does not discover contacts, choose a time-of-impact group, move the capsule, or iterate across separate collision times.
+
 ## Explicit non-goals
 
 - No multiple-obstacle iteration or contact manifold aggregation.
