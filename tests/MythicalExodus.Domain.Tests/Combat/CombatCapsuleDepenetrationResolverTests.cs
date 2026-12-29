@@ -86,6 +86,24 @@ public sealed class CombatCapsuleDepenetrationResolverTests
     }
 
     [Fact]
+    public void Resolve_respects_the_candidate_search_limit()
+    {
+        var capsule = PointCapsule(new CombatVector3(0.75m, 0.75m, 0.5m), 0.5m);
+        var obstacles = new[]
+        {
+            Box(new CombatVector3(1m, -2m, -2m), new CombatVector3(2m, 2m, 2m)),
+            Box(new CombatVector3(-2m, 1m, -2m), new CombatVector3(2m, 2m, 2m))
+        };
+
+        var result = CombatCapsuleDepenetrationResolver.Resolve(
+            capsule, obstacles, maximumCandidates: 1);
+
+        Assert.Equal(CombatCapsuleDepenetrationStatus.NoValidatedCandidate, result.Status);
+        Assert.Equal(1, result.CandidatesTested);
+        Assert.Equal(CombatVector3.Zero, result.Correction);
+    }
+
+    [Fact]
     public void Resolve_rejects_invalid_arguments()
     {
         var capsule = PointCapsule(CombatVector3.Zero);
@@ -96,6 +114,8 @@ public sealed class CombatCapsuleDepenetrationResolverTests
             CombatCapsuleDepenetrationResolver.Resolve(capsule, null!));
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             CombatCapsuleDepenetrationResolver.Resolve(capsule, Array.Empty<CombatAxisAlignedBox>(), 0m));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            CombatCapsuleDepenetrationResolver.Resolve(capsule, Array.Empty<CombatAxisAlignedBox>(), maximumCandidates: 0));
         Assert.Throws<ArgumentException>(() =>
             CombatCapsuleDepenetrationResolver.Resolve(capsule, new CombatAxisAlignedBox[] { null! }));
     }
