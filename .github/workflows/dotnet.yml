@@ -1,10 +1,12 @@
 name: .NET
 
+# Includes the shared action coordinator integration branch for push validation.
+
 on:
   push:
-    branches: [ main, refactor/combat-scheduler-neutral-admission-v1 ]
+    branches: [ '**' ]
   pull_request:
-    branches: [ main, feature/combat-player-input-admission-v1, refactor/combat-scheduler-neutral-admission-v1 ]
+    branches: [ '**' ]
 
 permissions:
   contents: read

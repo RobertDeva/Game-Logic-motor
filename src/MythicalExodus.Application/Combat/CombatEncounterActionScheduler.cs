@@ -81,6 +81,7 @@ public sealed class CombatEncounterActionScheduler
 {
     private readonly Dictionary<EntityId, CombatantActionState> _combatants = [];
     private readonly ActionExecutionRuntime _runtime;
+    private readonly ActionExecutionCoordinator _executionCoordinator;
     private int _stateChangedSuppressionDepth;
 
     public CombatEncounterActionScheduler(long initialTick = 0)
@@ -92,6 +93,7 @@ public sealed class CombatEncounterActionScheduler
     public CombatEncounterActionScheduler(ActionExecutionRuntime runtime)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
+        _executionCoordinator = new ActionExecutionCoordinator(_runtime);
     }
 
     public event Action? StateChanged;
@@ -339,6 +341,29 @@ public sealed class CombatEncounterActionScheduler
             state.RecoveryTicks, active, cancellation, state.ActivePhaseStartsAtTick, root);
     }
 
+    /// <summary>
+    /// Validates a policy-owned pending action's authored timeline while restoring
+    /// its checkpoint, rather than deferring malformed-data failures until a later tick.
+    /// </summary>
+    internal static void ValidatePendingActionState(CombatSchedulerActionState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.ActiveWindows is null || state.CancellationWindows is null || state.Concurrency is null)
+            throw new InvalidDataException("A pending action must include valid concurrency metadata and its active and cancellation window collections.");
+
+        try
+        {
+            _ = RestoreDefinition(state);
+        }
+        catch (Exception exception) when (exception is ArgumentException or
+                                           NullReferenceException or
+                                           IndexOutOfRangeException or
+                                           OverflowException)
+        {
+            throw new InvalidDataException("A pending action contains an invalid authored timeline.", exception);
+        }
+    }
+
     public bool IsRegistered(EntityId combatantId) =>
         _combatants.ContainsKey(combatantId);
 
@@ -566,6 +591,7 @@ public sealed class CombatEncounterActionScheduler
     public CombatActionScheduleReceipt TryStartRetainedAction(CombatSchedulerActionState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        ValidatePendingActionState(state);
         if (state.CombatantId == Guid.Empty || state.ActionInstanceId <= 0 ||
             state.StartedAtTick is not null || state.CurrentTick is not null ||
             !Enum.IsDefined(state.Kind))
@@ -687,8 +713,9 @@ public sealed class CombatEncounterActionScheduler
 
     private void StartAction(EntityId combatantId, List<ScheduledAction> active, PendingAction pending)
     {
-        _runtime.StartWithInstanceId(
-            combatantId, pending.ActionInstanceId, ToSharedDefinition(pending.Definition));
+        _executionCoordinator.StartAdmitted(
+            new ActionExecutionRequest(combatantId, ToSharedDefinition(pending.Definition)),
+            pending.ActionInstanceId);
         active.Add(new ScheduledAction(
             pending.ActionInstanceId,
             pending.Kind,

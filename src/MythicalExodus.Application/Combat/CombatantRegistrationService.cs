@@ -24,6 +24,7 @@ public sealed class CombatantRegistrationService
     private readonly Func<SimulationInstant> _currentInstant;
     private readonly DerivedStatisticsProjectionCache _statisticsProjectionCache;
     private readonly IGameSaveTransactionStore? _saveTransactionStore;
+    private readonly IPlayerCombatSurvivalStateRepository? _combatSurvivalRepository;
     private readonly DataOwnershipGuard _ownershipGuard;
     private readonly ProgressionCostCalculator _progressionCostCalculator;
     private readonly DerivedStatisticsContractFactory _contractFactory;
@@ -40,12 +41,14 @@ public sealed class CombatantRegistrationService
         DerivedStatisticsProjectionCache? statisticsProjectionCache = null,
         IGameSaveTransactionStore? saveTransactionStore = null,
         DataOwnershipGuard? ownershipGuard = null,
-        ProgressionCostCalculator? progressionCostCalculator = null)
+        ProgressionCostCalculator? progressionCostCalculator = null,
+        IPlayerCombatSurvivalStateRepository? combatSurvivalRepository = null)
     {
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
         _currentInstant = currentInstant ?? throw new ArgumentNullException(nameof(currentInstant));
         _statisticsProjectionCache = statisticsProjectionCache ?? new DerivedStatisticsProjectionCache(statisticsCalculator);
         _saveTransactionStore = saveTransactionStore ?? stateStore as IGameSaveTransactionStore;
+        _combatSurvivalRepository = combatSurvivalRepository;
         _ownershipGuard = ownershipGuard ?? CurrentDataOwnershipCatalog.CreateGuard();
         _progressionCostCalculator = progressionCostCalculator ?? new ProgressionCostCalculator();
         EnsureCombatStateOwnership();
@@ -64,7 +67,17 @@ public sealed class CombatantRegistrationService
             if (_definitions.ContainsKey(definition.EntityId))
                 throw new InvalidOperationException($"Combatant '{definition.EntityId}' already has an attached authoritative definition.");
 
-            var composition = Compose(definition);
+            var composition = Compose(definition, previewStatistics: true);
+            if (definition.Role == CombatantRole.Player &&
+                _combatSurvivalRepository?.LoadCombatSurvivalState(definition.EntityId) is { } savedSurvival)
+            {
+                if (!MatchesPostureProfile(savedSurvival.Resources.Posture, composition.Resources.Posture) ||
+                    !MatchesRemainingVitalityProfile(savedSurvival.Resources.Vitality, composition.Resources.Vitality))
+                    throw new InvalidOperationException(
+                        $"The saved player Vitality/Posture profile for '{definition.EntityId}' does not match its authoritative character definition.");
+                composition = composition with { Resources = savedSurvival.Resources };
+            }
+
             var state = new CombatTemporalState(
                 definition.EntityId,
                 composition.Resources,
@@ -77,6 +90,7 @@ public sealed class CombatantRegistrationService
             _stateStore.Register(state);
             _definitions.Add(definition.EntityId, composition);
             _activeDefinitions.Add(definition.EntityId);
+            _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes);
         }
     }
 
@@ -94,7 +108,7 @@ public sealed class CombatantRegistrationService
             if (_definitions.ContainsKey(definition.EntityId))
                 throw new InvalidOperationException($"Combatant '{definition.EntityId}' already has an attached authoritative definition.");
 
-            var composition = Compose(definition);
+            var composition = Compose(definition, previewStatistics: true);
             if (!_stateStore.TryGet(definition.EntityId, out var restored) || restored is null)
                 throw new KeyNotFoundException($"No persisted combat state exists for '{definition.EntityId}'.");
             if (restored.ResourceStatistics != composition.Contracts.Resources)
@@ -104,7 +118,7 @@ public sealed class CombatantRegistrationService
                 restored.DebtDecayTimeSeconds != definition.ImpactDebtDecayTimeSeconds)
                 throw new InvalidOperationException(
                     $"The restored Impact Debt policy for '{definition.EntityId}' does not match its authoritative character definition.");
-            if (restored.Resources.Posture.Maximum != composition.Resources.Posture.Maximum ||
+            if (!MatchesPostureProfile(restored.Resources.Posture, composition.Resources.Posture) ||
                 !MatchesRemainingVitalityProfile(
                     restored.Resources.Vitality,
                     composition.Resources.Vitality))
@@ -114,6 +128,7 @@ public sealed class CombatantRegistrationService
             _definitions.Add(definition.EntityId, composition);
             if (_stateStore.GetActiveCombatants().Any(active => active.EntityId == definition.EntityId))
                 _activeDefinitions.Add(definition.EntityId);
+            _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes);
         }
     }
 
@@ -161,9 +176,11 @@ public sealed class CombatantRegistrationService
                     "Impact Debt policy cannot change during an attached combatant definition update."));
             }
 
-            var composition = Compose(definition);
-            if (updatedResources.Posture.Id != composition.Resources.Posture.Id ||
-                updatedResources.Posture.Maximum != composition.Resources.Posture.Maximum ||
+            // Build the candidate profile without publishing it to the shared projection cache.
+            // Invalid resource transitions and failed temporal CAS must leave the registered
+            // derived-statistics projection aligned with the currently committed definition.
+            var composition = Compose(definition, previewStatistics: true);
+            if (!MatchesPostureProfile(updatedResources.Posture, composition.Resources.Posture) ||
                 !MatchesRemainingVitalityProfile(updatedResources.Vitality, composition.Resources.Vitality))
             {
                 return Result<long>.Failure(new GameError(
@@ -189,6 +206,7 @@ public sealed class CombatantRegistrationService
                     "The combatant changed before the definition update could be committed. Refresh and retry."));
             }
 
+            _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes);
             _definitions[definition.EntityId] = composition with { Resources = updatedResources };
             return Result<long>.Success(updatedState.Revision);
         }
@@ -307,7 +325,7 @@ public sealed class CombatantRegistrationService
                     "Impact Debt policy cannot change during a player progression update."));
             }
 
-            var composition = Compose(updatedDefinition);
+            var composition = Compose(updatedDefinition, previewStatistics: true);
             if (updatedResources.Posture.Id != composition.Resources.Posture.Id ||
                 updatedResources.Posture.Maximum != composition.Resources.Posture.Maximum ||
                 !MatchesRemainingVitalityProfile(updatedResources.Vitality, composition.Resources.Vitality))
@@ -375,6 +393,9 @@ public sealed class CombatantRegistrationService
                     "The player, Soul wallet, energy or combat state changed before progression could commit. Refresh all participant snapshots and retry."));
             }
 
+            // The durable transaction is now authoritative. Publish the rebuildable
+            // derived-statistics projection only after it succeeds.
+            _statisticsProjectionCache.GetOrUpdate(updatedDefinition.EntityId, updatedDefinition.Attributes);
             _definitions[updatedDefinition.EntityId] = composition with { Resources = updatedResources };
             return Result<long>.Success(updatedState.Revision);
         }
@@ -449,6 +470,26 @@ public sealed class CombatantRegistrationService
             return _definitions.ContainsKey(entityId);
     }
 
+    public bool IsPlayerDefinitionAttached(EntityId entityId)
+    {
+        lock (_gate)
+            return _definitions.TryGetValue(entityId, out var composition) &&
+                   composition.Definition.Role == CombatantRole.Player;
+    }
+
+    public bool IsPlayerDefinitionCompatible(PlayerCharacter character)
+    {
+        ArgumentNullException.ThrowIfNull(character);
+        lock (_gate)
+            return _definitions.TryGetValue(character.Id, out var composition) &&
+                   composition.Definition.Role == CombatantRole.Player &&
+                   composition.Definition.Attributes == character.Attributes;
+    }
+
+    private static bool MatchesPostureProfile(ResourcePool actual, ResourcePool configured) =>
+        actual.Id == configured.Id &&
+        actual.Maximum == configured.Maximum;
+
     private static bool MatchesRemainingVitalityProfile(
         VitalityTrack restored,
         VitalityTrack configured)
@@ -497,9 +538,11 @@ public sealed class CombatantRegistrationService
         _ownershipGuard.EnsureOwner(new AuthoritativeDataKey("combat.logical-time"), owner);
     }
 
-    private CombatantComposition Compose(CombatantDefinition definition)
+    private CombatantComposition Compose(CombatantDefinition definition, bool previewStatistics = false)
     {
-        var snapshot = _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes).Snapshot;
+        var snapshot = previewStatistics
+            ? _statisticsProjectionCache.Preview(definition.Attributes)
+            : _statisticsProjectionCache.GetOrUpdate(definition.EntityId, definition.Attributes).Snapshot;
         var contracts = _contractFactory.Create(snapshot);
         var resources = _resourceFactory.Create(
             definition.EntityId,
