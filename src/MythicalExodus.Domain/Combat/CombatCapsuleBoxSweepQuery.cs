@@ -118,7 +118,7 @@ public static class CombatCapsuleBoxSweepQuery
     private readonly record struct FaceNormal(CombatVector3 Normal, CombatVector3 Point, decimal Distance);
 
     /// <summary>
-    /// Returns the earliest sampled-to-decimal-precision contact during the requested
+    /// Returns the earliest contact to bounded decimal precision during the requested
     /// linear displacement, or null when the swept capsule misses the box.
     /// Initial touching counts as an initial overlap/contact at time zero.
     /// </summary>
@@ -132,7 +132,7 @@ public static class CombatCapsuleBoxSweepQuery
 
         var startPair = ClosestSegmentBox(capsule.Start, capsule.End, obstacle);
         var radiusSquared = Square(capsule.Radius);
-        if (startPair.DistanceSquared <= radiusSquared)
+        if (IsWithinRadius(startPair, capsule.Radius))
             return CreateInitialOverlapHit(startPair, capsule.Radius, obstacle);
 
         if (displacement == CombatVector3.Zero)
@@ -145,7 +145,9 @@ public static class CombatCapsuleBoxSweepQuery
         }
 
         var minimumTime = FindMinimumTime(DistanceSquaredAt);
-        if (DistanceSquaredAt(minimumTime) > radiusSquared)
+        var minimumOffset = displacement * minimumTime;
+        var minimumPair = ClosestSegmentBox(capsule.Start + minimumOffset, capsule.End + minimumOffset, obstacle);
+        if (!IsWithinRadius(minimumPair, capsule.Radius))
             return null;
 
         // The distance to a convex obstacle along a linear translation is convex.
@@ -159,7 +161,9 @@ public static class CombatCapsuleBoxSweepQuery
             if (middle == outside || middle == inside)
                 break;
 
-            if (DistanceSquaredAt(middle) <= radiusSquared)
+            var offset = displacement * middle;
+            var pair = ClosestSegmentBox(capsule.Start + offset, capsule.End + offset, obstacle);
+            if (IsWithinRadius(pair, capsule.Radius))
                 inside = middle;
             else
                 outside = middle;
@@ -244,7 +248,7 @@ public static class CombatCapsuleBoxSweepQuery
             if (first == lower || second == upper || first >= second)
                 break;
 
-            if (distanceSquaredAt(first) <= distanceSquaredAt(second))
+            if (distanceSquaredAt(first) < distanceSquaredAt(second))
                 upper = second;
             else
                 lower = first;
@@ -256,7 +260,7 @@ public static class CombatCapsuleBoxSweepQuery
         foreach (var candidate in candidates.Skip(1))
         {
             var distance = distanceSquaredAt(candidate);
-            if (distance < bestDistance || (distance == bestDistance && candidate < bestTime))
+            if (distance < bestDistance || (distance == bestDistance && candidate > bestTime))
             {
                 bestTime = candidate;
                 bestDistance = distance;
@@ -373,6 +377,23 @@ public static class CombatCapsuleBoxSweepQuery
             best = candidate;
     }
 
+    private static bool IsWithinRadius(ClosestPair pair, decimal radius)
+    {
+        // Subtract squared components from the remaining radius budget rather than
+        // summing them. This preserves tiny perpendicular offsets when another
+        // component is exactly equal to the radius (tangent edge contacts).
+        var delta = pair.SegmentPoint - pair.BoxPoint;
+        var remaining = Square(radius);
+        var xSquared = Square(delta.X);
+        if (xSquared > remaining)
+            return false;
+        remaining -= xSquared;
+        var ySquared = Square(delta.Y);
+        if (ySquared > remaining)
+            return false;
+        remaining -= ySquared;
+        return Square(delta.Z) <= remaining;
+    }
     private static CombatVector3 ClampToBox(CombatVector3 point, CombatAxisAlignedBox box) =>
         new(
             Math.Clamp(point.X, box.Minimum.X, box.Maximum.X),
