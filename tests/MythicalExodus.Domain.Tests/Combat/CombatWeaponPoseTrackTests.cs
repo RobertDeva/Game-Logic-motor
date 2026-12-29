@@ -1,4 +1,3 @@
-using MythicalExodus.Application.Combat;
 using MythicalExodus.Domain.Actions;
 using MythicalExodus.Domain.Combat;
 

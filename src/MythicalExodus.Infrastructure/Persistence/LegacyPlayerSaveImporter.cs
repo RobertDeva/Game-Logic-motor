@@ -1,8 +1,13 @@
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Data.Sqlite;
 using MythicalExodus.Application.Persistence;
+using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
 using MythicalExodus.Domain.Primitives;
+using MythicalExodus.Domain.Resources;
+using MythicalExodus.Domain.Statistics;
 using MythicalExodus.Infrastructure.Persistence;
 using MythicalExodus.SaveSystem.Contracts;
 
@@ -22,10 +27,20 @@ public static class LegacyPlayerSaveImporter
         IPlayerSaveSafetyAuthority safetyAuthority)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(legacyJsonPath);
-        var json = File.ReadAllText(Path.GetFullPath(legacyJsonPath));
-        EnsureNoPendingImpactOutbox(json);
-        using var legacy = new LegacySnapshotReader(json, revision: 1);
-        return Import(legacy, saveDirectory, targetSlotId, safetyAuthority);
+        var fullPath = Path.GetFullPath(legacyJsonPath);
+        var sourceLease = new GameSaveCombatLease(fullPath + ".combat.lock");
+        sourceLease.Acquire();
+        try
+        {
+            var json = File.ReadAllText(fullPath);
+            EnsureNoPendingImpactOutbox(json);
+            using var legacy = new LegacySnapshotReader(json, revision: 1);
+            return Import(legacy, saveDirectory, targetSlotId, safetyAuthority);
+        }
+        finally
+        {
+            sourceLease.Release();
+        }
     }
 
     public static LegacyPlayerSaveImportResult ImportSqliteSlot(
@@ -37,10 +52,21 @@ public static class LegacyPlayerSaveImporter
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceSlotId);
-        var (json, revision) = ReadSqliteSlot(databasePath, sourceSlotId);
-        EnsureNoPendingImpactOutbox(json);
-        using var legacy = new LegacySnapshotReader(json, revision);
-        return Import(legacy, saveDirectory, targetSlotId, safetyAuthority);
+        var fullPath = Path.GetFullPath(databasePath);
+        var slotHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sourceSlotId)));
+        var sourceLease = new GameSaveCombatLease(fullPath + "." + slotHash + ".combat.lock");
+        sourceLease.Acquire();
+        try
+        {
+            var (json, revision) = ReadSqliteSlot(fullPath, sourceSlotId);
+            EnsureNoPendingImpactOutbox(json);
+            using var legacy = new LegacySnapshotReader(json, revision);
+            return Import(legacy, saveDirectory, targetSlotId, safetyAuthority);
+        }
+        finally
+        {
+            sourceLease.Release();
+        }
     }
 
     private static LegacyPlayerSaveImportResult Import(
@@ -57,6 +83,8 @@ public static class LegacyPlayerSaveImporter
             throw new InvalidOperationException("A legacy save cannot be imported while its source runtime is in combat.");
 
         var characters = legacy.LoadAll();
+        if (characters.Count == 0)
+            throw new InvalidDataException("The legacy save contains no player characters to import; an empty modular slot will not be created.");
         var characterIds = characters.Select(character => character.Id).ToHashSet();
         var wallets = legacy.LoadAllWallets();
         var energies = legacy.LoadAllEnergyStates();
@@ -65,11 +93,29 @@ public static class LegacyPlayerSaveImporter
         if (energies.Any(state => !characterIds.Contains(state.PlayerId)))
             throw new InvalidDataException("The legacy save contains an energy state without a matching player character.");
 
+        var charactersById = characters.ToDictionary(character => character.Id);
+        var calculator = new DerivedStatisticsCalculator();
+        var contractFactory = new DerivedStatisticsContractFactory();
+        foreach (var energy in energies)
+        {
+            var character = charactersById[energy.PlayerId];
+            var expectedStats = contractFactory.Create(calculator.Calculate(character.Attributes)).Resources;
+            ValidateEnergyProfile(energy, expectedStats);
+        }
+
         // The reader's player-only load policy already removes enemy/NPC combatants.
         // Only Vitality and Posture are projected; encounter metadata is not copied.
+        var resourceFactory = new CombatantResourceFactory();
         var survivalStates = legacy.GetAllCombatants()
             .Where(state => characterIds.Contains(state.EntityId))
-            .Select(state => new PlayerCombatSurvivalState(state.EntityId, state.Resources, revision: 0))
+            .Select(state =>
+            {
+                var character = charactersById[state.EntityId];
+                var expectedStats = contractFactory.Create(calculator.Calculate(character.Attributes)).Resources;
+                var expectedResources = resourceFactory.Create(character.Id, expectedStats);
+                ValidateSurvivalProfile(state.Resources, expectedResources);
+                return new PlayerCombatSurvivalState(state.EntityId, state.Resources, revision: 0);
+            })
             .ToArray();
 
         var transactionStore = new JsonFileSaveTransactionStore(saveDirectory);
@@ -78,7 +124,7 @@ public static class LegacyPlayerSaveImporter
         if (existing is not null)
             throw new InvalidOperationException($"Target player save slot '{targetSlotId}' already exists; import never overwrites an existing .sav.");
 
-        var playerStore = new JsonPlayerSaveStateStore(transactionStore, slot, safetyAuthority);
+        var playerStore = new JsonPlayerSaveStateStore(transactionStore, slot, safetyAuthority, requireEmptySlot: true);
         foreach (var character in characters) playerStore.Save(character);
         foreach (var wallet in wallets) playerStore.SaveWallet(wallet);
         foreach (var energy in energies) playerStore.SaveEnergyState(energy);
@@ -94,6 +140,46 @@ public static class LegacyPlayerSaveImporter
             survivalStates.Length,
             transactionStore.LoadAsync(slot).AsTask().GetAwaiter().GetResult()?.Revision
                 ?? throw new InvalidOperationException("The imported player snapshot was not readable after commit."));
+    }
+
+    private static void ValidateEnergyProfile(PlayerEnergyState actual, ResourceStatisticsContract expected)
+    {
+        var maxima = new Dictionary<PlayerEnergyType, decimal>
+        {
+            [PlayerEnergyType.Aura] = expected.MaximumAura.Value,
+            [PlayerEnergyType.Mana] = expected.MaximumMana.Value,
+            [PlayerEnergyType.Prana] = expected.MaximumPrana.Value,
+            [PlayerEnergyType.NaturalEnergy] = expected.MaximumNaturalEnergy.Value,
+            [PlayerEnergyType.AstralPower] = expected.MaximumAstralPower.Value,
+            [PlayerEnergyType.AbyssalEnergy] = expected.MaximumAbyssalEnergy.Value
+        };
+
+        foreach (var (energyType, maximum) in maxima)
+        {
+            var pool = actual.GetPool(energyType);
+            if (pool.Maximum != maximum)
+                throw new InvalidDataException(
+                    $"Legacy energy profile '{energyType}' for player '{actual.PlayerId}' does not match the current derived-statistics definition.");
+        }
+    }
+
+    private static void ValidateSurvivalProfile(
+        CombatantResourceState actual,
+        CombatantResourceState expected)
+    {
+        if (actual.Posture.Id != expected.Posture.Id ||
+            actual.Posture.Maximum != expected.Posture.Maximum)
+            throw new InvalidDataException("The legacy player Posture profile does not match the current derived-statistics definition.");
+
+        var actualBars = actual.Vitality.Bars;
+        var expectedBars = expected.Vitality.Bars;
+        if (actualBars.Count > expectedBars.Count)
+            throw new InvalidDataException("The legacy player Vitality profile contains more bars than the current definition.");
+
+        var expectedSuffix = expectedBars.Skip(expectedBars.Count - actualBars.Count).ToArray();
+        if (!expectedSuffix.Select(bar => bar.Id).SequenceEqual(actualBars.Select(bar => bar.Id)) ||
+            !expectedSuffix.Select(bar => bar.Maximum).SequenceEqual(actualBars.Select(bar => bar.Maximum)))
+            throw new InvalidDataException("The legacy player Vitality profile does not match the current derived-statistics definition.");
     }
 
     private static void EnsureNoPendingImpactOutbox(string json)

@@ -5,12 +5,6 @@ using MythicalExodus.Domain.Primitives;
 
 namespace MythicalExodus.Application.Calculations;
 
-/// <summary>Port to the authoritative combatant state owner (simulation/world adapter).</summary>
-public interface ICombatantCombatStateSink
-{
-    void Update(EntityId entityId, CombatantResourceState resources, decimal impactDebt);
-}
-
 /// <summary>
 /// Real state consumer: commits the immutable resource/debt result to the owner
 /// of the combatant state. The sink implementation belongs to the runtime adapter.

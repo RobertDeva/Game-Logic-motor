@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using MythicalExodus.Application.Persistence;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
@@ -13,6 +14,106 @@ namespace MythicalExodus.Domain.Tests.Persistence;
 
 public sealed class LegacyPlayerSaveImporterTests
 {
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
+    [InlineData(7, true)]
+    [InlineData(8, true)]
+    [InlineData(9, true)]
+    public async Task ImportHandlesEverySupportedLegacySchemaWithoutChangingSource(
+        int schemaVersion,
+        bool containsPlayerCharacters)
+    {
+        using var directory = new TemporaryDirectory();
+        var legacyPath = Path.Combine(directory.Path, $"legacy-v{schemaVersion}.json");
+        var saveDirectory = Path.Combine(directory.Path, "modular");
+        var player = CreatePlayer();
+        using (var legacy = new JsonCombatTemporalStateStore(legacyPath))
+        {
+            legacy.Save(player);
+            legacy.SaveWallet(SoulWallet.Create(player.Id, 375));
+            var stats = new DerivedStatisticsContractFactory().Create(
+                new DerivedStatisticsCalculator().Calculate(player.Attributes));
+            legacy.SaveEnergyState(PlayerEnergyState.Create(player.Id, stats.Resources));
+            legacy.Register(CreateCombatant(player.Id, 72m, 18m));
+            legacy.SaveAtRest();
+        }
+
+        var document = JsonNode.Parse(File.ReadAllText(legacyPath))!.AsObject();
+        document["SchemaVersion"] = schemaVersion;
+        if (schemaVersion == 1)
+        {
+            document.Remove("CurrentTick");
+            document.Remove("TicksPerSecond");
+            foreach (var combatant in document["Combatants"]!.AsArray())
+                combatant!.AsObject().Remove("IsActive");
+        }
+        else if (schemaVersion == 2)
+        {
+            document.Remove("TicksPerSecond");
+        }
+
+        if (schemaVersion <= 4)
+        {
+            document.Remove("CommittedImpactIds");
+            document.Remove("PendingImpactOutbox");
+        }
+        if (schemaVersion <= 5)
+        {
+            document.Remove("PlayerCharacters");
+            document.Remove("SoulWallets");
+            document.Remove("PlayerEnergyStates");
+        }
+        else if (schemaVersion == 6)
+        {
+            document.Remove("SoulWallets");
+            document.Remove("PlayerEnergyStates");
+        }
+        else if (schemaVersion == 7)
+        {
+            document.Remove("PlayerEnergyStates");
+        }
+        if (schemaVersion <= 8)
+            document.Remove("CommittedImpactFingerprints");
+        if (schemaVersion <= 8)
+            document.Remove("RuntimeCheckpointJson");
+
+        File.WriteAllText(legacyPath, document.ToJsonString());
+        var sourceHash = SHA256.HashData(File.ReadAllBytes(legacyPath));
+
+        if (!containsPlayerCharacters)
+        {
+            var exception = Assert.Throws<InvalidDataException>(() =>
+                LegacyPlayerSaveImporter.ImportJsonFile(
+                    legacyPath, saveDirectory, "campaign", new AllowSaveAuthority()));
+            Assert.Contains("no player characters", exception.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.False(Directory.Exists(saveDirectory) &&
+                Directory.GetFiles(saveDirectory, "*.sav").Length > 0);
+        }
+        else
+        {
+            var result = LegacyPlayerSaveImporter.ImportJsonFile(
+                legacyPath, saveDirectory, "campaign", new AllowSaveAuthority());
+            var snapshot = await new PlayerSaveSnapshotLoader(new JsonFileSaveTransactionStore(saveDirectory))
+                .LoadAsync(new SaveSlotId("campaign"));
+
+            Assert.Equal(1, result.ImportedCharacters);
+            Assert.Equal(schemaVersion >= 7 ? 1 : 0, result.ImportedSoulWallets);
+            Assert.Equal(schemaVersion >= 8 ? 1 : 0, result.ImportedEnergyStates);
+            Assert.Equal(1, result.ImportedCombatSurvivalStates);
+            Assert.Equal(player.Id, Assert.Single(snapshot!.Characters).Id);
+            Assert.Equal(schemaVersion >= 7 ? 375 : 0, snapshot.SoulWallets.SingleOrDefault()?.Balance ?? 0);
+            Assert.Equal(schemaVersion >= 8, snapshot.EnergyStates.Count == 1);
+            Assert.Equal(0, Assert.Single(snapshot.CombatSurvivalStates).Revision);
+        }
+
+        Assert.Equal(sourceHash, SHA256.HashData(File.ReadAllBytes(legacyPath)));
+    }
+
     [Fact]
     public async Task JsonImportCopiesOnlyPlayerOwnedDomainsAndLeavesLegacyFileUnchanged()
     {
@@ -90,6 +191,31 @@ public sealed class LegacyPlayerSaveImporterTests
     }
 
     [Fact]
+    public void ImportRejectsLegacyResourceProfilesThatDoNotMatchCurrentCharacterAttributes()
+    {
+        using var directory = new TemporaryDirectory();
+        var legacyPath = Path.Combine(directory.Path, "legacy.json");
+        var saveDirectory = Path.Combine(directory.Path, "modular");
+        var initial = PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior);
+        var upgraded = new CharacterAttributes(7, initial.Strength, initial.Agility, initial.Endurance,
+            initial.Willpower, initial.Rupture, initial.Dexterity, initial.Harmony);
+        var player = new PlayerCharacter(EntityId.New(), PlayerClass.Warrior, upgraded);
+        var legacyBaseStats = new DerivedStatisticsContractFactory().Create(
+            new DerivedStatisticsCalculator().Calculate(initial));
+        using (var legacy = new JsonCombatTemporalStateStore(legacyPath))
+        {
+            legacy.Save(player);
+            legacy.SaveEnergyState(PlayerEnergyState.Create(player.Id, legacyBaseStats.Resources));
+            legacy.Register(CreateCombatant(player.Id, 80m, 25m));
+            legacy.SaveAtRest();
+        }
+
+        Assert.Throws<InvalidDataException>(() => LegacyPlayerSaveImporter.ImportJsonFile(
+            legacyPath, saveDirectory, "campaign", new AllowSaveAuthority()));
+        Assert.False(Directory.Exists(saveDirectory) && Directory.GetFiles(saveDirectory, "*.sav").Length > 0);
+    }
+
+    [Fact]
     public void ImportRefusesToOverwriteAnExistingModularSlot()
     {
         using var directory = new TemporaryDirectory();
@@ -129,6 +255,20 @@ public sealed class LegacyPlayerSaveImporterTests
     }
 
     [Fact]
+    public void ImportRejectsOlderLegacySchemaWithoutPlayerCharactersInsteadOfCreatingAnEmptySlot()
+    {
+        using var directory = new TemporaryDirectory();
+        var legacyPath = Path.Combine(directory.Path, "legacy-v5.json");
+        var saveDirectory = Path.Combine(directory.Path, "modular");
+        File.WriteAllText(legacyPath,
+            """{"SchemaVersion":5,"CurrentTick":12,"TicksPerSecond":60,"Combatants":[],"CommittedImpactIds":[],"PendingImpactOutbox":[]}""");
+
+        Assert.Throws<InvalidDataException>(() => LegacyPlayerSaveImporter.ImportJsonFile(
+            legacyPath, saveDirectory, "campaign", new AllowSaveAuthority()));
+        Assert.False(Directory.Exists(saveDirectory) && Directory.GetFiles(saveDirectory, "*.sav").Length > 0);
+    }
+
+    [Fact]
     public void ImportRejectsLegacySnapshotsWithUndeliveredImpactEventsBeforeCreatingTarget()
     {
         using var directory = new TemporaryDirectory();
@@ -140,6 +280,46 @@ public sealed class LegacyPlayerSaveImporterTests
         Assert.Throws<InvalidOperationException>(() => LegacyPlayerSaveImporter.ImportJsonFile(
             legacyPath, saveDirectory, "campaign", new AllowSaveAuthority()));
         Assert.False(Directory.Exists(saveDirectory));
+    }
+
+
+    [Fact]
+    public void JsonImportRefusesToReadASourceLockedByAnActiveCombatSession()
+    {
+        using var directory = new TemporaryDirectory();
+        var legacyPath = Path.Combine(directory.Path, "legacy.json");
+        var saveDirectory = Path.Combine(directory.Path, "modular");
+        File.WriteAllText(legacyPath, "{}");
+        using var activeCombatLease = new FileStream(
+            legacyPath + ".combat.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            LegacyPlayerSaveImporter.ImportJsonFile(
+                legacyPath, saveDirectory, "campaign", new AllowSaveAuthority()));
+
+        Assert.Contains("locked", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(saveDirectory) && Directory.GetFiles(saveDirectory, "*.sav").Length > 0);
+    }
+
+    [Fact]
+    public void SqliteImportRefusesToReadASourceLockedByAnActiveCombatSession()
+    {
+        using var directory = new TemporaryDirectory();
+        var databasePath = Path.Combine(directory.Path, "legacy.sqlite3");
+        var saveDirectory = Path.Combine(directory.Path, "modular");
+        File.WriteAllBytes(databasePath, []);
+        var slotHash = Convert.ToHexString(SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes("old-campaign")));
+        using var activeCombatLease = new FileStream(
+            databasePath + "." + slotHash + ".combat.lock",
+            FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            LegacyPlayerSaveImporter.ImportSqliteSlot(
+                databasePath, "old-campaign", saveDirectory, "campaign", new AllowSaveAuthority()));
+
+        Assert.Contains("locked", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(saveDirectory) && Directory.GetFiles(saveDirectory, "*.sav").Length > 0);
     }
 
     private static PlayerCharacter CreatePlayer() =>

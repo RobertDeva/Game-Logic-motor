@@ -1,6 +1,6 @@
 # Integración autoritativa de combatientes — v1.0
 
-**Estado:** composición y rehidratación integradas en `main` mediante PR #14; actualización de definiciones adjuntas y recursos con commit por revisión incorporada en PR #17. La CI .NET 8 de PR #17 completó Restore, Build y Tests correctamente (347/347 pruebas).
+**Estado:** composición y rehidratación integradas en `main` mediante PR #14; actualización de definiciones adjuntas y recursos con commit por revisión incorporada en PR #17. La CI .NET 8 de PR #17 completó Restore, Build y Tests correctamente (347/347 pruebas). **Nota actual:** la persistencia temporal JSON/SQLite mencionada más adelante describe la ruta legacy; el runtime modular SAVE-01 conserva en `.sav` solo la proyección player-owned Vitalidad/Postura y mantiene el resto del estado temporal del encuentro en memoria.
 **Alcance:** jugador, enemigos y jefes; estadísticas derivadas, recursos iniciales, registro, rehidratación y creación de contextos de impacto.
 
 ## 1. Fuente de autoridad
