@@ -155,6 +155,19 @@ public sealed class CombatCapsuleBoxSweepQueryTests
     }
 
     [Fact]
+    public void Rounded_minkowski_corner_does_not_expand_to_a_false_positive_box_corner()
+    {
+        var capsule = new CombatCapsule(
+            new CombatVector3(-0.9m, -0.9m, 0.5m),
+            new CombatVector3(-0.9m, -0.9m, 0.5m),
+            1m);
+
+        var hit = CombatCapsuleBoxSweepQuery.Sweep(capsule, CombatVector3.Zero, UnitBox);
+
+        Assert.Null(hit);
+    }
+
+    [Fact]
     public void Zero_displacement_reports_only_an_existing_overlap()
     {
         var separated = new CombatCapsule(

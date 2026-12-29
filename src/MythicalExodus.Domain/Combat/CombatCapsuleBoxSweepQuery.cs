@@ -131,7 +131,6 @@ public static class CombatCapsuleBoxSweepQuery
         ArgumentNullException.ThrowIfNull(obstacle);
 
         var startPair = ClosestSegmentBox(capsule.Start, capsule.End, obstacle);
-        var radiusSquared = Square(capsule.Radius);
         if (IsWithinRadius(startPair, capsule.Radius))
             return CreateInitialOverlapHit(startPair, capsule.Radius, obstacle);
 
