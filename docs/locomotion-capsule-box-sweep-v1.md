@@ -43,9 +43,23 @@ When the centerline is already inside the box, the closest-point vector cannot d
 
 `CombatCapsuleMovementContactManifoldResolver` adds a pure geometric projection for a set of simultaneous contact planes. Given a requested remaining displacement and outward contact normals, it finds the closest displacement satisfying a non-inward dot product against every plane. It enumerates independent active constraint sets of up to three planes, which is sufficient for a three-dimensional displacement, and checks each candidate against the full contact set. Normals are normalized, deduplicated and sorted before evaluation so input order and duplicate contacts do not change the result. This handles orthogonal wall corners and three-plane corners without sequential projection order bias. It does not discover contacts, choose a time-of-impact group, move the capsule, or iterate across separate collision times.
 
+## Bounded multi-obstacle movement solve
+
+`CombatCapsuleMovementSolver` composes the sweep query and simultaneous-manifold projection without mutating entity state:
+
+1. It queries every supplied stationary box for the current remaining displacement.
+2. Contacts whose normal does not oppose the requested motion are ignored. This prevents a time-zero tangent or separating contact from trapping the loop.
+3. It finds the earliest blocking time and groups contacts within a fixed (10^{-18}) time-fraction tolerance.
+4. It advances only to that time, projects the remaining displacement against the whole simultaneous contact set, and repeats from the translated capsule.
+5. The loop is bounded by a caller-selectable positive contact-iteration limit (default: eight).
+
+The result separates applied displacement from unresolved displacement and reports a terminal status. Reaching the iteration limit never silently applies the unresolved remainder. A positive initial penetration is reported as `InitialPenetrationRequiresDepenetration` and causes no speculative positional correction. Initial tangency is allowed to proceed when motion is tangent or separating; inward motion is treated as a blocking contact.
+
+This is still a narrow-phase solver over an explicitly supplied obstacle collection. It does not provide broad-phase acceleration, moving obstacles, depenetration, friction, bounce, skin width, or world/runtime integration. The obstacle collection must represent a stable snapshot for the duration of the solve.
+
 ## Explicit non-goals
 
-- No multiple-obstacle iteration or contact manifold aggregation.
+- No broad-phase index or persistent world obstacle repository.
 - No rotating capsule sweep or moving obstacle.
 - No broad-phase index or world geometry repository.
 - No player body dimensions, traversal profiles or locomotion state transitions.
@@ -54,8 +68,8 @@ When the centerline is already inside the box, the closest-point vector cannot d
 
 ## Validation
 
-The headless tests cover face contact, rounded corner contact, edge contact, vertex contact, initial penetration, initial tangency, a clear miss, zero displacement, deterministic repeated results and invalid box bounds. Movement-response tests cover first-contact travel, tangential projection, motion away from the surface, initial-overlap inward-motion rejection and null validation.
+The headless tests cover face contact, rounded corner contact, edge contact, vertex contact, initial penetration, initial tangency, a clear miss, zero displacement, deterministic repeated results and invalid box bounds. Movement-response tests cover first-contact travel, tangential projection, motion away from the surface, initial-overlap inward-motion rejection and null validation. Contact-manifold and movement-solver tests cover simultaneous two-plane corners, sequential obstacle contacts, tangent/separating motion, explicit initial-penetration reporting, bounded iteration and argument validation.
 
 ## Acceptance caveat
 
-The time of impact is an estimate to the precision of bounded decimal minimization and bisection, not a symbolic closed-form result. The single-contact response is intentionally not a complete character controller: a caller must query other obstacles and repeat the sweep/response cycle to resolve corners and multiple simultaneous contacts. Keep both pieces isolated until those cases have dedicated tests and the complete movement loop is validated.
+The time of impact is an estimate to the precision of bounded decimal minimization and bisection, not a symbolic closed-form result. The multi-obstacle solver remains a narrow-phase building block, not a complete character controller. Depenetration and broad-phase world queries must be designed and validated separately before runtime integration.
