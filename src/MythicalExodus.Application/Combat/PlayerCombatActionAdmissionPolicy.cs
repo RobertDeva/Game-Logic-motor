@@ -95,6 +95,8 @@ public sealed class PlayerCombatActionAdmissionPolicy
             action.Concurrency is null || !actionIds.Add(action.ActionInstanceId) ||
             (expectedKind is not null && action.Kind != expectedKind))
             throw new InvalidDataException("The player admission-policy snapshot contains an invalid or duplicated pending intent.");
+
+        CombatEncounterActionScheduler.ValidatePendingActionState(action);
     }
 
     public PlayerCombatActionAdmissionPolicyState CaptureState() =>
