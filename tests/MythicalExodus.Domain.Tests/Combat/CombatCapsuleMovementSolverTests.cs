@@ -52,7 +52,7 @@ public sealed class CombatCapsuleMovementSolverTests
         var obstacles = new[]
         {
             Box(new CombatVector3(1m, -10m, -10m), new CombatVector3(2m, 10m, 10m)),
-            Box(new CombatVector3(-10m, -10m, 1m), new CombatVector3(10m, 10m, 2m))
+            Box(new CombatVector3(-10m, -10m, 1.5m), new CombatVector3(10m, 10m, 2.5m))
         };
 
         var result = CombatCapsuleMovementSolver.Solve(
@@ -61,7 +61,7 @@ public sealed class CombatCapsuleMovementSolverTests
             obstacles);
 
         Assert.Equal(CombatCapsuleMovementSolveStatus.Completed, result.Status);
-        Assert.Equal(new CombatVector3(0.5m, 0m, 0.5m), result.AppliedDisplacement);
+        Assert.Equal(new CombatVector3(0.5m, 0m, 1m), result.AppliedDisplacement);
         Assert.Equal(2, result.ContactIterations);
         Assert.Equal(2, result.EncounteredNormals.Count);
     }
