@@ -50,11 +50,13 @@ public static class CombatCapsuleDepenetrationResolver
     public static CombatCapsuleDepenetrationResult Resolve(
         CombatCapsule capsule,
         IEnumerable<CombatAxisAlignedBox> obstacles,
-        decimal separationMargin = 0.001m)
+        decimal separationMargin = 0.001m,
+        int maximumCandidates = 256)
     {
         ArgumentNullException.ThrowIfNull(capsule);
         ArgumentNullException.ThrowIfNull(obstacles);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(separationMargin);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumCandidates);
 
         var obstacleArray = obstacles.ToArray();
         if (obstacleArray.Any(obstacle => obstacle is null))
@@ -86,28 +88,50 @@ public static class CombatCapsuleDepenetrationResolver
             .ToArray();
 
         var candidates = new List<Candidate>();
-        void AddCandidate(CombatVector3 displacement)
+        bool AddCandidate(CombatVector3 displacement)
         {
             if (displacement == CombatVector3.Zero ||
                 candidates.Any(candidate => candidate.Displacement == displacement))
-                return;
+                return true;
+            if (candidates.Count >= maximumCandidates)
+                return false;
 
             candidates.Add(new Candidate(displacement, LengthSquared(displacement)));
+            return true;
         }
 
+        var candidateLimitReached = false;
         foreach (var direction in ordered)
-            AddCandidate(direction);
-
-        for (var first = 0; first < ordered.Length; first++)
         {
-            for (var second = first + 1; second < ordered.Length; second++)
-                AddCandidate(ordered[first] + ordered[second]);
+            if (!AddCandidate(direction))
+            {
+                candidateLimitReached = true;
+                break;
+            }
         }
 
-        var combined = CombatVector3.Zero;
-        foreach (var direction in ordered)
-            combined += direction;
-        AddCandidate(combined);
+        if (!candidateLimitReached)
+        {
+            for (var first = 0; first < ordered.Length && !candidateLimitReached; first++)
+            {
+                for (var second = first + 1; second < ordered.Length; second++)
+                {
+                    if (!AddCandidate(ordered[first] + ordered[second]))
+                    {
+                        candidateLimitReached = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!candidateLimitReached)
+        {
+            var combined = CombatVector3.Zero;
+            foreach (var direction in ordered)
+                combined += direction;
+            AddCandidate(combined);
+        }
 
         candidates.Sort(CompareCandidates);
 
