@@ -378,21 +378,37 @@ public static class CombatCapsuleBoxSweepQuery
 
     private static bool IsWithinRadius(ClosestPair pair, decimal radius)
     {
-        // Subtract squared components from the remaining radius budget rather than
-        // summing them. This preserves tiny perpendicular offsets when another
-        // component is exactly equal to the radius (tangent edge contacts).
+        // Scale by the largest component before comparing squared lengths. A direct
+        // sum can round away a tiny perpendicular component when another component
+        // is exactly the radius (notably at a tangent AABB edge).
         var delta = pair.SegmentPoint - pair.BoxPoint;
-        var remaining = Square(radius);
-        var xSquared = Square(delta.X);
-        if (xSquared > remaining)
+        var absoluteX = Math.Abs(delta.X);
+        var absoluteY = Math.Abs(delta.Y);
+        var absoluteZ = Math.Abs(delta.Z);
+        var largest = Math.Max(absoluteX, Math.Max(absoluteY, absoluteZ));
+
+        if (largest > radius)
             return false;
-        remaining -= xSquared;
-        var ySquared = Square(delta.Y);
-        if (ySquared > remaining)
-            return false;
-        remaining -= ySquared;
-        return Square(delta.Z) <= remaining;
+        if (largest == 0m)
+            return true;
+        if (largest == radius)
+        {
+            // At the exact radius boundary, all orthogonal components must be zero.
+            // A nonzero component smaller than the radius must not be rounded away.
+            return (absoluteX == radius && absoluteY == 0m && absoluteZ == 0m) ||
+                   (absoluteY == radius && absoluteX == 0m && absoluteZ == 0m) ||
+                   (absoluteZ == radius && absoluteX == 0m && absoluteY == 0m);
+        }
+
+        var scaledX = delta.X / largest;
+        var scaledY = delta.Y / largest;
+        var scaledZ = delta.Z / largest;
+        var scaledRadius = radius / largest;
+        var scaledDistanceSquared =
+            (scaledX * scaledX) + (scaledY * scaledY) + (scaledZ * scaledZ);
+        return scaledDistanceSquared <= scaledRadius * scaledRadius;
     }
+
     private static CombatVector3 ClampToBox(CombatVector3 point, CombatAxisAlignedBox box) =>
         new(
             Math.Clamp(point.X, box.Minimum.X, box.Maximum.X),
