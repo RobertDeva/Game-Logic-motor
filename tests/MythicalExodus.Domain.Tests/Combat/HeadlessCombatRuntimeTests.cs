@@ -1,5 +1,8 @@
 using System.Text.Json;
 using MythicalExodus.Application.Combat;
+using MythicalExodus.Application.Economy;
+using MythicalExodus.Application.Resources;
+using MythicalExodus.Application.Persistence;
 using MythicalExodus.Domain.Actions;
 using MythicalExodus.Domain.Characters;
 using MythicalExodus.Domain.Combat;
@@ -15,14 +18,143 @@ namespace MythicalExodus.Domain.Tests.Combat;
 public sealed class HeadlessCombatRuntimeTests
 {
     [Fact]
-    public void Restores_global_clock_and_resumes_temporal_processing_after_restart()
+    public void Modular_runtime_creates_and_reloads_player_aggregate_atomically()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        const string slot = "player-creation";
+        try
+        {
+            using (var runtime = new HeadlessCombatRuntime(
+                directory, slot, 60m, new AllowSafePlayerSaveAuthority()))
+            {
+                var playerId = EntityId.New();
+                var created = runtime.CreatePlayerCharacter(playerId, PlayerClass.MagicSwordsman, 275);
+
+                Assert.True(created.IsSuccess);
+                Assert.Equal(275L, runtime.SoulWallets.LoadWallet(playerId)!.Balance);
+                Assert.Equal(created.Value.EnergyState, runtime.PlayerEnergies.LoadEnergyState(playerId));
+                Assert.NotNull(runtime.PlayerCharacters.Load(playerId));
+            }
+
+            using var restarted = new HeadlessCombatRuntime(
+                directory, slot, 60m, new AllowSafePlayerSaveAuthority());
+            var restored = restarted.PlayerCharacters.LoadAll();
+            var character = Assert.Single(restored);
+            Assert.Equal(PlayerClass.MagicSwordsman, character.Class);
+            Assert.Equal(275L, restarted.SoulWallets.LoadWallet(character.Id)!.Balance);
+            Assert.Equal(
+                new DerivedStatisticsContractFactory().Create(
+                    new DerivedStatisticsCalculator().Calculate(character.Attributes)).Resources.MaximumMana.Value,
+                restarted.PlayerEnergies.LoadEnergyState(character.Id)!.Mana.Maximum);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Legacy_runtime_rejects_atomic_player_creation()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var result = runtime.CreatePlayerCharacter(EntityId.New(), PlayerClass.Warrior, 0);
+
+            Assert.True(result.IsFailure);
+            Assert.Equal("character.creation.transaction_unavailable", result.Error!.Code);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Public_player_wallet_and_energy_facades_cannot_be_cast_to_mutable_repositories()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+
+            Assert.IsAssignableFrom<ISoulWalletReader>(runtime.SoulWallets);
+            Assert.IsNotAssignableFrom<ISoulWalletRepository>(runtime.SoulWallets);
+            Assert.IsAssignableFrom<IPlayerEnergyStateReader>(runtime.PlayerEnergies);
+            Assert.IsNotAssignableFrom<IPlayerEnergyStateRepository>(runtime.PlayerEnergies);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Legacy_json_runtime_does_not_accept_reward_credits_even_with_host_authority()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, soulRewardAuthority: new AllowSoulRewardAuthority());
+            var result = runtime.CreditSoulReward(new SoulRewardReceipt(
+                Guid.NewGuid(), EntityId.New(), SoulRewardSource.Combat, 10));
+
+            Assert.True(result.IsFailure);
+            Assert.Equal("souls.reward.authority_unavailable", result.Error!.Code);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Energy_rest_and_specialization_commands_fail_closed_without_host_authority()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(), PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+            var statistics = new DerivedStatisticsContractFactory().Create(
+                new DerivedStatisticsCalculator().Calculate(player.Attributes)).Resources;
+            var initial = PlayerEnergyState.Create(player.Id, statistics)
+                .TrySpend(PlayerEnergyType.Aura, 5m).Value;
+            runtime.PlayerEnergyRepository.SaveEnergyState(initial);
+
+            var rest = runtime.RestorePlayerEnergyAtRest(player.Id);
+            var unlock = runtime.UnlockPlayerSpecialization(
+                player.Id, PlayerEnergyType.NaturalEnergy, 5m);
+
+            Assert.True(rest.IsFailure);
+            Assert.Equal("energy.rest.not_authorized", rest.Error!.Code);
+            Assert.True(unlock.IsFailure);
+            Assert.Equal("energy.unlock.authorization_required", unlock.Error!.Code);
+            Assert.Equal(initial, runtime.PlayerEnergies.LoadEnergyState(player.Id));
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Interrupted_combat_reloads_the_last_safe_snapshot()
     {
         var path = CreateTemporaryPath();
         try
         {
             var firstRuntime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             var state = CreateState(firstRuntime.Now, postureCurrent: 100m, impactDebt: 0.8m);
-            firstRuntime.RegisterCombatant(state);
+            firstRuntime.PlayerCharacters.Save(new PlayerCharacter(
+                state.EntityId, PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
+            firstRuntime.RegisterCombatant(state, CombatantRole.Player);
 
             var firstStep = firstRuntime.AdvanceAndProcess(
                 SimulationDuration.FromTicks(60),
@@ -32,20 +164,17 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(1, firstStep.Value.TemporalProcessing.ProcessedCombatants);
             Assert.Equal(60, firstRuntime.Now.Tick);
             Assert.Equal(78m, Assert.Single(firstRuntime.ActiveCombatants).Resources.Posture.Current);
+            Assert.True(firstRuntime.IsCombatInProgress);
 
+            // Dispose simulates process termination: no combat state is committed.
+            firstRuntime.Dispose();
+            // Simulate process termination without completing the encounter.
             var restartedRuntime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
 
-            Assert.Equal(60, restartedRuntime.Now.Tick);
-            Assert.Equal(60, Assert.Single(restartedRuntime.ActiveCombatants).LastProcessedAt.Tick);
-
-            var secondStep = restartedRuntime.AdvanceAndProcess(
-                SimulationDuration.FromTicks(60),
-                Array.Empty<CombatImpactResolutionRequest>());
-
-            Assert.True(secondStep.IsSuccess);
-            Assert.Equal(1, secondStep.Value.TemporalProcessing.ProcessedCombatants);
-            Assert.Equal(120, restartedRuntime.Now.Tick);
-            Assert.Equal(56m, Assert.Single(restartedRuntime.ActiveCombatants).Resources.Posture.Current);
+            Assert.Equal(0, restartedRuntime.Now.Tick);
+            var restoredState = Assert.Single(restartedRuntime.ActiveCombatants);
+            Assert.Equal(0, restoredState.LastProcessedAt.Tick);
+            Assert.Equal(100m, restoredState.Resources.Posture.Current);
         }
         finally
         {
@@ -54,7 +183,242 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
-    public void Pending_tick_journal_accepts_only_the_same_ordered_impact_intents_after_restart()
+    public void Player_runtime_discards_legacy_enemy_temporal_records_when_opening_a_slot()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var playerId = EntityId.New();
+            var player = new PlayerCharacter(
+                playerId,
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            var generatedPlayerState = CreateState(SimulationInstant.Zero, postureCurrent: 100m, impactDebt: 0m);
+            var playerState = new CombatTemporalState(
+                playerId,
+                generatedPlayerState.Resources,
+                generatedPlayerState.ResourceStatistics,
+                generatedPlayerState.ImpactDebt,
+                generatedPlayerState.DebtCapacity,
+                generatedPlayerState.DebtDecayTimeSeconds,
+                generatedPlayerState.LastProcessedAt,
+                generatedPlayerState.PressureReceivedSinceLastUpdate,
+                generatedPlayerState.Revision);
+            var enemyState = CreateState(SimulationInstant.Zero, postureCurrent: 100m, impactDebt: 0m);
+
+            // Simulate a legacy document containing both player and enemy temporal records.
+            using (var legacyStore = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path))
+            {
+                legacyStore.Save(player);
+                legacyStore.Register(playerState);
+                legacyStore.Register(enemyState);
+            }
+
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var restored = Assert.Single(runtime.AllCombatants);
+
+            Assert.Equal(playerId, restored.EntityId);
+            Assert.Equal(100m, restored.Resources.Posture.Current);
+            Assert.Equal(0L, runtime.Now.Tick);
+            Assert.DoesNotContain(enemyState.EntityId, runtime.AllCombatants.Select(state => state.EntityId));
+
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            Assert.Equal(1, document.RootElement.GetProperty("Combatants").GetArrayLength());
+            Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("RuntimeCheckpointJson").ValueKind);
+            Assert.Empty(document.RootElement.GetProperty("CommittedImpactIds").EnumerateArray());
+            Assert.Empty(document.RootElement.GetProperty("PendingImpactOutbox").EnumerateArray());
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Completed_combat_commits_the_final_snapshot_after_all_actions_resolve()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(
+                path, ticksPerSecond: 60m, saveSafetyAuthority: new AllowSafePlayerSaveAuthority());
+            var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
+            runtime.PlayerCharacters.Save(new PlayerCharacter(
+                state.EntityId, PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
+            runtime.RegisterCombatant(state, CombatantRole.Player);
+
+            runtime.BeginCombat();
+            var step = runtime.AdvanceAndProcess(
+                SimulationDuration.FromTicks(60),
+                Array.Empty<CombatImpactResolutionRequest>());
+
+            Assert.True(step.IsSuccess);
+            Assert.True(runtime.IsCombatInProgress);
+            Assert.Equal(60L, runtime.Now.Tick);
+
+            runtime.CompleteCombat();
+
+            Assert.False(runtime.IsCombatInProgress);
+            runtime.Dispose();
+            var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            Assert.Equal(60L, restored.Now.Tick);
+            Assert.Equal(60L, Assert.Single(restored.AllCombatants).LastProcessedAt.Tick);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Combat_completion_is_rejected_without_authoritative_host_safety_confirmation()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            runtime.BeginCombat();
+
+            var exception = Assert.Throws<InvalidOperationException>(() => runtime.CompleteCombat());
+
+            Assert.Contains("authoritative", exception.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.True(runtime.IsCombatInProgress);
+            runtime.Dispose();
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Rest_save_is_rejected_without_authoritative_world_safety_confirmation()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+
+            var exception = Assert.Throws<InvalidOperationException>(() => runtime.SaveAtRest());
+
+            Assert.Contains("authoritative", exception.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.False(runtime.IsCombatInProgress);
+            runtime.Dispose();
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Combat_completion_preserves_the_encounter_when_host_authority_denies_it()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var runtime = new HeadlessCombatRuntime(
+                path,
+                ticksPerSecond: 60m,
+                saveSafetyAuthority: new DenyCombatCompletionAuthority());
+            runtime.BeginCombat();
+
+            var exception = Assert.Throws<InvalidOperationException>(() => runtime.CompleteCombat());
+
+            Assert.Equal("The encounter is still resolving.", exception.Message);
+            Assert.True(runtime.IsCombatInProgress);
+            runtime.Dispose();
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Player_character_repository_mutations_during_combat_are_not_durable_after_interruption()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var setup = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            setup.PlayerCharacters.Save(player);
+            var originalVitality = player.Attributes.Vitality;
+            setup.Dispose();
+
+            var encounter = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            encounter.BeginCombat();
+
+            Assert.True(player.TryIncreaseAttribute(CharacterAttribute.Vitality).IsSuccess);
+            encounter.PlayerCharacters.Save(player);
+            Assert.Equal(originalVitality + 1, encounter.PlayerCharacters.Load(player.Id)!.Attributes.Vitality);
+
+            // The in-memory repository reflects the encounter mutation, but an interrupted
+            // encounter must leave the previously committed player snapshot untouched.
+            encounter.Dispose();
+            var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var restoredPlayer = restarted.PlayerCharacters.Load(player.Id);
+
+            Assert.NotNull(restoredPlayer);
+            Assert.Equal(originalVitality, restoredPlayer!.Attributes.Vitality);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Wallet_and_energy_mutations_during_combat_are_not_durable_after_interruption()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            var playerId = EntityId.New();
+            var attributes = PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior);
+            var resourceStatistics = new DerivedStatisticsContractFactory()
+                .Create(new DerivedStatisticsCalculator().Calculate(attributes)).Resources;
+            var initialWallet = SoulWallet.Create(playerId, 1_000);
+            var initialEnergy = PlayerEnergyState.Create(playerId, resourceStatistics);
+
+            var setup = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            setup.SoulWalletRepository.SaveWallet(initialWallet);
+            setup.PlayerEnergyRepository.SaveEnergyState(initialEnergy);
+            setup.Dispose();
+
+            var encounter = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            encounter.BeginCombat();
+
+            var creditedWallet = initialWallet.TryCredit(250).Value;
+            encounter.SoulWalletRepository.SaveWallet(creditedWallet);
+            var spentEnergy = encounter.SpendPlayerEnergy(playerId, PlayerEnergyType.Aura, 10m);
+
+            Assert.True(spentEnergy.IsSuccess);
+            Assert.Equal(1_250L, encounter.SoulWallets.LoadWallet(playerId)!.Balance);
+            Assert.Equal(initialEnergy.Aura.Current - 10m,
+                encounter.PlayerEnergies.LoadEnergyState(playerId)!.Aura.Current);
+
+            // Both repositories may reflect in-memory encounter changes, but neither
+            // mutation may replace the last durable player snapshot before combat ends.
+            encounter.Dispose();
+            var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+
+            Assert.Equal(1_000L, restarted.SoulWallets.LoadWallet(playerId)!.Balance);
+            Assert.Equal(initialEnergy.Aura.Current,
+                restarted.PlayerEnergies.LoadEnergyState(playerId)!.Aura.Current);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Interrupted_combat_does_not_restore_pending_tick_or_action_state()
     {
         var path = CreateTemporaryPath();
         try
@@ -70,28 +434,18 @@ public sealed class HeadlessCombatRuntimeTests
                 [new ScheduledCombatImpactRequest(long.MaxValue, firstRequest)]);
             Assert.True(interrupted.IsFailure);
             Assert.Equal(1L, runtime.Now.Tick);
+            Assert.True(runtime.IsCombatInProgress);
 
+            runtime.Dispose();
+            // Restart loads only the pre-encounter safe save; the pending journal and
+            // combat actions are not a player continuation path.
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             restored.AttachRestoredCombatant(CombatantDefinition.ForPlayer(attacker, 100m, 2m));
             restored.AttachRestoredCombatant(CombatantDefinition.ForPlayer(defender, 100m, 2m));
-            var replayRequest = CreatePlayerImpactRequest(restored, attacker.Id, defender.Id);
 
-            var mismatched = restored.AdvanceAndProcessScheduled(
-                SimulationDuration.FromTicks(1),
-                [new ScheduledCombatImpactRequest(
-                    long.MaxValue, replayRequest.WithExecutionQualityMultiplier(0.5m))]);
-            Assert.True(mismatched.IsFailure);
-            Assert.Contains("same logical instant", mismatched.Error!.Message);
-            Assert.Throws<InvalidOperationException>(() => restored.Actions.TryScheduleImmediately(
-                attacker.Id, CombatScheduledActionKind.Offensive,
-                CreateActionTimeline("journal.late-action")));
-
-            var exactReplay = restored.AdvanceAndProcessScheduled(
-                SimulationDuration.FromTicks(1),
-                [new ScheduledCombatImpactRequest(long.MaxValue, replayRequest)]);
-            Assert.True(exactReplay.IsFailure);
-            Assert.Contains("currently executing", exactReplay.Error!.Message);
-            Assert.Equal(1L, restored.Now.Tick);
+            Assert.Equal(0L, restored.Now.Tick);
+            Assert.Empty(restored.Actions.GetActiveActions(attacker.Id));
+            Assert.False(restored.IsCombatInProgress);
         }
         finally
         {
@@ -105,112 +459,22 @@ public sealed class HeadlessCombatRuntimeTests
         var path = CreateTemporaryPath();
         try
         {
-            var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
+            var setup = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             var player = new PlayerCharacter(
                 EntityId.New(), PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
-            runtime.PlayerCharacters.Save(player);
-            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
-            runtime.Spatial.SetState(new CombatantSpatialState(
-                player.Id, new CombatVector3(10m, 2m, 30m),
-                new CombatFacing(0m, 1m), new CombatVector3(0m, 0m, 0m)));
+            setup.PlayerCharacters.Save(player);
+            setup.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
 
-            var activeReceipt = runtime.Actions.TryScheduleImmediately(
-                player.Id, CombatScheduledActionKind.Offensive, CreateActionTimeline("persist.active"));
-            var firstStep = runtime.AdvanceAndProcess(
-                SimulationDuration.FromTicks(2),
-                Array.Empty<CombatImpactResolutionRequest>());
-            Assert.True(firstStep.IsSuccess);
-            Assert.Equal(CombatActionScheduleStatus.Started, activeReceipt.Status);
-
-            var legacyPending = new CombatSchedulerActionState(
-                2,
-                player.Id.Value,
-                CombatScheduledActionKind.Offensive,
-                "persist.pending",
-                DurationTicks: 10,
-                RecoveryTicks: 2,
-                ActivePhaseStartsAtTick: 1,
-                ActiveWindows: [new[] { 1, 8 }],
-                CancellationWindows: [],
-                RootMotion: null,
-                Concurrency: new CombatActionConcurrencyProfile(),
-                StartedAtTick: null,
-                CurrentTick: null);
-            var legacyPendingSecond = legacyPending with
-            {
-                ActionInstanceId = 3,
-                ActionId = "persist.pending-second"
-            };
-            var legacySchedulerState = runtime.Actions.CaptureState() with
-            {
-                NextActionInstanceId = 4,
-                PendingActions = [legacyPending, legacyPendingSecond]
-            };
-            var legacyCheckpoint = JsonSerializer.Serialize(new
-            {
-                Scheduler = legacySchedulerState,
-                Spatial = runtime.Spatial.CaptureState(),
-                WeaponImpactLedger = new CombatWeaponImpactLedger().CaptureState(),
-                ContactRearm = new CombatContactRearmTracker().CaptureState(),
-                WeaponMotionAssets = Array.Empty<object>(),
-                PendingTickJournal = (object?)null
-            });
+            // Simulate a legacy file containing an active combat checkpoint.
             new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path)
-                .SaveRuntimeCheckpoint(legacyCheckpoint);
-
-            var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-            var restoredActiveAction = Assert.Single(restored.Actions.GetActiveActions(player.Id));
-            Assert.Equal(2L, restoredActiveAction.Execution.CurrentTick);
-
-            var resumed = restored.AdvanceAndProcess(
-                SimulationDuration.FromTicks(10),
-                Array.Empty<CombatImpactResolutionRequest>());
-            Assert.True(resumed.IsSuccess);
-            Assert.Equal(12L, restored.Now.Tick);
-            var migratedAction = Assert.Single(restored.Actions.GetActiveActions(player.Id));
-            Assert.Equal(2L, migratedAction.ActionInstanceId);
-            Assert.Equal(new ActionId("persist.pending"), migratedAction.Execution.Definition.ActionId);
-            Assert.Equal(12L, migratedAction.Execution.StartedAtTick);
-
-            var saved = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path)
-                .LoadRuntimeCheckpoint();
-            using (var document = JsonDocument.Parse(saved!))
-            {
-                var root = document.RootElement;
-                Assert.Equal(4, root.GetProperty("SchemaVersion").GetInt32());
-                Assert.False(root.GetProperty("Scheduler").TryGetProperty("PendingActions", out _));
-                var legacyQueue = root.GetProperty("LegacyQueuedActions").GetProperty("PendingActions");
-                Assert.Single(legacyQueue.EnumerateArray());
-                Assert.Equal(3L, legacyQueue[0].GetProperty("ActionInstanceId").GetInt64());
-            }
+                .SaveRuntimeCheckpoint("""{"Scheduler":{"ActiveActions":[{"ActionId":"legacy.active"}]}}""");
 
             var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-            var restoredMigratedAction = Assert.Single(restarted.Actions.GetActiveActions(player.Id));
-            Assert.Equal(2L, restoredMigratedAction.ActionInstanceId);
-            Assert.Equal(12L, restoredMigratedAction.Execution.CurrentTick);
 
-            var secondResume = restarted.AdvanceAndProcess(
-                SimulationDuration.FromTicks(12),
-                Array.Empty<CombatImpactResolutionRequest>());
-            Assert.True(secondResume.IsSuccess);
-            var secondMigratedAction = Assert.Single(restarted.Actions.GetActiveActions(player.Id));
-            Assert.Equal(3L, secondMigratedAction.ActionInstanceId);
-            Assert.Equal(new ActionId("persist.pending-second"), secondMigratedAction.Execution.Definition.ActionId);
-            Assert.Equal(24L, secondMigratedAction.Execution.StartedAtTick);
-
-            var finalSaved = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path)
-                .LoadRuntimeCheckpoint();
-            using (var finalDocument = JsonDocument.Parse(finalSaved!))
-            {
-                var root = finalDocument.RootElement;
-                Assert.Empty(root.GetProperty("LegacyQueuedActions").GetProperty("PendingActions").EnumerateArray());
-            }
-
-            var restartedAgain = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-            var restoredSecondAction = Assert.Single(restartedAgain.Actions.GetActiveActions(player.Id));
-            Assert.Equal(3L, restoredSecondAction.ActionInstanceId);
-            Assert.Equal(24L, restoredSecondAction.Execution.CurrentTick);
+            Assert.Equal(0L, restarted.Now.Tick);
+            Assert.Empty(restarted.Actions.GetAllActiveActions());
+            Assert.False(restarted.IsCombatInProgress);
         }
         finally
         {
@@ -219,7 +483,7 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
-    public void Player_admission_policy_pending_intents_survive_a_runtime_checkpoint_restart()
+    public void Interrupted_combat_does_not_restore_player_admission_intents()
     {
         var path = CreateTemporaryPath();
         try
@@ -246,41 +510,19 @@ public sealed class HeadlessCombatRuntimeTests
                 SimulationDuration.FromTicks(2),
                 Array.Empty<CombatImpactResolutionRequest>());
             Assert.True(firstStep.IsSuccess);
+            Assert.True(runtime.IsCombatInProgress);
 
-            var persistedCheckpoint = new MythicalExodus.Infrastructure.Persistence.JsonCombatTemporalStateStore(path).LoadRuntimeCheckpoint();
-            using (var checkpointDocument = JsonDocument.Parse(persistedCheckpoint!))
+            using (var document = JsonDocument.Parse(File.ReadAllText(path)))
             {
-                var root = checkpointDocument.RootElement;
-                Assert.Equal(4, root.GetProperty("SchemaVersion").GetInt32());
-                var genericRuntime = root.GetProperty("ActionRuntime");
-                Assert.Equal(2L, genericRuntime.GetProperty("CurrentTick").GetInt64());
-                Assert.Equal(3L, genericRuntime.GetProperty("NextInstanceId").GetInt64());
-                Assert.Single(genericRuntime.GetProperty("ActiveExecutions").EnumerateArray());
-                var pendingEvents = genericRuntime.GetProperty("PendingEvents");
-                Assert.Empty(pendingEvents.EnumerateArray());
-                Assert.Equal(new[] { 2L }, genericRuntime.GetProperty("ReservedInstanceIds")
-                    .EnumerateArray().Select(item => item.GetInt64()).ToArray());
+                Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("RuntimeCheckpointJson").ValueKind);
             }
 
+            runtime.Dispose();
             var restored = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-            var restoredGenericRuntime = restored.Actions.CaptureRuntimeState();
-            Assert.Equal(2L, restoredGenericRuntime.CurrentTick);
-            Assert.Single(restoredGenericRuntime.ActiveExecutions);
-            Assert.Empty(restoredGenericRuntime.PendingEvents!);
-            Assert.Equal(new[] { pending.ActionInstanceId }, restoredGenericRuntime.ReservedInstanceIds);
-            Assert.Equal(1, restored.PlayerActions.GetPendingAttackCount(player.Id));
-            Assert.Equal(2L, restored.Actions.CurrentTick);
-
-            var resumed = restored.AdvanceAndProcess(
-                SimulationDuration.FromTicks(10),
-                Array.Empty<CombatImpactResolutionRequest>());
-            Assert.True(resumed.IsSuccess);
-            var active = Assert.Single(restored.Actions.GetActiveActions(player.Id));
-            Assert.Equal(pending.ActionInstanceId, active.ActionInstanceId);
-            Assert.Equal(new ActionId("player.persisted-pending-attack"), active.Execution.Definition.ActionId);
-            Assert.Equal(12L, active.Execution.StartedAtTick);
-            Assert.Equal(0, restored.PlayerActions.GetPendingAttackCount(player.Id));
-            Assert.Empty(restored.Actions.CaptureRuntimeState().ReservedInstanceIds!);
+            Assert.Equal(0L, restored.Now.Tick);
+            restored.AttachRestoredCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+            Assert.Empty(restored.Actions.GetAllActiveActions());
+            Assert.False(restored.IsCombatInProgress);
         }
         finally
         {
@@ -430,14 +672,16 @@ public sealed class HeadlessCombatRuntimeTests
     }
 
     [Fact]
-    public void Inactive_combatants_are_persisted_but_do_not_receive_temporal_updates()
+    public void Inactive_combatants_return_to_the_last_safe_snapshot_after_interruption()
     {
         var path = CreateTemporaryPath();
         try
         {
             var runtime = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
             var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
-            runtime.RegisterCombatant(state);
+            runtime.PlayerCharacters.Save(new PlayerCharacter(
+                state.EntityId, PlayerClass.Warrior, PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior)));
+            runtime.RegisterCombatant(state, CombatantRole.Player);
             runtime.SetCombatantActive(state.EntityId, isActive: false);
 
             var step = runtime.AdvanceAndProcess(
@@ -448,14 +692,16 @@ public sealed class HeadlessCombatRuntimeTests
             Assert.Equal(0, step.Value.TemporalProcessing.ProcessedCombatants);
             Assert.Empty(runtime.ActiveCombatants);
             Assert.Equal(SimulationInstant.Zero, Assert.Single(runtime.AllCombatants).LastProcessedAt);
+            Assert.True(runtime.IsCombatInProgress);
 
+            runtime.Dispose();
             var restarted = new HeadlessCombatRuntime(path, ticksPerSecond: 60m);
-            Assert.Equal(60, restarted.Now.Tick);
+            Assert.Equal(0, restarted.Now.Tick);
             Assert.Empty(restarted.ActiveCombatants);
             Assert.Single(restarted.AllCombatants);
 
             restarted.SetCombatantActive(state.EntityId, isActive: true);
-            Assert.Equal(60, Assert.Single(restarted.ActiveCombatants).LastProcessedAt.Tick);
+            Assert.Equal(0, Assert.Single(restarted.ActiveCombatants).LastProcessedAt.Tick);
 
             var resumedStep = restarted.AdvanceAndProcess(
                 SimulationDuration.FromTicks(60),
@@ -463,7 +709,8 @@ public sealed class HeadlessCombatRuntimeTests
 
             Assert.True(resumedStep.IsSuccess);
             Assert.Equal(1, resumedStep.Value.TemporalProcessing.ProcessedCombatants);
-            Assert.Equal(120, Assert.Single(restarted.ActiveCombatants).LastProcessedAt.Tick);
+            Assert.Equal(60, restarted.Now.Tick);
+            Assert.Equal(60, Assert.Single(restarted.ActiveCombatants).LastProcessedAt.Tick);
         }
         finally
         {
@@ -634,7 +881,7 @@ public sealed class HeadlessCombatRuntimeTests
                 PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             runtime.PlayerCharacters.Save(player);
-            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 1_000));
+            runtime.SoulWalletRepository.SaveWallet(SoulWallet.Create(player.Id, 1_000));
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
 
             var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
@@ -719,12 +966,12 @@ public sealed class HeadlessCombatRuntimeTests
             var player = new PlayerCharacter(EntityId.New(), PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             runtime.PlayerCharacters.Save(player);
-            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 5_000));
+            runtime.SoulWalletRepository.SaveWallet(SoulWallet.Create(player.Id, 5_000));
             var initialContracts = new DerivedStatisticsContractFactory().Create(
                 new DerivedStatisticsCalculator().Calculate(player.Attributes));
             var initialEnergy = PlayerEnergyState.Create(player.Id, initialContracts.Resources)
                 .TrySpend(PlayerEnergyType.Aura, 1m).Value;
-            runtime.PlayerEnergies.SaveEnergyState(initialEnergy);
+            runtime.PlayerEnergyRepository.SaveEnergyState(initialEnergy);
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
 
             var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
@@ -801,13 +1048,13 @@ public sealed class HeadlessCombatRuntimeTests
             var player = new PlayerCharacter(EntityId.New(), PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             runtime.PlayerCharacters.Save(player);
-            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 5_000));
+            runtime.SoulWalletRepository.SaveWallet(SoulWallet.Create(player.Id, 5_000));
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
 
             var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
             var expectedWallet = runtime.SoulWallets.LoadWallet(player.Id)!;
             var before = runtime.CreateImpactContext(player.Id).Value;
-            runtime.SoulWallets.SaveWallet(expectedWallet.TryCredit(25).Value);
+            runtime.SoulWalletRepository.SaveWallet(expectedWallet.TryCredit(25).Value);
 
             var updatedPlayer = PlayerCharacter.Restore(expectedPlayer.Id, expectedPlayer.Class,
                 expectedPlayer.InitialAttributes, expectedPlayer.Attributes, expectedPlayer.IsActive);
@@ -850,7 +1097,7 @@ public sealed class HeadlessCombatRuntimeTests
                 PlayerClass.Warrior,
                 PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
             runtime.PlayerCharacters.Save(player);
-            runtime.SoulWallets.SaveWallet(SoulWallet.Create(player.Id, 5));
+            runtime.SoulWalletRepository.SaveWallet(SoulWallet.Create(player.Id, 5));
             runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
 
             var expectedPlayer = runtime.PlayerCharacters.Load(player.Id)!;
@@ -1301,6 +1548,159 @@ public sealed class HeadlessCombatRuntimeTests
             activeWindows: [new CombatActionTickWindow(openTick, closeTick)],
             activePhaseStartsAtTick: 1);
 
+    [Fact]
+    public void Player_character_repository_cannot_delete_a_character_while_its_combat_state_is_registered()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, new AllowSafePlayerSaveAuthority());
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+
+            Assert.False(runtime.PlayerCharacters.Delete(player.Id));
+            Assert.NotNull(runtime.PlayerCharacters.Load(player.Id));
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Player_character_repository_cannot_bypass_atomic_progression_while_combat_definition_is_attached()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, new AllowSafePlayerSaveAuthority());
+            var initialAttributes = PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior);
+            var player = new PlayerCharacter(
+                EntityId.New(), PlayerClass.Warrior, initialAttributes);
+            runtime.PlayerCharacters.Save(player);
+            runtime.RegisterCombatant(CombatantDefinition.ForPlayer(player, 100m, 2m));
+
+            Assert.True(player.TryIncreaseAttribute(CharacterAttribute.Strength).IsSuccess);
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => runtime.PlayerCharacters.Save(player));
+
+            Assert.Contains("atomic progression transaction", exception.Message);
+            Assert.Equal(initialAttributes, runtime.PlayerCharacters.Load(player.Id)!.Attributes);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Player_character_cannot_claim_an_existing_enemy_or_roleless_combatant_identity()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, new AllowSafePlayerSaveAuthority());
+            var attributes = PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior);
+            var enemy = new CombatantDefinition(
+                EntityId.New(),
+                CombatantRole.Enemy,
+                attributes,
+                impactDebtCapacity: 100m,
+                impactDebtDecayTimeSeconds: 2m);
+            runtime.RegisterCombatant(enemy);
+
+            var enemyIdentityPlayer = new PlayerCharacter(
+                enemy.EntityId, PlayerClass.Warrior, attributes);
+            var enemyIdentityException = Assert.Throws<InvalidOperationException>(
+                () => runtime.PlayerCharacters.Save(enemyIdentityPlayer));
+            Assert.Contains("cannot claim an identity already registered", enemyIdentityException.Message);
+            Assert.Null(runtime.PlayerCharacters.Load(enemy.EntityId));
+
+            var rolelessState = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
+            runtime.RegisterCombatant(rolelessState);
+            var rolelessIdentityPlayer = new PlayerCharacter(
+                rolelessState.EntityId, PlayerClass.Warrior, attributes);
+            var rolelessIdentityException = Assert.Throws<InvalidOperationException>(
+                () => runtime.PlayerCharacters.Save(rolelessIdentityPlayer));
+            Assert.Contains("cannot claim an identity already registered", rolelessIdentityException.Message);
+            Assert.Null(runtime.PlayerCharacters.Load(rolelessState.EntityId));
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Saved_player_identity_requires_explicit_role_for_low_level_temporal_registration()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, new AllowSafePlayerSaveAuthority());
+            var state = CreateState(runtime.Now, postureCurrent: 100m, impactDebt: 0m);
+            var player = new PlayerCharacter(
+                state.EntityId,
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => runtime.RegisterCombatant(state));
+
+            Assert.Contains("low-level registration requires an explicit combatant role", exception.Message);
+            Assert.Empty(runtime.AllCombatants);
+
+            runtime.RegisterCombatant(state, CombatantRole.Player);
+            Assert.Equal(player.Id, Assert.Single(runtime.AllCombatants).EntityId);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void Saved_player_identity_cannot_be_reused_by_an_enemy_combatant()
+    {
+        var path = CreateTemporaryPath();
+        try
+        {
+            using var runtime = new HeadlessCombatRuntime(
+                path, 60m, new AllowSafePlayerSaveAuthority());
+            var player = new PlayerCharacter(
+                EntityId.New(),
+                PlayerClass.Warrior,
+                PlayerClassDefaults.GetInitialAttributes(PlayerClass.Warrior));
+            runtime.PlayerCharacters.Save(player);
+
+            var enemy = new CombatantDefinition(
+                player.Id,
+                CombatantRole.Enemy,
+                player.Attributes,
+                impactDebtCapacity: 100m,
+                impactDebtDecayTimeSeconds: 2m);
+
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => runtime.RegisterCombatant(enemy));
+
+            Assert.Contains("already owned by a saved player character", exception.Message);
+            Assert.Empty(runtime.AllCombatants);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static HeadlessCombatRuntime CreateRuntimeWithTwoPlayers(
         string path,
         out PlayerCharacter attacker,
@@ -1427,4 +1827,28 @@ public sealed class HeadlessCombatRuntimeTests
         if (Directory.Exists(directory))
             Directory.Delete(directory, recursive: true);
     }
+    private sealed class AllowSoulRewardAuthority : ISoulRewardAuthority
+    {
+        public SoulRewardAuthorizationDecision Evaluate(SoulRewardReceipt receipt) =>
+            SoulRewardAuthorizationDecision.Authorized(receipt.RewardEventId);
+    }
+
+    private sealed class AllowSafePlayerSaveAuthority : IPlayerSaveSafetyAuthority
+    {
+        public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() =>
+            PlayerSaveAuthorizationDecision.Authorized();
+
+        public PlayerSaveAuthorizationDecision EvaluateRestSave() =>
+            PlayerSaveAuthorizationDecision.Authorized();
+    }
+
+    private sealed class DenyCombatCompletionAuthority : IPlayerSaveSafetyAuthority
+    {
+        public PlayerSaveAuthorizationDecision EvaluateCombatCompletion() =>
+            PlayerSaveAuthorizationDecision.Rejected("The encounter is still resolving.");
+
+        public PlayerSaveAuthorizationDecision EvaluateRestSave() =>
+            PlayerSaveAuthorizationDecision.Rejected("The world state is not safe.");
+    }
+
 }

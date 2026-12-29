@@ -37,6 +37,8 @@ public sealed class LegacyQueuedCombatActionCompatibilityPolicy
                 !seenIds.Add(action.ActionInstanceId))
                 throw new InvalidDataException("The migrated legacy admission-policy snapshot contains an invalid or duplicated pending action.");
 
+            CombatEncounterActionScheduler.ValidatePendingActionState(action);
+
             var combatantId = new EntityId(action.CombatantId);
             if (!policy._pending.TryGetValue(combatantId, out var queue))
             {
