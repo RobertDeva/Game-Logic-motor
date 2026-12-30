@@ -120,7 +120,7 @@ public sealed class CombatCapsuleDepenetrationResolverTests
             CombatCapsuleDepenetrationResolver.Resolve(capsule, new CombatAxisAlignedBox[] { null! }));
     }
 
-    private static CombatCapsule PointCapsule(CombatVector3 center, decimal radius) =>
+    private static CombatCapsule PointCapsule(CombatVector3 center, decimal radius = 0.5m) =>
         new(center, center, radius);
 
     private static CombatAxisAlignedBox Box(CombatVector3 minimum, CombatVector3 maximum) =>
